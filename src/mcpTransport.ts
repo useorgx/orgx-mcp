@@ -1003,6 +1003,72 @@ export async function buildMcpTransportExceptionResponse(
   });
 }
 
+export const SESSIONLESS_BOOTSTRAP_CLIENT = { name: 'orgx-sessionless-bootstrap', version: '1' } as const;
+const MISSING_SESSION_MESSAGE = /Mcp-Session-Id header is required/i;
+const DEFAULT_BOOTSTRAP_PROTOCOL_VERSION = '2025-06-18';
+
+/** The agent transport's refusal of a non-initialize request sent without a session. */
+async function isMissingSessionRefusal(response: Response): Promise<boolean> {
+  if (response.status !== 400) return false;
+  try {
+    const body = asRecord(await response.clone().json());
+    return MISSING_SESSION_MESSAGE.test(String(asRecord(body.error).message ?? ''));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Open a session for a request that arrived without one, then replay it.
+ * Authentication already ran for this request and ctx.props carries that
+ * identity, so the opened session belongs to the same caller. The replayed
+ * response carries the new Mcp-Session-Id so the client can keep using it.
+ * Returns null when the session cannot be opened; the caller keeps the refusal.
+ */
+async function replayOnBootstrappedSession<Env, Props>(
+  original: Request,
+  env: Env,
+  ctx: ExecutionContextWithProps<Props>,
+  handler: AgentHandler<Env, Props>,
+): Promise<Response | null> {
+  let body: unknown;
+  try { body = await original.clone().json(); } catch { return null; }
+  const messages = Array.isArray(body) ? body : [body];
+  if (messages.some((message) => asRecord(message).method === 'initialize')) return null;
+
+  const headers = new Headers(original.headers);
+  headers.delete('mcp-session-id');
+  headers.set('content-type', 'application/json');
+  headers.set('accept', 'application/json, text/event-stream');
+  const protocolVersion = original.headers.get('mcp-protocol-version')?.trim() || DEFAULT_BOOTSTRAP_PROTOCOL_VERSION;
+  const post = (payload: unknown, sessionId?: string) => {
+    const next = new Headers(headers);
+    if (sessionId) next.set('mcp-session-id', sessionId);
+    return new Request(original.url, { method: 'POST', headers: next, body: JSON.stringify(payload) });
+  };
+
+  const initialized = await handler.fetch(post({
+    jsonrpc: '2.0', id: 'orgx-sessionless-bootstrap', method: 'initialize',
+    params: { protocolVersion, capabilities: {}, clientInfo: SESSIONLESS_BOOTSTRAP_CLIENT },
+  }), env, ctx);
+  const sessionId = initialized.headers.get('mcp-session-id')?.trim();
+  await initialized.body?.cancel().catch(() => undefined);
+  if (!initialized.ok || !sessionId) return null;
+
+  const ack = await handler.fetch(post({ jsonrpc: '2.0', method: 'notifications/initialized' }, sessionId), env, ctx);
+  await ack.body?.cancel().catch(() => undefined);
+
+  const replayHeaders = new Headers(original.headers);
+  replayHeaders.set('mcp-session-id', sessionId);
+  const replayed = await handler.fetch(new Request(original.url, {
+    method: 'POST', headers: replayHeaders, body: await original.text(),
+  }), env, ctx);
+  if (replayed.headers.get('mcp-session-id')) return replayed;
+  const withSession = new Response(replayed.body, replayed);
+  withSession.headers.set('mcp-session-id', sessionId);
+  return withSession;
+}
+
 export async function handleMcpRequest<Env, Props>(
   request: Request,
   env: Env,
@@ -1103,10 +1169,19 @@ export async function handleMcpRequest<Env, Props>(
   for (const warning of warnings) captureDeprecatedToolTelemetry(env, ctx as ExecutionContextWithProps<unknown>, auth, warning);
 
   const requestSessionId = request.headers.get('mcp-session-id')?.trim() || new URL(request.url).searchParams.get('sessionId')?.trim() || null;
+  // A session-less tool call (ChatGPT scheduled tasks send one first every
+  // day) is refused by the agent transport. Keep a copy so it can be replayed
+  // on a session this server opens for the same authenticated identity.
+  const sessionlessReplay = !requestSessionId && normalizedRequest.method === 'POST'
+    ? (normalizedRequest.clone() as Request) : null;
   const startedAt = Date.now();
   let response: Response;
   try {
-    response = withCorsAndHeaders(await handler.fetch(normalizedRequest, env, ctx), {
+    let upstream = await handler.fetch(normalizedRequest, env, ctx);
+    if (sessionlessReplay && await isMissingSessionRefusal(upstream)) {
+      upstream = await replayOnBootstrappedSession(sessionlessReplay, env, ctx, handler) ?? upstream;
+    }
+    response = withCorsAndHeaders(upstream, {
       'Server-Timing': `mcp_session_contract;dur=${sessionContractMs}`,
     }, normalizedRequest);
   } catch (error) {
