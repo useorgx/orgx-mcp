@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T12:04:26.728Z",
-  "sourceHash": "81b325991f7762e9",
+  "generatedAt": "2026-12-01T20:49:49.887Z",
+  "sourceHash": "16ef6810cfb426ae",
   "version": "1.0.0",
   "totalTools": 165,
   "categories": [
@@ -16335,7 +16335,7 @@
               "full"
             ],
             "default": "overview",
-            "description": "Overview uses compact artifact heads. Full includes artifact details."
+            "description": "Overview includes bounded task and artifact previews with observed counts and a full-read call. Full includes the detailed readout."
           }
         },
         "additionalProperties": false,

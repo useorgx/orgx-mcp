@@ -673,6 +673,11 @@ export const agentSchema = z.object({
   artifact_attribution_state: z.string().optional(),
   completed_tasks: z.array(agentTaskSchema).optional(),
   completed_count: z.number().optional(),
+  workload_preview: z.object({
+    scope: z.literal('returned_records'),
+    current: z.object({ observed_count: z.number().int().nonnegative(), shown_count: z.number().int().nonnegative() }).strict(),
+    completed: z.object({ observed_count: z.number().int().nonnegative(), shown_count: z.number().int().nonnegative() }).strict(),
+  }).strict().optional(),
   latest_artifact: artifactSchema.nullable().optional(),
   artifacts: z.array(artifactSchema).optional(),
   proof_cards: z.array(artifactSchema).optional(),

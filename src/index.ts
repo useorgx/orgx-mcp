@@ -3998,7 +3998,7 @@ export class OrgXMcp extends McpAgent<
         if (toolId === 'get_agent_status') {
           data = normalizeAgentStatusPayload(data);
           message = String(data.message);
-          if (effectiveArgs.view === 'overview') data = compactAgentReadout(data);
+          if (effectiveArgs.view === 'overview') data = compactAgentReadout(data, effectiveArgs);
         }
         if (toolId === 'get_initiative_pulse' && effectiveArgs.view === 'overview') {
           data = compactInitiativeReadout(data);

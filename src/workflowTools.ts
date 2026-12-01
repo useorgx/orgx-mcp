@@ -335,7 +335,7 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
   operation('orgx_get_agent_status', 'get_agent_status', 'Read OrgX Agent Status',
     'Read active and optionally idle agents in the workspace or initiative. Successful calls record metered MCP allowance usage without changing work records.',
     project('get_agent_status', ['agent_id', 'workspace_id', 'initiative_id', 'include_idle', 'view'], {
-      view: z.enum(['overview', 'full']).default('overview').describe('Overview uses compact artifact heads. Full includes artifact details.'),
+      view: z.enum(['overview', 'full']).default('overview').describe('Overview includes bounded task and artifact previews with observed counts and a full-read call. Full includes the detailed readout.'),
     }), { executionKind: 'chatgpt' }),
   operation('orgx_get_initiative_progress', 'get_initiative_pulse', 'Read OrgX Initiative Progress',
     'Read hierarchy progress, health, blockers, and review gates for one initiative. Successful calls record metered MCP allowance usage without changing work records.',
