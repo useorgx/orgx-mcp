@@ -21,6 +21,29 @@ export function normalizeMemorySearchPayload(payload: Record<string, unknown>): 
   return { ...payload, results };
 }
 
+/** Coverage belongs to the search, including an empty result; never discard it with the rows. */
+export function memorySearchCoverage(payload: Record<string, unknown>) {
+  const records = Array.isArray(payload.results) ? payload.results : [];
+  const sources = new Set<string>();
+  let partial = payload.complete === false;
+  for (const value of [payload.retrieval, ...records.map(row => row?.metadata?.retrieval)]) {
+    if (!value || typeof value !== 'object' || value.status !== 'partial') continue;
+    partial = true;
+    if (Array.isArray(value.unavailable_sources)) {
+      for (const source of value.unavailable_sources) if (typeof source === 'string') sources.add(source);
+    }
+  }
+  if (!partial) return {};
+  return {
+    complete: false,
+    degraded: true,
+    retrieval: { status: 'partial' as const, unavailable_sources: [...sources] },
+    message: typeof payload.message === 'string' && payload.message.trim()
+      ? payload.message
+      : 'The OrgX search did not finish. These results do not establish that nothing else is on file.',
+  };
+}
+
 /**
  * Memory search names each record's OrgX page as an app path (`/runs/…`).
  * Agents and widgets need the absolute address; a missing url stays missing

@@ -287,6 +287,7 @@ import {
   filterEntitySearchRecords,
   normalizeEntitySearchPage,
   normalizeMemorySearchPayload,
+  memorySearchCoverage,
   withAbsoluteRecordUrls,
   searchProjectionFields,
   type EntitySearchPage,
@@ -2900,7 +2901,7 @@ export class OrgXMcp extends McpAgent<
     userId: string | null;
     dateRange?: SearchDateRange;
     workspaceId?: string | null;
-  }): Promise<Array<Record<string, unknown>>> {
+  }): Promise<{ records: Array<Record<string, unknown>>; coverage: ReturnType<typeof memorySearchCoverage> }> {
     const response = await callOrgxApiJson(
       this.env,
       '/api/tools/execute',
@@ -2950,12 +2951,13 @@ export class OrgXMcp extends McpAgent<
         502
       );
     }
-    return legibleSearchRecords(withAbsoluteRecordUrls(
+    const records = legibleSearchRecords(withAbsoluteRecordUrls(
       searchData.results.filter(
         (record): record is Record<string, unknown> =>
           Boolean(record && typeof record === 'object' && !Array.isArray(record))
       )
     ));
+    return { records, coverage: memorySearchCoverage(searchData) };
   }
 
   private async findExistingEntityByIdempotencyKey(params: {
@@ -6041,7 +6043,7 @@ export class OrgXMcp extends McpAgent<
                 }
               );
             }
-            const records = await this.fetchBroadOrgxSearch({
+            const { records, coverage } = await this.fetchBroadOrgxSearch({
               dateRange,
               query: query!,
               limit,
@@ -6060,6 +6062,7 @@ export class OrgXMcp extends McpAgent<
                 records.length
               ),
               next_call: null,
+              ...coverage,
             };
             return {
               content: [{ type: 'text', text: formatForLLM('orgx_search', payload) }],

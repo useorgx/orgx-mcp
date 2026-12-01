@@ -15,7 +15,7 @@ function agentLike() {
       const session = request.headers.get('mcp-session-id');
       seen.push({ method: body.method, session, body });
       if (body.method === 'initialize') {
-        return Response.json({ jsonrpc: '2.0', id: body.id, result: {} }, { headers: { 'mcp-session-id': 'opened-1' } });
+        return Response.json({ jsonrpc: '2.0', id: body.id, result: { protocolVersion: '2025-03-26' } }, { headers: { 'mcp-session-id': 'opened-1' } });
       }
       if (!session) return missingSession();
       if (body.method === 'notifications/initialized') return new Response(null, { status: 202 });

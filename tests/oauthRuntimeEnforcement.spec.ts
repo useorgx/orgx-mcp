@@ -224,7 +224,7 @@ async function createHarness(options: HarnessOptions) {
     },
   }));
   worker.fetchEntityCollection = vi.fn(async () => []);
-  worker.fetchBroadOrgxSearch = vi.fn(async () => []);
+  worker.fetchBroadOrgxSearch = vi.fn(async () => ({ records: [], coverage: {} }));
   worker.executePlanSessionTool = vi.fn(async () => ({
     content: [{ type: 'text', text: 'Plan action accepted' }],
     structuredContent: { ok: true },

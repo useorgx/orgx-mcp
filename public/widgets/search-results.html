@@ -441,7 +441,10 @@
 
     var injectHtml = (html) => {
       const content = document.getElementById('content');
-      content.innerHTML = html;
+      var partial = data && !bootError && !data.error && data.ok !== false &&
+        (data.complete === false || (data.retrieval && data.retrieval.status === 'partial'));
+      var notice = partial ? '<section class="widget-data-availability" id="search-availability" role="status"><strong>Data may be incomplete</strong><p>' + escapeHtml(data.message || 'Some search sources did not finish. More records may be on file.') + '</p></section>' : '';
+      content.innerHTML = notice + html;
     };
 
 
@@ -1274,6 +1277,11 @@
         return;
       }
       window.OrgXWidgetRuntime.reportSearchWidgetEvent('rendered');
+      if (!normalizedResults.length && (data.complete === false || (data.retrieval && data.retrieval.status === 'partial'))) {
+        injectHtml(stateCard('Search', 'Search incomplete', data.message || 'The OrgX search did not finish. Retry before concluding that nothing is on file.', 'amber', '',
+          '<span class="sr-state-actions"><button class="sr-btn" type="button" onclick="retrySearch()"' + (retrying ? ' disabled' : '') + '>Retry search</button></span>'));
+        return;
+      }
       if (!normalizedResults.length) {
         var hasFilters = !!(filters.type || (filters.range && filters.range !== 'any'));
         var emptyCard = stateCard('Search', 'No results on this page', data.search_guidance ? data.search_guidance.message + ' ' + data.search_guidance.hint : data.query ? 'Nothing in OrgX matches “' + data.query + '” closely. Try fewer or broader words' + (hasFilters ? ', or clear the filters.' : '.') : 'Try fewer or broader words, or a different scope.', 'mute', '',
@@ -1316,7 +1324,10 @@
           : '');
 
       var hasMore = !!(data.pagination && data.pagination.has_more && data.next_call && data.next_call.tool === 'orgx_search');
-      var footer = loadingMore
+      var partialSearch = data.complete === false || (data.retrieval && data.retrieval.status === 'partial');
+      var footer = partialSearch
+        ? '<ox-footer variant="reads" state="fresh" heading="Partial search" detail="more records may be on file"><button type="button" slot="action" class="sr-btn" onclick="retrySearch()">Retry search</button></ox-footer>'
+        : loadingMore
         ? '<ox-footer variant="reads" state="refreshing" heading="Loading more…" detail="your results stay"></ox-footer>'
         : loadMoreError
           ? `<ox-footer variant="reads" state="failed" heading="Couldn’t load more" detail="your results are kept" action-label="Load more results"></ox-footer>`
@@ -1356,6 +1367,7 @@
     if(isDemo) applyBootPayload(data);
     else initWidget({
       bridge: 'mcp-apps-sdk',
+      dataAvailabilityNotice: false,
       observeChatGPTGlobals: true,
       onFailure: function(failure) { applyBootPayload(failure); return true; },
       getData: function(result) {

@@ -38,6 +38,25 @@ try {
         await page.screenshot({ path: `${output}/${action}${allowed === true ? '-allowed' : ''}-${theme}-${width}.png`, fullPage: true });
         await page.close(); checks++;
       }
+      for (const populated of [false, true]) {
+        const partial = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+        await setup(partial, { type: 'all', query: 'release proof', complete: false, degraded: true,
+          retrieval: { status: 'partial', unavailable_sources: ['keyword'] },
+          message: 'The OrgX keyword search did not finish. More records may be on file.',
+          results: populated ? [{ id: 'proof-1', type: 'artifact', title: 'Example proof' }] : [] }, theme);
+        await partial.goto(`${origin}/widgets/search-results.html?resource=true&theme=${theme}`);
+        await partial.locator('#search-availability').waitFor();
+        const text = await renderedText(partial.locator('#content'));
+        assert.doesNotMatch(text, /Nothing in OrgX matches|No results on this page/);
+        assert.match(text, populated ? /Example proof/ : /Search incomplete/);
+        assert.ok(await partial.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await partial.screenshot({ path: `${output}/search-partial-${populated ? 'populated' : 'empty'}-${theme}-${width}.png`, fullPage: true });
+        await partial.getByRole('button', { name: 'Retry search', exact: true }).click();
+        await partial.getByText('Recovered proof', { exact: true }).waitFor();
+        assert.equal(await partial.locator('#search-availability, #orgx-data-availability').count(), 0);
+        assert.equal(await partial.locator('.result-card').count(), 1);
+        await partial.close(); checks++;
+      }
       const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
       await setup(page, { type: 'task', pagination: { has_more: true }, next_call: { tool: 'orgx_search', args: { type: 'task', offset: 8 } }, results: Array.from({ length: 8 }, (_, i) => ({ id: `task-${i}`, name: `Campaign ${i}`, snippet: '', description: i === 0 ? '## Your Assignment **Goal:** Produce a [campaign](https://example.com).' : undefined })) }, theme);
       await page.goto(`${origin}/widgets/search-results.html?resource=true&theme=${theme}`);
@@ -200,8 +219,9 @@ async function setup(page, payload, theme) {
     if (payload === null) return;
     let calls = 0;
     window.__payloadEffects = [];
-    window.openai = { theme, toolOutput: payload, setWidgetHeight() {}, openExternal: (...args) => window.__payloadEffects.push({ kind: 'openExternal', args }), callTool: async (name, args) => {
+    window.openai = { theme, toolOutput: payload, toolInput: { query: payload.query || 'release proof', limit: 5 }, setWidgetHeight() {}, openExternal: (...args) => window.__payloadEffects.push({ kind: 'openExternal', args }), callTool: async (name, args) => {
       window.__payloadEffects.push({ kind: 'callTool', name, args });
+      if (name === 'orgx_search' && payload.complete === false) return { structuredContent: { type: 'all', complete: true, results: [{ id: 'recovered', title: 'Recovered proof', type: 'artifact' }], count: 1 } };
       if (name !== 'orgx_search' || args.offset !== 8) throw new Error('Unexpected continuation');
       if (++calls === 1) throw new Error('Temporary failure');
       return { structuredContent: { type: 'task', results: [{ id: 'task-8', name: 'Campaign 8' }], pagination: { has_more: false }, next_call: null } };
