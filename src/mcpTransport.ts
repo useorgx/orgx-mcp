@@ -1,3 +1,5 @@
+import { recoverSessionlessMcpRequest } from './sessionlessMcpBootstrap';
+export { SESSIONLESS_BOOTSTRAP_CLIENT } from './sessionlessMcpBootstrap';
 import { summarizeValidationIssues, type ValidationTelemetrySummary } from './mcpValidationTelemetry';
 import { readToolPerformance } from './toolPerformance';
 import { workerTimingPerformance } from './workerRequestTiming';
@@ -1103,10 +1105,19 @@ export async function handleMcpRequest<Env, Props>(
   for (const warning of warnings) captureDeprecatedToolTelemetry(env, ctx as ExecutionContextWithProps<unknown>, auth, warning);
 
   const requestSessionId = request.headers.get('mcp-session-id')?.trim() || new URL(request.url).searchParams.get('sessionId')?.trim() || null;
+  // A session-less tool call (ChatGPT scheduled tasks send one first every
+  // day) is refused by the agent transport. Keep a copy so it can be replayed
+  // on a session this server opens for the same authenticated identity.
+  const sessionlessReplay = !requestSessionId && normalizedRequest.method === 'POST'
+    ? (normalizedRequest.clone() as Request) : null;
   const startedAt = Date.now();
   let response: Response;
   try {
-    response = withCorsAndHeaders(await handler.fetch(normalizedRequest, env, ctx), {
+    let upstream = await handler.fetch(normalizedRequest, env, ctx);
+    if (sessionlessReplay) {
+      upstream = await recoverSessionlessMcpRequest(sessionlessReplay, upstream, (next) => handler.fetch(next, env, ctx));
+    }
+    response = withCorsAndHeaders(upstream, {
       'Server-Timing': `mcp_session_contract;dur=${sessionContractMs}`,
     }, normalizedRequest);
   } catch (error) {

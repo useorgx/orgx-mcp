@@ -4,6 +4,13 @@ import { buildEntityCard } from '../src/entityCard';
 import { formatForLLM } from '../src/responseSummarizer';
 
 describe('response summarizer v2 OrgX workflows', () => {
+  it('does not turn incomplete retrieval into a confirmed empty search', () => {
+    const text = formatForLLM('orgx_search', { type: 'all', count: 0, results: [], complete: false, message: 'The keyword source did not finish.' });
+    expect(text).toContain('OrgX partial search');
+    expect(text).toContain('did not finish');
+    expect(text).toContain('before concluding that nothing is on file');
+  });
+
   it('summarizes orgx_search results with IDs and inspect next step', () => {
     const text = formatForLLM('orgx_search', {
       _v2_tool: 'orgx_search',
