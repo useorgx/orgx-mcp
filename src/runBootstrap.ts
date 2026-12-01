@@ -24,7 +24,7 @@ const scopeFields = {
   idempotency_key: idempotencyKeySchema.regex(/^[\x20-\x7e]+$/).describe('Stable key for this request. Reuse the exact execution key and input when reconciling a lost reply.'),
 };
 
-const PreviewInput = z.object({ ...scopeFields, cost_ceiling_cents: positiveCents.optional() });
+const PreviewInput = z.object({ ...scopeFields, cost_ceiling_cents: positiveCents.optional().describe('Optional spend ceiling for plan validation, in US cents') });
 const ExecuteInput = z.object({
   ...scopeFields,
   launch_plan_digest: digest.describe('Exact digest from the reviewed task preview'),

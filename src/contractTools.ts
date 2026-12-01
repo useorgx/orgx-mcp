@@ -67,7 +67,7 @@ export const CONTRACT_TOOL_DEFINITIONS = [
   {
     id: PREVIEW_RUN_BOOTSTRAP_TOOL_ID,
     title: 'Preview OrgX Task Startup',
-    description: 'Check the launch plan, readiness, blockers, and estimated cost for one existing task. Review the digest and approved spend ceiling before asking OrgX to start work. This preview does not dispatch work.',
+    description: 'USE WHEN: checking the launch plan, readiness, blockers, and estimated cost for one existing task. NEXT: review readiness and use the returned digest when requesting a start under an approved spend ceiling. This preview does not dispatch work.',
     inputSchema: runBootstrapPreviewShape,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     securitySchemes: SECURITY_SCHEMES.handoffRequiresAuth,
@@ -75,7 +75,7 @@ export const CONTRACT_TOOL_DEFINITIONS = [
   {
     id: RUN_BOOTSTRAP_TOOL_ID,
     title: 'Start a Confirmed OrgX Task',
-    description: 'Start one existing task from a reviewed preview using its exact digest, current aggregate version, explicit approved spend ceiling, and a stable idempotency key. Can debit the approved budget and dispatch work. Returns the job and scoped startup context. Reconcile unconfirmed results before requesting another start.',
+    description: 'USE WHEN: starting one reviewed task with its exact preview digest, current aggregate version, explicit approved spend ceiling, and a stable idempotency key. Can debit the approved budget and dispatch work. NEXT: use the returned job and scoped startup context. Reconcile unconfirmed results before requesting another start. DO NOT USE: to estimate a task or obtain approval to spend.',
     inputSchema: runBootstrapShape,
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     securitySchemes: SECURITY_SCHEMES.handoffRequiresAuth,
