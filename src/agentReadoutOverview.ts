@@ -9,6 +9,22 @@ function records(value: unknown): Record<string, unknown>[] {
     !!row && typeof row === 'object' && !Array.isArray(row)) : [];
 }
 
+function unique(rows: Record<string, unknown>[]) {
+  const seen = new Set();
+  return rows.filter(row => {
+    const key = row.id ?? row.task_id ?? JSON.stringify(row);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function status(task: Record<string, unknown>) {
+  return String(task.status ?? task.state ?? task.phase ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+}
+const isDone = (task: Record<string, unknown>) => ['done', 'complete', 'completed', 'approved', 'shipped'].includes(status(task));
+const isBlocked = (task: Record<string, unknown>) => ['blocked', 'waiting', 'at_risk'].includes(status(task));
+
 function taskHead(task: Record<string, unknown>) {
   const head = Object.fromEntries(TASK_HEAD_FIELDS.filter((key) => task[key] !== undefined).map((key) => [key, task[key]]));
   const id = task.task_id ?? task.id;
@@ -18,10 +34,11 @@ function taskHead(task: Record<string, unknown>) {
 
 /** Overview is an index. Preserve observed counts and explicit full-read access. */
 export function compactAgentWorkload(agent: Record<string, unknown>) {
-  const current = records(agent.current_tasks ?? agent.active_tasks ?? agent.tasks);
-  const completed = records(agent.completed_tasks);
+  const all = unique([...records(agent.current_tasks), ...records(agent.active_tasks), ...records(agent.tasks)]);
+  const current = all.filter(task => !isDone(task));
+  const completed = unique([...records(agent.completed_tasks), ...all.filter(isDone)]);
   const next = { ...agent };
-  // These aliases repeat the same task records. Full reads retain them.
+  // Merge aliases before dropping them; they may contain additional records.
   delete next.tasks;
   delete next.active_tasks;
   for (const [field, rows, limit] of [
@@ -41,6 +58,7 @@ export function compactAgentWorkload(agent: Record<string, unknown>) {
     scope: 'returned_records',
     current: { observed_count: current.length, shown_count: Math.min(current.length, CURRENT_LIMIT) },
     completed: { observed_count: completed.length, shown_count: Math.min(completed.length, COMPLETED_LIMIT) },
+    blocked: { observed_count: current.filter(isBlocked).length },
   };
   return next;
 }

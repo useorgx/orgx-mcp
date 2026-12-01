@@ -71,8 +71,8 @@
   "widgets": {
     "agent-status": {
       "file": "public/widgets/agent-status.html",
-      "bytes": 80164,
-      "hash": "2a6d53912426",
+      "bytes": 80196,
+      "hash": "f356e053af44",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",

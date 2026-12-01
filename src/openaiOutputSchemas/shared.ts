@@ -677,6 +677,7 @@ export const agentSchema = z.object({
     scope: z.literal('returned_records'),
     current: z.object({ observed_count: z.number().int().nonnegative(), shown_count: z.number().int().nonnegative() }).strict(),
     completed: z.object({ observed_count: z.number().int().nonnegative(), shown_count: z.number().int().nonnegative() }).strict(),
+    blocked: z.object({ observed_count: z.number().int().nonnegative() }).strict(),
   }).strict().optional(),
   latest_artifact: artifactSchema.nullable().optional(),
   artifacts: z.array(artifactSchema).optional(),

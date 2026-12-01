@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { compactAgentReadout } from '../src/widgetArtifactProof';
 
 describe('bounded agent overview', () => {
+  it('merges nonidentical task aliases and preserves hidden blocked tasks and idle scope', () => {
+    const current = [{id:'a',status:'running'}, {id:'b',status:'running'}, {id:'c',status:'running'}];
+    const overview = compactAgentReadout({ agents: [{ current_tasks: current, active_tasks: [],
+      tasks: [...current, {id:'d',status:'blocked'}, {id:'e',status:'done'}], completed_tasks: [{id:'e',status:'done'}] }] }, {include_idle:true});
+    expect(overview.agents[0].workload_preview).toEqual({scope:'returned_records',
+      current:{observed_count:4,shown_count:3},completed:{observed_count:1,shown_count:1},blocked:{observed_count:1}});
+    expect(overview.readout.details_call.args).toEqual({view:'full',include_idle:true});
+    expect(overview.agents[0].current_tasks).toHaveLength(3);
+    expect(overview.agents[0].completed_tasks).toHaveLength(1);
+  });
   it('keeps counts, status and full-read access while bounding repeated task prose', () => {
     const tasks = Array.from({ length: 30 }, (_, i) => ({ id: `task-${i}`, task_id: `task-${i}`,
       title: `Observed task ${i}`, status: 'in_progress', description: 'private source prose '.repeat(1000),

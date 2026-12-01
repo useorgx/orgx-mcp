@@ -585,6 +585,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
       readout: z.object({ view: z.literal('overview'), details_call: z.object({
         tool: z.literal('orgx_get_agent_status'), args: z.object({ view: z.literal('full'),
           workspace_id: z.string().optional(), initiative_id: z.string().optional(), agent_id: z.string().optional(),
+          include_idle: z.boolean().optional(),
         }).strict(),
       }).strict() }).strict().optional(),
       summary: z.object({

@@ -663,7 +663,7 @@
         streams: streams,
         taskCount: observedCount(preview.current, tasks.length || (currentTask && status !== 'idle' && status !== 'done' ? 1 : 0)),
         completedCount: observedCount(preview.completed, completedTasks.length),
-        blockedCount: blockers.length || tasks.filter(function (task) { return task.status === 'blocked'; }).length,
+        blockedCount: blockers.length || observedCount(preview.blocked, tasks.filter(function (task) { return task.status === 'blocked'; }).length),
         reviewCount: artifacts.filter(artifactNeedsReview).length,
         openUrl: window.OrgXLinks.normalize(firstString([raw.url, raw.agent_url])) || buildAgentUrl(firstString([raw.agent_id, profile.name, raw.agent_name, profile.role]), firstString([raw.run_id, raw.runId])),
         updatedAt: firstString([raw.updated_at, raw.last_heartbeat_at, raw.lastHeartbeatAt]) || null,

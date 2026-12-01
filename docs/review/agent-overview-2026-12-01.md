@@ -3,16 +3,19 @@
 Claude Code returned 151,583 bytes for the default production agent-status
 readout across seven agents. Repeated task bodies, task aliases, expert tool
 instructions and proof continuation prompts dominated the response. Applying
-this change to that same captured response produces 51,361 bytes, preserves
+this change to that same captured response produces 51,599 bytes, preserves
 its summary, and passes the strict agent-status output schema. The captured
 response stays private and is not included in this change.
 
 The overview now returns three current task heads and two completed task heads
-per agent. It keeps task identity, status, scope, blockers and links; every head
+per agent. Nonidentical task aliases are merged before compaction, completed
+records are deduplicated, and blocked-task observations survive the preview.
+It keeps task identity, status, scope, blockers and links; every head
 includes an inspect call. Artifact lists retain their existing compact heads
 and all returned artifact records. Repeated task aliases and instruction prose
 remain available through `view: full`. The overview supplies that exact scoped
-full-read call and labels task counts as observations of returned records.
+full-read call, retaining `include_idle`, and labels task counts as observations
+of returned records.
 
 The widget uses those observed counts rather than treating the preview length
 as the workload. Its overview notice explains the previews and points to the
@@ -20,14 +23,14 @@ existing Open in OrgX action. No new write action or host permission is added.
 
 ## Local evidence
 
-- Typecheck passed. All 5,035 tests passed, with two existing skips, using four
+- Typecheck passed. All 5,036 tests passed, with two existing skips, using four
   workers. The widget payload budget remains unchanged.
 - Strict output contracts, descriptor snapshots and generated catalog/build
   metadata were refreshed. Only the agent-status descriptor hashes changed.
 - Browser proof uses synthetic tasks and the actual before/after widget HTML.
   Ten current tasks and thirty completed tasks remain visible as counts while
   three and two task heads are returned. The fixture shrinks from 64,941 to
-  2,705 bytes; this is separate from the production capture above.
+  2,736 bytes; this is separate from the production capture above.
 - Eight screenshots cover 375px and 1440px, light and dark, before and after.
   The harness checked critical container bounds and recorded zero host calls.
 

@@ -179,13 +179,14 @@ describe('agent status resume', () => {
       current_tasks: [{ task_id: 'fixture-current', title: 'Current work', status: 'in_progress' }],
       completed_tasks: [{ task_id: 'fixture-done', title: 'Prior work', status: 'completed' }],
       workload_preview: { scope: 'returned_records', current: { observed_count: 10, shown_count: 1 },
-        completed: { observed_count: 30, shown_count: 1 } },
+        completed: { observed_count: 30, shown_count: 1 }, blocked: { observed_count: 9 } },
     };
     const callTool = mount({ payload: { agents: [agent], readout: { view: 'overview' } } });
     await vi.advanceTimersByTimeAsync(400);
     expect(document.querySelector('.agent-readout-note')?.textContent).toContain('task and proof previews');
     expect(document.body.textContent).toContain('10 tasks in flight');
     expect(document.body.textContent).toContain('30 done');
+    expect(document.body.textContent).toContain('9 blocked');
     expect(callTool).not.toHaveBeenCalled();
   });
 });
