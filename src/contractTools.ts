@@ -66,7 +66,7 @@ export const CONTRACT_TOOL_DEFINITIONS = [
   {
     id: WAIT_DECISION_TOOL_ID,
     title: 'Wait for an OrgX Decision',
-    description: 'Use to wait for one existing decision in the active OrgX workspace. Creates a resumable MCP Task for clients that support task-augmented calls. Read the task status and result to learn the decision outcome. The result records an observation of the decision.',
+    description: 'Creates a resumable MCP Task for one decision. USE WHEN: a task-capable MCP client needs to wait for an existing decision in the active workspace. NEXT: save the task ID, use tasks/get for status, and read tasks/result for the observed decision outcome.',
     inputSchema: {
       decision_id: z.string().uuid().describe('Canonical decision UUID'),
       workspace_id: z.string().uuid().describe('Active OrgX workspace UUID'),

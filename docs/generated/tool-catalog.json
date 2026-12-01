@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-01T11:55:23.793Z",
-  "sourceHash": "50893776352d0e40",
+  "generatedAt": "2026-12-01T12:04:26.728Z",
+  "sourceHash": "81b325991f7762e9",
   "version": "1.0.0",
   "totalTools": 165,
   "categories": [
@@ -8321,7 +8321,7 @@
     {
       "id": "orgx_wait_decision",
       "title": "Wait for an OrgX Decision",
-      "description": "Use to wait for one existing decision in the active OrgX workspace. Creates a resumable MCP Task for clients that support task-augmented calls. Read the task status and result to learn the decision outcome. The result records an observation of the decision.",
+      "description": "Creates a resumable MCP Task for one decision. USE WHEN: a task-capable MCP client needs to wait for an existing decision in the active workspace. NEXT: save the task ID, use tasks/get for status, and read tasks/result for the observed decision outcome.",
       "category": "Other",
       "inputSchema": {
         "type": "object",
