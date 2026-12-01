@@ -270,10 +270,13 @@ function renderScopeResolution() {
   const notice = document.getElementById('scope-notice');
   const noSupportedScopes = state.scopeResolution.status !== 'ready';
   const usedReadDefault = state.scopeResolution.source === 'server_read_default';
-  notice.classList.toggle('visible', usedReadDefault || noSupportedScopes);
+  const usedOperateDefault = state.scopeResolution.source === 'server_operate_default';
+  notice.classList.toggle('visible', usedReadDefault || usedOperateDefault || noSupportedScopes);
   notice.classList.toggle('blocked', noSupportedScopes);
   if (noSupportedScopes) {
     notice.innerHTML = '<strong>Nothing can be authorized yet.</strong> No supported OrgX resource permission reached this request.';
+  } else if (usedOperateDefault) {
+    notice.innerHTML = '<strong>Operate access offered.</strong> This client omitted the optional OAuth scope list. Review the permissions below, or choose Read to connect without changing work. Access is granted only after you authorize.';
   } else if (usedReadDefault) {
     notice.innerHTML = '<strong>Read-only baseline applied.</strong> This client omitted the optional OAuth scope list, so OrgX is offering only the Read permissions shown below. Operate and persistent access remain unavailable.';
   } else {

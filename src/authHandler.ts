@@ -173,7 +173,7 @@ type ClientPresentation = {
   identityTrust: ClientIdentityTrust;
 };
 
-type OAuthScopeSource = 'client_request' | 'server_read_default';
+type OAuthScopeSource = 'client_request' | 'server_read_default' | 'server_operate_default';
 
 type StoredAuthRequest = AuthRequest & {
   clientPresentation?: ClientPresentation;
@@ -1913,7 +1913,7 @@ async function handleAuthorize(
       hasClientId: Boolean(oauthReqInfo.clientId),
     });
   }
-  const shouldApplyReadDefault =
+  const shouldApplyOperateDefault =
     requestedScope === null && (oauthReqInfo.scope?.length ?? 0) === 0;
   const storedAuthRequest: StoredAuthRequest = {
     ...oauthReqInfo,
@@ -1922,16 +1922,16 @@ async function handleAuthorize(
     telemetryOptOut: request.headers.get('dnt') === '1',
     // OAuth scope is optional. Claude Code and Cursor can omit it entirely.
     // When neither the URL nor the provider parser resolves client scopes,
-    // treat omission as the documented server-side Read preset, while an
+    // offer the documented server-side Operate preset for human review, while an
     // explicit empty or unsupported scope still fails closed. The same value
     // is persisted into the AuthRequest used by completeAuthorization(), so
-    // the browser can never select beyond this least-privilege baseline.
+    // the browser can narrow the grant but cannot add other permissions.
     scope:
-      shouldApplyReadDefault
-        ? [...AUTHORIZATION_PRESETS.read.scopes]
+      shouldApplyOperateDefault
+        ? [...AUTHORIZATION_PRESETS.operate.scopes]
         : oauthReqInfo.scope,
     scopeSource:
-      shouldApplyReadDefault ? 'server_read_default' : 'client_request',
+      shouldApplyOperateDefault ? 'server_operate_default' : 'client_request',
     clientPresentation: resolveClientPresentation(
       oauthReqInfo.redirectUri,
       clientInfo
@@ -2153,8 +2153,9 @@ async function handleConsentSession(
       ? oauthReqInfo.scope.length
       : 0;
     const scopeSource: OAuthScopeSource =
+      oauthReqInfo.scopeSource === 'server_operate_default' ||
       oauthReqInfo.scopeSource === 'server_read_default'
-        ? 'server_read_default'
+        ? oauthReqInfo.scopeSource
         : 'client_request';
     const clientPresentation =
       oauthReqInfo.clientPresentation ??

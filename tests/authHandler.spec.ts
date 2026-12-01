@@ -568,7 +568,7 @@ describe('authHandler OAuth consent flow', () => {
     ['Claude Code (orgx)', 'claude'],
     ['Cursor (orgx)', 'cursor'],
   ] as const)(
-    'applies and discloses the read-only server default when %s omits scope',
+    'applies and discloses the Operate server default when %s omits scope',
     async (clientName, icon) => {
       const kv = createKv();
       const parsedRequest = {
@@ -606,11 +606,14 @@ describe('authHandler OAuth consent flow', () => {
       expect(JSON.parse(storedJson)).toMatchObject({
         scope: [
           'decisions:read',
+          'decisions:write',
           'agents:read',
+          'agents:write',
           'initiatives:read',
+          'initiatives:write',
           'memory:read',
         ],
-        scopeSource: 'server_read_default',
+        scopeSource: 'server_operate_default',
         clientPresentation: {
           name: clientName,
           icon,
@@ -644,20 +647,39 @@ describe('authHandler OAuth consent flow', () => {
         },
         requested_scopes: [
           'decisions:read',
+          'decisions:write',
           'agents:read',
+          'agents:write',
           'initiatives:read',
+          'initiatives:write',
           'memory:read',
         ],
         scope_resolution: {
-          source: 'server_read_default',
+          source: 'server_operate_default',
           status: 'ready',
         },
         offline_access_requested: false,
       });
+      // The disclosed default is only an offer. The final human selection is
+      // the sole grant passed to the provider, including a narrower Read choice.
+      const completeAuthorization = vi.fn(async () => ({ redirectTo: parsedRequest.redirectUri }));
+      const approval = await authHandler.fetch(new Request(
+        'https://mcp.useorgx.com/oauth/consent-callback', {
+          method: 'POST',
+          body: new URLSearchParams({ state_key: stateKey, action: 'approve',
+            final_scope: 'initiatives:read memory:read offline_access' }),
+        }), { MCP_SERVER_URL: 'https://mcp.useorgx.com', OAUTH_KV: kv,
+          OAUTH_PROVIDER: { completeAuthorization } }, createCtx());
+      expect(approval.status).toBe(302);
+      expect(completeAuthorization).toHaveBeenCalledWith(expect.objectContaining({
+        scope: ['initiatives:read', 'memory:read'],
+        props: expect.objectContaining({ scope: 'initiatives:read memory:read' }),
+      }));
+
     }
   );
 
-  it('does not apply the read default when the client sends an explicitly empty scope parameter', async () => {
+  it('does not apply the Operate default when the client sends an explicitly empty scope parameter', async () => {
     const kv = createKv();
     const parsedRequest = {
       ...authRequest,
