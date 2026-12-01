@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-01T12:04:26.728Z",
-  "sourceHash": "81b325991f7762e9",
+  "generatedAt": "2026-12-01T14:17:52.925Z",
+  "sourceHash": "5cefabeba24b3497",
   "version": "1.0.0",
-  "totalTools": 165,
+  "totalTools": 167,
   "categories": [
     "Agents",
     "Billing",
@@ -256,6 +256,241 @@
       "source": "chatgpt",
       "profiles": [
         "legacy"
+      ]
+    },
+    {
+      "id": "orgx_bootstrap_run",
+      "title": "Start a Confirmed OrgX Task",
+      "description": "Start one existing task from a reviewed preview using its exact digest, current aggregate version, explicit approved spend ceiling, and a stable idempotency key. Can debit the approved budget and dispatch work. Returns the job and scoped startup context. Reconcile unconfirmed results before requesting another start.",
+      "category": "Agents",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical workspace UUID"
+          },
+          "initiative_id": {
+            "$ref": "#/properties/workspace_id",
+            "description": "Initiative UUID containing the task"
+          },
+          "task_id": {
+            "$ref": "#/properties/workspace_id",
+            "description": "UUID of the one existing task to start"
+          },
+          "workstream_id": {
+            "$ref": "#/properties/workspace_id",
+            "description": "Optional additional parent workstream constraint"
+          },
+          "expected_aggregate_version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Current initiative aggregate version"
+          },
+          "model_tier": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "balanced",
+              "precision",
+              "local"
+            ],
+            "description": "Model tier from the reviewed plan"
+          },
+          "autonomy_ceiling": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "gated",
+              "autopilot"
+            ],
+            "description": "Optional lower autonomy ceiling"
+          },
+          "hosted_coding_model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Hosted model selection under the standard spend cap"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[\\x20-\\x7e]+$",
+            "description": "Stable key for this request. Reuse the exact execution key and input when reconciling a lost reply."
+          },
+          "launch_plan_digest": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "description": "Exact digest from the reviewed task preview"
+          },
+          "cost_ceiling_cents": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Explicit approved spend ceiling in US cents"
+          },
+          "cached_prefix_sha": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "description": "Content hash of the cached context prefix"
+          },
+          "max_context_tokens": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192,
+            "description": "Maximum startup context tokens"
+          },
+          "reader_tokenizer": {
+            "type": "string",
+            "enum": [
+              "o200k_base",
+              "cl100k_base"
+            ],
+            "description": "Tokenizer for the startup context budget"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "initiative_id",
+          "task_id",
+          "expected_aggregate_version",
+          "idempotency_key",
+          "launch_plan_digest",
+          "cost_ceiling_cents"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "securityScopes": [
+        "agents:write",
+        "initiatives:write"
+      ],
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "agents:write",
+            "initiatives:write"
+          ]
+        }
+      ],
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "readOnly": false,
+      "source": "contract",
+      "profiles": [
+        "extended"
+      ]
+    },
+    {
+      "id": "orgx_preview_run_bootstrap",
+      "title": "Preview OrgX Task Startup",
+      "description": "Check the launch plan, readiness, blockers, and estimated cost for one existing task. Review the digest and approved spend ceiling before asking OrgX to start work. This preview does not dispatch work.",
+      "category": "Agents",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical workspace UUID"
+          },
+          "initiative_id": {
+            "$ref": "#/properties/workspace_id",
+            "description": "Initiative UUID containing the task"
+          },
+          "task_id": {
+            "$ref": "#/properties/workspace_id",
+            "description": "UUID of the one existing task to start"
+          },
+          "workstream_id": {
+            "$ref": "#/properties/workspace_id",
+            "description": "Optional additional parent workstream constraint"
+          },
+          "expected_aggregate_version": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Current initiative aggregate version"
+          },
+          "model_tier": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "balanced",
+              "precision",
+              "local"
+            ],
+            "description": "Model tier from the reviewed plan"
+          },
+          "autonomy_ceiling": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "gated",
+              "autopilot"
+            ],
+            "description": "Optional lower autonomy ceiling"
+          },
+          "hosted_coding_model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Hosted model selection under the standard spend cap"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[\\x20-\\x7e]+$",
+            "description": "Stable key for this request. Reuse the exact execution key and input when reconciling a lost reply."
+          },
+          "cost_ceiling_cents": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "workspace_id",
+          "initiative_id",
+          "task_id",
+          "expected_aggregate_version",
+          "idempotency_key"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "securityScopes": [
+        "agents:write",
+        "initiatives:write"
+      ],
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "agents:write",
+            "initiatives:write"
+          ]
+        }
+      ],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "readOnly": true,
+      "source": "contract",
+      "profiles": [
+        "extended"
       ]
     },
     {

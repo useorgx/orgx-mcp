@@ -32,6 +32,7 @@ import { DISPATCH_CONTRACT_SHAPE } from '../src/dispatchContract';
 import { CLAUDE_DIRECTORY_TOOL_ADAPTERS } from '../src/claudeDirectoryTools';
 import { WORKFLOW_TOOL_ADAPTERS, EXTENDED_WORKFLOW_TOOL_ADAPTERS } from '../src/workflowTools';
 import { WAIT_DECISION_TOOL_ID } from '../src/decisionTaskStore';
+import { isRunBootstrapTool, PREVIEW_RUN_BOOTSTRAP_TOOL_ID, RUN_BOOTSTRAP_TOOL_ID } from '../src/runBootstrap';
 import { RECEIPT_OPERATION_TOOLS } from '../src/receiptOperationTools';
 import { WIDGET_OPERATION_TOOLS } from '../src/widgetOperations';
 import { getPublicOperationContract } from '../src/publicOperationContracts';
@@ -144,6 +145,8 @@ const TOOL_CATEGORY_MAP: Record<string, string> = {
   spawn_agent_task: 'Agents',
   handoff_task: 'Agents',
   recommend_next_action: 'Agents',
+  [PREVIEW_RUN_BOOTSTRAP_TOOL_ID]: 'Agents',
+  [RUN_BOOTSTRAP_TOOL_ID]: 'Agents',
 
   // Memory
   query_org_memory: 'Memory',
@@ -894,6 +897,7 @@ function computeSourceHash(): string {
     path.join(rootDir, 'src/toolProfiles.ts'),
     path.join(rootDir, 'src/authorizationPolicy.ts'),
     path.join(rootDir, 'src/contractTools.ts'),
+    path.join(rootDir, 'src/runBootstrap.ts'),
     path.join(rootDir, 'src/claudeDirectoryTools.ts'),
     path.join(rootDir, 'src/workflowTools.ts'),
     path.join(rootDir, 'src/generated/scaffoldWorkflow.ts'),
@@ -1424,7 +1428,7 @@ function main() {
     addTool(processToolDef(def, 'flywheel'));
   }
   for (const def of CONTRACT_TOOL_DEFINITIONS as any[]) {
-    if (V2_ORGX_TOOL_ID_SET.has(def.id) || def.id === WAIT_DECISION_TOOL_ID) {
+    if (V2_ORGX_TOOL_ID_SET.has(def.id) || def.id === WAIT_DECISION_TOOL_ID || isRunBootstrapTool(def.id)) {
       addTool(processToolDef(def, 'contract'));
     }
   }

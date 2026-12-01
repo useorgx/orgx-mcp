@@ -2,6 +2,7 @@ import { METRIC_REGISTRY_IDS } from './generated/metricObserverRegistrationPolic
 import { z } from 'zod';
 import { taskPredictionInputShape } from './taskPredictionContract';
 import { WAIT_DECISION_TOOL_ID } from './decisionTaskStore';
+import { PREVIEW_RUN_BOOTSTRAP_TOOL_ID, RUN_BOOTSTRAP_TOOL_ID, runBootstrapPreviewShape, runBootstrapShape } from './runBootstrap';
 
 import {
   FOUNDER_TEAM_ARTIFACT_TYPE_SUMMARY,
@@ -63,6 +64,22 @@ const planAttachmentTargetSchema = z.object({
 });
 
 export const CONTRACT_TOOL_DEFINITIONS = [
+  {
+    id: PREVIEW_RUN_BOOTSTRAP_TOOL_ID,
+    title: 'Preview OrgX Task Startup',
+    description: 'Check the launch plan, readiness, blockers, and estimated cost for one existing task. Review the digest and approved spend ceiling before asking OrgX to start work. This preview does not dispatch work.',
+    inputSchema: runBootstrapPreviewShape,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    securitySchemes: SECURITY_SCHEMES.handoffRequiresAuth,
+  },
+  {
+    id: RUN_BOOTSTRAP_TOOL_ID,
+    title: 'Start a Confirmed OrgX Task',
+    description: 'Start one existing task from a reviewed preview using its exact digest, current aggregate version, explicit approved spend ceiling, and a stable idempotency key. Can debit the approved budget and dispatch work. Returns the job and scoped startup context. Reconcile unconfirmed results before requesting another start.',
+    inputSchema: runBootstrapShape,
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    securitySchemes: SECURITY_SCHEMES.handoffRequiresAuth,
+  },
   {
     id: WAIT_DECISION_TOOL_ID,
     title: 'Wait for an OrgX Decision',
