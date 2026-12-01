@@ -20,6 +20,7 @@ import { CLAUDE_DIRECTORY_ADAPTER_IDS } from './claudeDirectoryTools';
 import { WORKFLOW_TOOL_IDS, EXTENDED_WORKFLOW_TOOL_IDS } from './workflowTools';
 import { RECEIPT_OPERATION_TOOLS } from './receiptOperationTools';
 import { WIDGET_ONLY_TOOL_IDS } from './widgetToolContract';
+import { WAIT_DECISION_TOOL_ID } from './decisionTaskStore';
 
 export interface ToolProfile {
   /** Human-readable profile purpose */
@@ -273,6 +274,7 @@ export const GROUPED_V2_PUBLIC_SURFACE = [...V2_PUBLIC_SURFACE] as const;
 export const EXTENDED_PUBLIC_SURFACE = [...new Set([
   ...V2_PUBLIC_SURFACE,
   ...EXTENDED_WORKFLOW_TOOL_IDS,
+  WAIT_DECISION_TOOL_ID,
 ])];
 
 /** Complete read and click dependencies of widgets served by older profiles. */

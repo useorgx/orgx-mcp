@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-11-20T22:35:14.390Z",
-  "sourceHash": "edd0be5a6a10ec16",
+  "generatedAt": "2026-12-01T12:04:26.728Z",
+  "sourceHash": "81b325991f7762e9",
   "version": "1.0.0",
-  "totalTools": 164,
+  "totalTools": 165,
   "categories": [
     "Agents",
     "Billing",
@@ -8316,6 +8316,54 @@
       "source": "claude_directory",
       "profiles": [
         "claude-directory-legacy"
+      ]
+    },
+    {
+      "id": "orgx_wait_decision",
+      "title": "Wait for an OrgX Decision",
+      "description": "Creates a resumable MCP Task for one decision. USE WHEN: a task-capable MCP client needs to wait for an existing decision in the active workspace. NEXT: save the task ID, use tasks/get for status, and read tasks/result for the observed decision outcome.",
+      "category": "Other",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "decision_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical decision UUID"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Active OrgX workspace UUID"
+          }
+        },
+        "required": [
+          "decision_id",
+          "workspace_id"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "securityScopes": [
+        "initiatives:read"
+      ],
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "initiatives:read"
+          ]
+        }
+      ],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "readOnly": true,
+      "source": "contract",
+      "profiles": [
+        "extended"
       ]
     },
     {

@@ -56,7 +56,7 @@ import {
   directHumanDecisionActionRequired,
   directHumanDecisionReviewResult,
 } from './directHumanDecisionAction';
-import { isModelVisibleToolMeta } from './toolVisibility';
+import { isModelVisibleToolMeta, withConsistentToolVisibility } from './toolVisibility';
 import { applyToolArgumentAliases } from './toolArgumentAliases';
 import { isWidgetOnlyTool } from './widgetToolContract';
 import { WORKFLOW_TOOL_ADAPTERS, EXTENDED_WORKFLOW_TOOL_ADAPTERS, getWorkflowToolContract, resolveWorkflowInvocationSecuritySchemes, type WorkflowToolAdapter } from './workflowTools';
@@ -131,6 +131,7 @@ import {
 } from './orgxApi';
 import { backendErrorText, legibleSearchFailure, legibleSearchRecords } from './searchLegibility';
 import { captureDecision } from './decisionCapture';
+import { DecisionTaskStore, readDecisionTaskObservation, WAIT_DECISION_TOOL_ID } from './decisionTaskStore';
 import { resolveWriteWorkspace } from './writeWorkspace';
 import {
   executeWorkLease,
@@ -479,7 +480,7 @@ import {
 import { applyEntityWriteAttribution } from './entityWriteAttribution';
 import { ORGX_SERVER_INSTRUCTIONS } from './serverInstructions';
 import { ensureSqliteColumn } from './sqliteSchema';
-import { checkToolPlanAccess } from './toolAccessGating';
+import { checkToolPlanAccess, isSessionToken } from './toolAccessGating';
 import { resolveLegacyToolAlias } from './deprecatedTools';
 import {
   CONTRACT_TOOL_DEFINITIONS,
@@ -539,7 +540,7 @@ function computeServerVersion(): string {
 const MCP_SERVER_VERSION = computeServerVersion();
 
 
-function createInstrumentedMcpServer(): McpServer {
+function createInstrumentedMcpServer(taskStore?: DecisionTaskStore): McpServer {
   return Sentry.wrapMcpServerWithSentry(
     new McpServer({
       name: 'orgx-mcp',
@@ -556,6 +557,9 @@ function createInstrumentedMcpServer(): McpServer {
     }, {
       instructions: ORGX_SERVER_INSTRUCTIONS,
       maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
+      ...(taskStore ? { taskStore, capabilities: { tasks: {
+        list: {}, cancel: {}, requests: { tools: { call: {} } },
+      } } } : {}),
     }),
     {
       // MCP arguments and results can contain customer strategy, credentials,
@@ -1647,10 +1651,34 @@ export class OrgXMcp extends McpAgent<
     });
     if (!storedContract && initializeRequest) await this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, contract);
     this.props = { ...this.props, profile: contract.profile, operationContractVersion: contract.contract_version };
+
+    // Restore authenticated scope before constructing the wake's SDK server.
+    await Promise.all([
+      this.loadSessionAuth(),
+      this.loadSessionContext(),
+      this.loadMcpActivationState(),
+      this.loadMcpSessionReentryState(),
+      this.loadSessionToolStats(),
+    ]);
+
     // Recreate the McpServer on each DO wake cycle.
     // The MCP SDK 1.26+ guard prevents connecting an already-connected server
     // instance, so we must create a fresh one before onStart() calls connect().
-    this.server = createInstrumentedMcpServer();
+    this.server = createInstrumentedMcpServer(this.hasDecisionTaskAccess()
+      ? new DecisionTaskStore(
+          this.ctx.storage.sql,
+          () => {
+            const userId = this.resolveUserId();
+            const workspaceId = this.sessionContext.workspaceId;
+            return userId && workspaceId && this.hasDecisionTaskAccess()
+              ? { sessionId: this.getSessionId(), userId, workspaceId }
+              : null;
+          },
+          async (id, workspace) => readDecisionTaskObservation(
+            await this.requestPublicOperation(`/api/v1/decisions/${encodeURIComponent(id)}`), id, workspace
+          )
+        )
+      : undefined);
 
     // Capture the MCP initialize handshake identity (clientInfo.name/version)
     // the moment the client confirms initialization. This is the one place
@@ -1659,16 +1687,6 @@ export class OrgXMcp extends McpAgent<
     this.server.server.oninitialized = () => {
       this.captureHandshakeClientInfo();
     };
-
-    // First, try to restore session auth from persistent storage
-    // This handles DO resets after deployments
-    await Promise.all([
-      this.loadSessionAuth(),
-      this.loadSessionContext(),
-      this.loadMcpActivationState(),
-      this.loadMcpSessionReentryState(),
-      this.loadSessionToolStats(),
-    ]);
 
     // Diagnostic: log what the DO received from the provider
     if (!this.isDirectoryReviewProfile()) {
@@ -1768,6 +1786,12 @@ export class OrgXMcp extends McpAgent<
     return (
       this.props?.authSource === 'run_token' && Array.isArray(this.props.scopes)
     );
+  }
+
+  private hasDecisionTaskAccess(): boolean {
+    const scopes = this.resolveGrantedOAuthScopes();
+    return this.props?.profile === 'extended' && !isSessionToken(this.props) && scopes !== undefined &&
+      checkAuthRequirements(SECURITY_SCHEMES.entityReadRequiresAuth, this.resolveUserId() ?? undefined, scopes).isAuthorized;
   }
 
   /**
@@ -7876,6 +7900,20 @@ export class OrgXMcp extends McpAgent<
   private registerContractTools(allowedTools: Set<string> | null) {
     for (const tool of CONTRACT_TOOL_DEFINITIONS) {
       if (allowedTools && !allowedTools.has(tool.id)) continue;
+      if (tool.id === WAIT_DECISION_TOOL_ID) {
+        if (this.hasDecisionTaskAccess()) {
+          this.server.experimental.tasks.registerToolTask(tool.id, {
+            title: tool.title, description: tool.description, inputSchema: tool.inputSchema,
+            annotations: tool.annotations, execution: { taskSupport: 'required' },
+            _meta: withConsistentToolVisibility(tool.id, { 'mcp/securitySchemes': tool.securitySchemes }),
+          }, {
+            createTask: async (_args, extra) => ({ task: await extra.taskStore.createTask({ ttl: extra.taskRequestedTtl }) }),
+            getTask: async (_args, extra) => extra.taskStore.getTask(extra.taskId),
+            getTaskResult: async (_args, extra) => extra.taskStore.getTaskResult(extra.taskId) as Promise<CallToolResult>,
+          });
+        }
+        continue;
+      }
       const metaObj = tool._meta as Record<string, unknown> | undefined;
       // Visibility comes from src/toolVisibility.ts (applied by the result
       // wrapper): every contract tool is model-visible unless widget-only.
