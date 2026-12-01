@@ -28,7 +28,7 @@ function unmount() {
   mountedListeners = [];
 }
 
-function mount(handlers: { resume?: () => unknown; status?: (call: number) => unknown }) {
+function mount(handlers: { resume?: () => unknown; status?: (call: number) => unknown; payload?: Args }) {
   unmount();
   let statusCalls = 0;
   const callTool = vi.fn((name: string, _args: Args) => {
@@ -51,7 +51,7 @@ function mount(handlers: { resume?: () => unknown; status?: (call: number) => un
     return realAdd(type, listener, options as AddEventListenerOptions);
   }) as typeof document.addEventListener;
   try {
-    mountWidget('agent-status', { payload: stalledPayload(), callTool });
+    mountWidget('agent-status', { payload: handlers.payload ?? stalledPayload(), callTool });
   } finally {
     document.addEventListener = realAdd;
   }
@@ -170,5 +170,23 @@ describe('agent status resume', () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(footer()!.getAttribute('heading')).toBe('Resume sent');
     expect(footer()!.getAttribute('action-label')).toBe('Check now');
+  });
+
+  it('labels overview previews and keeps observed counts above the rendered row counts', async () => {
+    const payload = stalledPayload();
+    const agent = { ...payload.agents[0], status: 'running',
+      last_heartbeat_at: new Date().toISOString(),
+      current_tasks: [{ task_id: 'fixture-current', title: 'Current work', status: 'in_progress' }],
+      completed_tasks: [{ task_id: 'fixture-done', title: 'Prior work', status: 'completed' }],
+      workload_preview: { scope: 'returned_records', current: { observed_count: 10, shown_count: 1 },
+        completed: { observed_count: 30, shown_count: 1 }, blocked: { observed_count: 9 } },
+    };
+    const callTool = mount({ payload: { agents: [agent], readout: { view: 'overview' } } });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(document.querySelector('.agent-readout-note')?.textContent).toContain('task and proof previews');
+    expect(document.body.textContent).toContain('10 tasks in flight');
+    expect(document.body.textContent).toContain('30 done');
+    expect(document.body.textContent).toContain('9 blocked');
+    expect(callTool).not.toHaveBeenCalled();
   });
 });

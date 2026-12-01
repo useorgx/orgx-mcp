@@ -26,7 +26,6 @@
     /* One card: the attention line, a row per agent, the selected agent's focus, the footer. */
     :root { --ox-primary-rgb: 191, 255, 0; }
 
-
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
@@ -41,6 +40,7 @@
     button { font: inherit; color: inherit; }
 
     .agent-board { max-width: 640px; margin: 0 auto; }
+    .agent-readout-note { padding: 0 20px 12px; }
     .skeleton-wrapper { transition: opacity 200ms ease; }
 
     @keyframes agentIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -394,7 +394,6 @@
     }
     window.__orgxResumeAgentRun = resumeAgentRun;
 
-
     function collectionKey(item) {
       if (typeof item === 'string') return item.trim();
       if (!item || typeof item !== 'object') return '';
@@ -460,7 +459,6 @@
         accentRgb: (profile && profile.accentRgb) || '20, 184, 166'
       };
     }
-
 
     function buildAgentUrl(nameOrKey, runId) {
       return runId ? window.OrgXLinks.live(null, { run: runId }) : window.OrgXLinks.agent(nameOrKey);
@@ -591,8 +589,14 @@
       };
     }
 
+    function observedCount(scope, visible) {
+      var count = scope && scope.observed_count;
+      return typeof count === 'number' && isFinite(count) ? Math.max(visible, count) : visible;
+    }
+
     function normalizeAgent(raw, index) {
       if (!raw || typeof raw !== 'object') return null;
+      var preview = raw.workload_preview || {};
       var profile = resolveAgentProfile(raw);
       var allTasks = mergeUniqueItems(
         asArray(raw.current_tasks),
@@ -657,9 +661,9 @@
         completedTasks: completedTasks.slice(0, 8),
         artifacts: artifacts,
         streams: streams,
-        taskCount: tasks.length || (currentTask && status !== 'idle' && status !== 'done' ? 1 : 0),
-        completedCount: completedTasks.length,
-        blockedCount: blockers.length || tasks.filter(function (task) { return task.status === 'blocked'; }).length,
+        taskCount: observedCount(preview.current, tasks.length || (currentTask && status !== 'idle' && status !== 'done' ? 1 : 0)),
+        completedCount: observedCount(preview.completed, completedTasks.length),
+        blockedCount: blockers.length || observedCount(preview.blocked, tasks.filter(function (task) { return task.status === 'blocked'; }).length),
         reviewCount: artifacts.filter(artifactNeedsReview).length,
         openUrl: window.OrgXLinks.normalize(firstString([raw.url, raw.agent_url])) || buildAgentUrl(firstString([raw.agent_id, profile.name, raw.agent_name, profile.role]), firstString([raw.run_id, raw.runId])),
         updatedAt: firstString([raw.updated_at, raw.last_heartbeat_at, raw.lastHeartbeatAt]) || null,
@@ -748,12 +752,11 @@
       return 4;
     }
 
-
-
     var widgetState = {};
     var currentAgents = [];
     var currentAgentsById = {};
     var syncedAt = null;
+    var isOverviewReadout = false;
 
     // Kit state for an agent: the chip wording and the avatar form both follow it.
     function displayState(agent) {
@@ -779,10 +782,6 @@
       var label = agent.status === 'review' ? 'Your review' : CHIP_LABELS[state];
       return '<ox-state-chip state="' + state + '"' + (label ? ' label="' + escapeHtml(label) + '"' : '') + ' reserve="' + CHIP_RESERVE + '">' + escapeHtml(label || agent.statusLabel) + '</ox-state-chip>';
     }
-
-
-
-
 
     function renderAgentCard(agent, size) {
       var identity = window.OrgXAgentIdentity;
@@ -931,7 +930,6 @@
     }
 
     function renderCommandDetails(agent, isOpen) {
-      // The first blocker is already the attention box above; list the rest.
       var blockerRows = agent.blockers.slice(agent.status === 'blocked' ? 1 : 0).map(function (blocker) {
         return { title: String(blocker), status: 'blocked', chip: taskChipHtml('blocked') };
       });
@@ -998,7 +996,6 @@
         var last = agent.observedAt && window.OrgXTime ? window.OrgXTime.relative(agent.observedAt, { inline: true }) : '';
         return Object.assign(spec, { state: 'stale', heading: 'Out of date', detail: last ? 'last heard from ' + last : 'Last execution needs a refresh' });
       }
-      // The counts are on the panel above; the footer says how fresh they are.
       return Object.assign(spec, { state: 'fresh', heading: age || 'Live in OrgX', detail: agent.status === 'done' ? 'nothing left in flight' : 'live in OrgX' });
     }
 
@@ -1159,8 +1156,6 @@
       var needsAttention = activeAgents.filter(function (agent) {
         return agent.status === 'blocked' || agent.status === 'review' || agent.status === 'stalled';
       }).length;
-      // "Working" means running now. A queued agent has not started, so it is
-      // counted as queued rather than inflating the working number.
       var moving = activeAgents.filter(function (agent) {
         return agent.status === 'running' || agent.status === 'verifying';
       }).length;
@@ -1169,6 +1164,7 @@
 
       var html = '<div class="agent-command-shell ox-surface animate-in" data-edge="' + (needsAttention ? 'amber' : 'teal') + '">';
       html += attentionLine(needsAttention, moving, completed, queuedCount);
+      if (isOverviewReadout) html += '<p class="command-meta agent-readout-note">Observed counts; task and proof previews. Open in OrgX for details.</p>';
       if (activeAgents.length) {
         html += '<ul class="agent-switcher-list" aria-label="Active agents">';
         activeAgents.forEach(function (agent) {
@@ -1199,6 +1195,7 @@
     }
 
     function renderBoard(payload) {
+      isOverviewReadout = Boolean(payload && payload.readout && payload.readout.view === 'overview');
       var normalized = normalizePayload(payload);
       syncedAt = new Date();
       currentAgents = normalized.agents.sort(function (left, right) {
@@ -1210,7 +1207,6 @@
       });
       renderCurrentBoard();
     }
-
 
     function focusAgentTab(agentId) {
       Array.prototype.some.call(document.querySelectorAll('[data-agent-tab]'), function (button) {
@@ -1279,7 +1275,6 @@
       window.setTimeout(function () { focusAgentTab(selectedAgentId); }, 0);
     });
 
-
     // Previews served next to the widgets read avatars from the same origin;
     // host sandboxes use the kit default (mcp.useorgx.com).
     if (window.OrgXElements && window.OrgXWidgetRuntime && window.OrgXWidgetRuntime.detectProtocol() === 'standalone') {
@@ -1338,9 +1333,6 @@
         }
       : null;
 
-    // The gallery uses the same fixture contract as the live widget so each
-    // state can be inspected without pretending a snapshot is fresher than
-    // it is. Keep these transitions deterministic and intentionally bounded.
     if (demoPayload && demoState === 'stale') {
       demoPayload.agents[0].status = 'done';
       demoPayload.agents[0].blockers = [];
@@ -1401,9 +1393,6 @@
     }
 
     if (demoParams.get('loading') !== 'true' && demoState !== 'loading') initWidget({
-
-
-
 
       live: {
         anchor: '.board',
