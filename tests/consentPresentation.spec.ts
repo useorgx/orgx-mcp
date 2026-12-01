@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { chromium, type Browser, type Page } from 'playwright';
@@ -127,6 +127,10 @@ async function openConsent(
       });
       return;
     }
+    if (url.pathname === '/orgx-logo.png') {
+      await route.fulfill({ contentType: 'image/png', body: readFileSync(resolve('public/orgx-logo.png')) });
+      return;
+    }
     if (url.pathname === '/consent.js') {
       await route.fulfill({ status: 200, contentType: 'application/javascript', body: consentScript });
       return;
@@ -207,6 +211,34 @@ describe('OAuth consent presentation', () => {
       expect(await prompt.textContent()).toContain('initiatives in my workspace and its source');
       expect(await note.isVisible()).toBe(true);
       expect(await note.textContent()).toContain('set Initiatives to Operate');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it.each([375, 1440])('offers Operate by default for omitted scopes at %spx and lets the person narrow it', async (width) => {
+    const page = await openConsent(browser, {
+      ...defaultPayload,
+      requested_scopes: ['decisions:read', 'decisions:write', 'agents:read', 'agents:write',
+        'initiatives:read', 'initiatives:write', 'memory:read'],
+      scope_resolution: { source: 'server_operate_default', status: 'ready' },
+    }, { width, height: 960 });
+    try {
+      expect(await page.locator('[data-preset="operate"]').getAttribute('aria-pressed')).toBe('true');
+      expect(await page.locator('.level-button[data-level="write"]').count()).toBe(3);
+      expect(await page.locator('#scope-notice').textContent()).toContain('Access is granted only after you authorize.');
+      expect(await page.locator('#offline-row').isVisible()).toBe(false);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await page.locator('img').evaluateAll((imgs) => imgs.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+      if (process.env.ORGX_CONSENT_EVIDENCE_DIR) {
+        mkdirSync(process.env.ORGX_CONSENT_EVIDENCE_DIR, { recursive: true });
+        await page.screenshot({ path: resolve(process.env.ORGX_CONSENT_EVIDENCE_DIR, `operate-default-${width}.png`), fullPage: true });
+      }
+      await page.locator('[data-preset="read"]').click();
+      await page.getByRole('button', { name: 'Review access' }).click();
+      expect(await page.locator('#review-permissions .access-pill.operate').count()).toBe(0);
+      expect(await page.locator('#form-final-scope').inputValue()).not.toContain(':write');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     } finally {
       await page.close();
     }

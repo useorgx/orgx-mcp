@@ -28,13 +28,17 @@ The current implementation establishes the first release gate:
 - one versioned resource/action registry drives OAuth discovery, consent copy,
   MCP security schemes, generated scope documentation, and catalog metadata;
 - Read, Operate, and Customize compile only to scopes the client requested or
-  the narrowly defined read-only default disclosed below;
+  the documented server default disclosed below;
 - when an OAuth client omits the optional `scope` parameter entirely, OrgX
-  substitutes and discloses the canonical Read preset; an explicitly empty or
-  unsupported scope request remains a blocked, zero-permission state;
+  offers and discloses the canonical Operate preset for human review. An explicitly
+  empty or unsupported scope request remains a blocked, zero-permission state;
 - the consent page opens on the access the client requested: Operate where it
-  requested write scopes, Read otherwise; the person can narrow it before
-  authorizing, and no preset adds a scope the client did not request;
+  requested write scopes or omitted scope entirely, Read otherwise. The person can
+  narrow it before authorizing, and no preset adds scopes beyond the request or
+  disclosed server default;
+- existing grants and in-flight Read-default sessions keep their original permissions.
+  Reconnect to review the new default; granting Operate still requires approval on
+  the consent page.
 - offline access is a separate choice and is never silently added by a preset;
 - tool discovery is the intersection of the connection profile and the OAuth
   grant;
@@ -142,3 +146,5 @@ defaults, audit history, and tenant-isolation tests pass before the picker ships
 Local tests and screenshots prove only the local implementation. A commit or PR
 proves reviewable source state; merge, deployment, a production OAuth round
 trip, and a post-connect capability check are separate receipts.
+
+OAuth scope omission uses a documented server default under [RFC 6749 section 3.3](https://www.rfc-editor.org/rfc/rfc6749#section-3.3). Explicit Read, empty, unsupported, and parser-resolved scope lists are never expanded.
