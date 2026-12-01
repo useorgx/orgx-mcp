@@ -20,6 +20,7 @@ export interface WorkflowBackendRequest {
   path: string;
   body?: Record<string, unknown>;
   headers?: Record<string, string>;
+  forwardReadScopes?: boolean;
 }
 
 export interface WorkflowToolAdapter {
@@ -523,6 +524,22 @@ function exactWorkAction(action: string, targets: readonly [string, ...string[]]
 
 /** Individually discoverable compatibility operations, outside the curated default catalog. */
 export const EXTENDED_WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
+  operation('orgx_preflight', 'check_execution_readiness', 'Preview OrgX Dispatch',
+    'Read current task dependencies, blueprint approval, workstream occupancy, and routing before dispatch. Returns actionable blockers and the recommended execution target. Read-only and does not grant execution authority.',
+    {
+      initiative_id: z.string().uuid().describe('Initiative UUID.'),
+      workstream_id: z.string().uuid().describe('Workstream UUID.'),
+      task_id: z.string().uuid().optional().describe('Task UUID. Omit for a workstream-level preview.'),
+      domain: z.string().trim().min(1).max(64).optional().describe('Specialist domain fallback when the work has no assignment.'),
+      launch_mode: z.enum(['autopilot', 'manual']).optional().describe('Defaults to autopilot.'),
+    }, {
+      annotations: readOnly,
+      securitySchemes: SECURITY_SCHEMES.agentReadRequiresAuth,
+      backendRequest: (args) => ({
+        method: 'POST', path: '/api/v1/dispatch/preflight',
+        body: bodyArgs(args), forwardReadScopes: true,
+      }),
+    }),
   operation('orgx_create_and_launch_initiative_hierarchy', 'scaffold_initiative', 'Create and Launch OrgX Initiative Hierarchy',
     'Create a rich hierarchy through the existing compatibility batch path and launch follow-up work. May generate missing hierarchy, publish a live link, incur model costs, and synchronize an explicitly configured external tracker. Preserves objectives, references, dependencies, assignments, and proof profiles until atomic OrgX creation has full parity.',
     legacyScaffoldInput, {
@@ -616,6 +633,22 @@ const planEnvelopeSchema = z.object({
  * Root registration applies the normal error-compatible transport wrapper.
  */
 export const WORKFLOW_OUTPUT_SCHEMAS: Readonly<Record<string, z.AnyZodObject>> = {
+  orgx_preflight: z.object({
+    ok: z.literal(true),
+    data: z.object({
+      dispatch_status: z.enum(['dispatchable', 'blocked']),
+      block_reasons: z.array(z.object({
+        code: z.string(), message: z.string(), severity: z.string(), overrideable: z.boolean(),
+      }).catchall(jsonValueSchema)),
+      requires_confirmation: z.boolean(),
+      remediation: z.array(z.object({
+        rule_id: z.string(), action: z.string(),
+        task_ids: z.array(z.string()).optional(), review_url: z.string().optional(),
+      }).catchall(jsonValueSchema)),
+      recommended_execution_target: z.string().nullable(),
+      eligible_workers: z.array(jsonValueSchema),
+    }).catchall(jsonValueSchema),
+  }).strict(),
   orgx_start_plan: planEnvelopeSchema,
   orgx_read_plan: planEnvelopeSchema,
   orgx_save_plan: planEnvelopeSchema,

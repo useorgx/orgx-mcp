@@ -8026,14 +8026,15 @@ export class OrgXMcp extends McpAgent<
     }, () => this.isDirectoryReviewProfile() ? Promise.resolve(null) : buildSearchDiagnosticsContext(this.env), this.isDirectoryReviewProfile(), this.props?.profile, this.usesLegacyDirectoryContracts());
   }
 
-  private async requestPublicOperation(path: string, init: RequestInit = {}, options: { allowFallback?: boolean } = {}): Promise<Record<string, unknown>> {
+  private async requestPublicOperation(path: string, init: RequestInit = {}, options: { allowFallback?: boolean; forwardReadScopes?: boolean } = {}): Promise<Record<string, unknown>> {
     const userId = this.resolveUserId();
+    const delegation = this.delegationClaims();
     const response = await callOrgxApiJson(this.env, path, init, {
-      userId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(),
-      // Return a result or a typed failure before the host abandons the call.
-      // Writes retain their existing execution budget and retry policy.
-      ...(['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase()) ? { timeoutMs: 10_000 } : {}),
-      orgxUserId: this.resolveOrgxUserId(userId), ...options,
+      userId, userEmail: this.resolveUserEmail(), ...delegation,
+      // Read-only requests return a typed failure within the host's call budget.
+      ...(options.forwardReadScopes || ['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase()) ? { timeoutMs: 10_000 } : {}),
+      ...(options.forwardReadScopes ? { scopes: this.resolveGrantedOAuthScopes() ?? delegation.scopes } : {}),
+      orgxUserId: this.resolveOrgxUserId(userId), allowFallback: options.allowFallback,
     });
     return await response.json() as Record<string, unknown>;
   }
@@ -8075,7 +8076,7 @@ export class OrgXMcp extends McpAgent<
           return directResult(await this.requestPublicOperation(request.path, {
             method: request.method, ...(request.body ? { body: JSON.stringify(request.body) } : {}), ...(request.headers ? { headers: request.headers } : {}),
             signal: (extra as { signal?: AbortSignal } | undefined)?.signal,
-          }));
+          }, { forwardReadScopes: request.forwardReadScopes }));
         }, tool.id, effective);
         const canonicalArgs = tool.toCanonicalArgs(effective);
         if (tool.id === 'orgx_update_work' && (canonicalArgs.type === 'quality_bar' || canonicalArgs.type === 'workspace')) return this.withOrgx(async () => {
