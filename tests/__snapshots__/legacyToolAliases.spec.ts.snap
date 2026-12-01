@@ -337,6 +337,7 @@ exports[`listed tool surfaces > profile "extended" lists byte-identical tool des
   "orgx_validate_initiative_plan": "45722011173f51e0",
   "orgx_validate_studio_content": "b3c68fe925507e0a",
   "orgx_validate_work_receipt": "c40d49138f74c4b2",
+  "orgx_wait_decision": "79fe72905a21eb46",
   "orgx_widget_approve_artifact": "4841c5d6e8271f8b",
   "orgx_widget_decide": "e4ea444aae30be7a",
   "orgx_widget_receipt_call": "6264b43ec39c7169",

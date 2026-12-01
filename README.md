@@ -42,6 +42,15 @@ Replace `release` with a topic your workspace has recorded. **Success:** the cli
 
 For an account-free example of the proof boundary, [reproduce an agent receipt and inspect a cross-client handoff](https://useorgx.com/agent-work-receipts/proof). The downloadable package separates actual local conformance, historical first-party observations, and a synthetic review example. It does not prove universal client parity, customer acceptance, or independent adoption.
 
+## Wait for a decision in an MCP client
+
+In an authenticated `extended` session, bind a workspace, then use a
+task-capable client to call `orgx_wait_decision` with that workspace and the
+decision UUID. Save the task ID and reuse the same MCP session to call
+`tasks/get` and `tasks/result`. The wait persists across server restarts,
+refreshes the decision on demand at most once per 15 seconds, and has a
+one-hour maximum lease. Cancelling the wait leaves the decision itself intact.
+
 ## Docs and troubleshooting
 
 - [Server/transport and operation contract](server.json), [generated tool catalog](docs/generated/tool-catalog.json), and [profile definitions](src/toolProfiles.ts) are the shipped capability sources.

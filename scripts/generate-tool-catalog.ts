@@ -31,6 +31,7 @@ import {
 import { DISPATCH_CONTRACT_SHAPE } from '../src/dispatchContract';
 import { CLAUDE_DIRECTORY_TOOL_ADAPTERS } from '../src/claudeDirectoryTools';
 import { WORKFLOW_TOOL_ADAPTERS, EXTENDED_WORKFLOW_TOOL_ADAPTERS } from '../src/workflowTools';
+import { WAIT_DECISION_TOOL_ID } from '../src/decisionTaskStore';
 import { RECEIPT_OPERATION_TOOLS } from '../src/receiptOperationTools';
 import { WIDGET_OPERATION_TOOLS } from '../src/widgetOperations';
 import { getPublicOperationContract } from '../src/publicOperationContracts';
@@ -1423,7 +1424,7 @@ function main() {
     addTool(processToolDef(def, 'flywheel'));
   }
   for (const def of CONTRACT_TOOL_DEFINITIONS as any[]) {
-    if (V2_ORGX_TOOL_ID_SET.has(def.id)) {
+    if (V2_ORGX_TOOL_ID_SET.has(def.id) || def.id === WAIT_DECISION_TOOL_ID) {
       addTool(processToolDef(def, 'contract'));
     }
   }

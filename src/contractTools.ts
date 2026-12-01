@@ -1,6 +1,7 @@
 import { METRIC_REGISTRY_IDS } from './generated/metricObserverRegistrationPolicy';
 import { z } from 'zod';
 import { taskPredictionInputShape } from './taskPredictionContract';
+import { WAIT_DECISION_TOOL_ID } from './decisionTaskStore';
 
 import {
   FOUNDER_TEAM_ARTIFACT_TYPE_SUMMARY,
@@ -62,6 +63,17 @@ const planAttachmentTargetSchema = z.object({
 });
 
 export const CONTRACT_TOOL_DEFINITIONS = [
+  {
+    id: WAIT_DECISION_TOOL_ID,
+    title: 'Wait for an OrgX Decision',
+    description: 'Creates a resumable MCP Task for one decision. USE WHEN: a task-capable MCP client needs to wait for an existing decision in the active workspace. NEXT: save the task ID, use tasks/get for status, and read tasks/result for the observed decision outcome.',
+    inputSchema: {
+      decision_id: z.string().uuid().describe('Canonical decision UUID'),
+      workspace_id: z.string().uuid().describe('Active OrgX workspace UUID'),
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    securitySchemes: SECURITY_SCHEMES.entityReadRequiresAuth,
+  },
   {
     id: 'orgx_bootstrap',
     title: 'Bootstrap OrgX Contract',

@@ -20,9 +20,11 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { CallToolResultSchema, CreateTaskResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { JSDOM } from 'jsdom';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -63,6 +65,7 @@ import {
 } from '../src/widgetConfig';
 import { createEmptyMcpSessionReentryState } from '../src/welcomeBackContext';
 import { MAX_TOOL_INPUT_ELEMENTS } from '../src/mcpInputLimits';
+import { WAIT_DECISION_TOOL_ID } from '../src/decisionTaskStore';
 
 const apiMocks = vi.hoisted(() => ({
   callOrgxApiJson: vi.fn(),
@@ -142,6 +145,7 @@ async function connectProfile(
   grantedScopes?: readonly string[],
   staleSession?: { previousProfile: string },
   freshSse = false,
+  sqlite?: DatabaseSync,
 ) {
   const { OrgXMcp } = await import('../src/index');
   const worker = Object.create(OrgXMcp.prototype) as Record<string, any>;
@@ -165,7 +169,10 @@ async function connectProfile(
     storage: {
       get: vi.fn(async (key: string) => stored.get(key)),
       put: vi.fn(async (key: string, value: unknown) => { stored.set(key, value); }),
-      sql: { exec: vi.fn(() => []) },
+      sql: { exec: sqlite ? (query: string, ...params: SQLInputValue[]) => {
+        const rows = sqlite.prepare(query).all(...params);
+        return Object.assign(rows, { toArray: () => rows });
+      } : vi.fn(() => []) },
     },
     waitUntil: vi.fn((promise: Promise<unknown>) => promise),
   };
@@ -191,6 +198,7 @@ async function connectProfile(
     workspace_id: WORKSPACE_ID,
   }));
   worker.fetchEntityCollection = vi.fn(async () => []);
+  worker.getSessionId = () => `surface-${profile}`;
 
   if (freshSse) await worker.updateProps(worker.props);
   await worker._doInit();
@@ -300,6 +308,48 @@ async function listProfile(profile: string): Promise<ListedTool[]> {
 }
 
 describe('one public contract per profile', () => {
+  it('exposes decision Tasks only for eligible sessions and reads the canonical scoped decision', async () => {
+    const sqlite = new DatabaseSync(':memory:');
+    const decisionId = '44444444-4444-4444-8444-444444444444';
+    const normalResponse = apiMocks.callOrgxApiJson.getMockImplementation()!;
+    let status = 'pending';
+    const readDecision = vi.fn((options: unknown) => {
+      expect(options).toMatchObject({ userId: 'surface-contract-user', orgxUserId: '33333333-3333-4333-8333-333333333333' });
+      return Response.json({ data: { id: decisionId, workspace_id: WORKSPACE_ID, status }, meta: { workspaceId: WORKSPACE_ID } });
+    });
+    apiMocks.callOrgxApiJson.mockImplementation(async (...args) => args[1] === `/api/v1/decisions/${decisionId}`
+      ? readDecision(args[3]) : normalResponse(...args));
+    const connections: Client[] = [];
+    try {
+      const extended = await connectProfile('extended', 'surface-tasks', undefined, undefined, false, sqlite);
+      const ordinary = await connectProfile('v2');
+      const unscoped = await connectProfile('extended', 'surface-tasks', []);
+      connections.push(extended.client, ordinary.client, unscoped.client);
+      expect(extended.client.getServerCapabilities()?.tasks).toHaveProperty('requests.tools.call');
+      expect(ordinary.client.getServerCapabilities()?.tasks).toBeUndefined();
+      expect(unscoped.client.getServerCapabilities()?.tasks).toBeUndefined();
+      const result = await extended.client.request({ method: 'tools/call', params: {
+        name: WAIT_DECISION_TOOL_ID, arguments: { workspace_id: WORKSPACE_ID, decision_id: decisionId },
+        task: { ttl: 60_000 },
+      } }, CreateTaskResultSchema);
+      expect(result.task.status).toBe('input_required');
+      expect(readDecision).toHaveBeenCalledTimes(1);
+      expect(await extended.client.experimental.tasks.getTask(result.task.taskId)).toMatchObject({ status: 'input_required' });
+      expect(readDecision).toHaveBeenCalledTimes(1);
+
+      status = 'approved';
+      sqlite.prepare('UPDATE orgx_decision_waits SET refresh_after = 0').run();
+      const tasks = extended.client.experimental.tasks;
+      expect(await tasks.getTask(result.task.taskId)).toMatchObject({ status: 'completed' });
+      expect(await tasks.getTaskResult(result.task.taskId, CallToolResultSchema)).toMatchObject({ structuredContent: { status: 'approved' } });
+      expect(readDecision).toHaveBeenCalledTimes(2);
+    } finally {
+      await Promise.all(connections.map((client) => client.close()));
+      apiMocks.callOrgxApiJson.mockImplementation(normalResponse);
+      sqlite.close();
+    }
+  });
+
   it('does not request conversation tracking metadata on the directory profile', async () => {
     for (const tool of await listProfile('claude-directory')) {
       expect(tool.inputSchema?.properties, tool.name).not.toHaveProperty('_context');
