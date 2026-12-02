@@ -347,4 +347,38 @@ describe('callOrgxApiRaw actor token propagation', () => {
     expect(interactive.rid).toBeUndefined();
     expect(interactive.wid).toBeUndefined();
   });
+
+  it('signs explicit OAuth scopes without reusing assertions from another grant', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const env = {
+      ORGX_API_URL: 'https://api.useorgx.test',
+      ORGX_SERVICE_KEY: 'oxk-test',
+      ORGX_INTERNAL_SECRET: 'test-internal-secret',
+    };
+
+    const request = (scopes?: string[]) => callOrgxApiRaw(
+      env, '/api/v1/dispatch/preflight', { method: 'POST' },
+      { userId: 'user_123', scopes }
+    );
+    await request();
+    await request(['agents:read']);
+    await request(['agents:read']);
+    await request(['initiatives:read']);
+    await request([]);
+    await request();
+
+    const tokens = fetchMock.mock.calls.map(([, init]) =>
+      new Headers(init.headers).get('x-orgx-actor-token')!
+    );
+    const [unscoped, read, repeated, other, empty, unscopedAgain] = tokens;
+    expect(decodeActorToken(read)).toMatchObject({ scp: ['agents:read'] });
+    expect(decodeActorToken(read).rid).toBeUndefined();
+    expect(decodeActorToken(read).wid).toBeUndefined();
+    expect(read).toBe(repeated);
+    expect(decodeActorToken(other).scp).toEqual(['initiatives:read']);
+    expect(decodeActorToken(empty).scp).toEqual([]);
+    expect(decodeActorToken(unscoped).scp).toBeUndefined();
+    expect(unscoped).toBe(unscopedAgain);
+  });
 });
