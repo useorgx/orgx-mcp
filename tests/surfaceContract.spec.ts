@@ -388,11 +388,26 @@ describe('one public contract per profile', () => {
       expect(await extended.client.experimental.tasks.getTask(result.task.taskId)).toMatchObject({ status: 'input_required' });
       expect(readDecision).toHaveBeenCalledTimes(1);
 
-      status = 'approved';
-      sqlite.prepare('UPDATE orgx_decision_waits SET refresh_after = 0').run();
       const tasks = extended.client.experimental.tasks;
+      let wake: (() => void) | undefined;
+      apiMocks.callOrgxApiRaw.mockImplementationOnce(async (_env, path, _init, auth) => {
+        expect(path).toMatch(new RegExp(`^/api/v1/decisions/${decisionId}\\?stream_ms=`));
+        expect(auth).toMatchObject({ accept: 'text/event-stream', userId: 'surface-contract-user' });
+        const encoder = new TextEncoder();
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(`event: connected\ndata: {"workspaceId":"${WORKSPACE_ID}"}\n\n`));
+            wake = () => controller.enqueue(encoder.encode('id: ledger.resume\nevent: ledger_event\ndata: {}\n\n'));
+          },
+        }), { headers: { 'content-type': 'text/event-stream' } });
+      });
+      const waited = tasks.getTaskResult(result.task.taskId, CallToolResultSchema);
+      await vi.waitFor(() => expect(wake).toBeTypeOf('function'));
+      expect(readDecision).toHaveBeenCalledTimes(1);
+      status = 'approved';
+      wake!();
+      expect(await waited).toMatchObject({ structuredContent: { status: 'approved' } });
       expect(await tasks.getTask(result.task.taskId)).toMatchObject({ status: 'completed' });
-      expect(await tasks.getTaskResult(result.task.taskId, CallToolResultSchema)).toMatchObject({ structuredContent: { status: 'approved' } });
       expect(readDecision).toHaveBeenCalledTimes(2);
     } finally {
       await Promise.all(connections.map((client) => client.close()));
