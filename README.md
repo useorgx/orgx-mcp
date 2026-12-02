@@ -47,9 +47,11 @@ For an account-free example of the proof boundary, [reproduce an agent receipt a
 In an authenticated `extended` session, bind a workspace, then use a
 task-capable client to call `orgx_wait_decision` with that workspace and the
 decision UUID. Save the task ID and reuse the same MCP session to call
-`tasks/get` and `tasks/result`. The wait persists across server restarts,
-refreshes the decision on demand at most once per 15 seconds, and has a
-one-hour maximum lease. Cancelling the wait leaves the decision itself intact.
+`tasks/get` and `tasks/result`. An active result request wakes from the
+decision's event stream and confirms the current decision before replying.
+Status reads and unavailable streams use the 15-second refresh interval.
+The wait persists across restarts and has a one-hour maximum lease.
+Cancelling the wait leaves the decision itself intact.
 
 ## Docs and troubleshooting
 
