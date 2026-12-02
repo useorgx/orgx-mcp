@@ -53,6 +53,19 @@ Status reads and unavailable streams use the 15-second refresh interval.
 The wait persists across restarts and has a one-hour maximum lease.
 Cancelling the wait leaves the decision itself intact.
 
+## Start a confirmed task in an MCP client
+
+Connect with `profile=extended` and an OAuth grant that includes `agents:write`
+and `initiatives:write`. Call `orgx_preview_run_bootstrap` with the workspace,
+initiative, and task UUIDs, the current aggregate version, and a preview key.
+Review the returned readiness, blockers, and estimated cost.
+
+Use `orgx_bootstrap_run` with the same scope, version, and model options, the
+exact preview digest, an approved `cost_ceiling_cents`, and a stable execution
+key. The result includes the scoped startup context and dispatch evidence. If
+the response reports `outcome: "indeterminate"`, reconcile the recorded launch
+before trying another start. An identical submission keeps its original key.
+
 ## Docs and troubleshooting
 
 - [Server/transport and operation contract](server.json), [generated tool catalog](docs/generated/tool-catalog.json), and [profile definitions](src/toolProfiles.ts) are the shipped capability sources.
