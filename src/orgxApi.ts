@@ -51,9 +51,9 @@ function base64Url(input: ArrayBuffer): string {
 }
 
 /**
- * Delegation claims for run-token sessions: the agent run and workspace the
- * call is bound to, and the run's granted tool scopes. The API refuses calls
- * for a run that has ended or belongs to someone else, and pins the workspace.
+ * Grants forwarded in the signed actor assertion. Run-token sessions carry
+ * their run, workspace and granted tool scopes. Direct OAuth reads can also
+ * forward the scopes verified for the signed-in user.
  */
 export type GatewayDelegationClaims = {
   runId?: string | null;
@@ -74,8 +74,10 @@ async function signGatewayActorToken(
   const orgxUserId = opts.orgxUserId ?? '';
   const runId = opts.runId?.trim() ?? '';
   const workspaceId = runId ? opts.workspaceId?.trim() ?? '' : '';
-  const scopes = runId && opts.scopes ? [...opts.scopes] : null;
-  const cacheKey = `${opts.secret}::${opts.userId}::${normalizedEmail}::${orgxUserId}::${runId}::${workspaceId}::${scopes?.join(',') ?? ''}`;
+  const scopes = opts.scopes ? [...opts.scopes] : null;
+  const cacheKey = JSON.stringify([
+    opts.secret, opts.userId, normalizedEmail, orgxUserId, runId, workspaceId, scopes,
+  ]);
   const cached = actorTokenCache.get(cacheKey);
   if (cached && cached.expiresAt > now) {
     return cached.token;
