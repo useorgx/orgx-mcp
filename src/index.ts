@@ -14,6 +14,7 @@ import {
   ResourceTemplate,
 } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { GetTaskPayloadRequestSchema, RELATED_TASK_META_KEY } from '@modelcontextprotocol/sdk/types.js';
 import * as Sentry from '@sentry/cloudflare';
 import {
   registerAppTool,
@@ -23,6 +24,7 @@ import {
 import { z } from 'zod';
 
 import { createSmokeRegistrationProvider } from './smokeClientRegistration';
+import { noteTokenExchange, observeTokenExchange } from './tokenExchangeJourney';
 import { createSentryOptions, type SentryWorkerEnv } from './sentryConfig';
 import { recoverDurableObjectTransportRequest } from './durableObjectTransportRecovery';
 
@@ -132,6 +134,7 @@ import {
 import { backendErrorText, legibleSearchFailure, legibleSearchRecords } from './searchLegibility';
 import { captureDecision } from './decisionCapture';
 import { DecisionTaskStore, readDecisionTaskObservation, WAIT_DECISION_TOOL_ID } from './decisionTaskStore';
+import { DECISION_WAKE_LEASE_MS, readDecisionWake } from './decisionTaskWake';
 import { resolveWriteWorkspace } from './writeWorkspace';
 import {
   executeWorkLease,
@@ -541,7 +544,7 @@ const MCP_SERVER_VERSION = computeServerVersion();
 
 
 function createInstrumentedMcpServer(taskStore?: DecisionTaskStore): McpServer {
-  return Sentry.wrapMcpServerWithSentry(
+  const server = Sentry.wrapMcpServerWithSentry(
     new McpServer({
       name: 'orgx-mcp',
       title: 'OrgX MCP',
@@ -568,6 +571,13 @@ function createInstrumentedMcpServer(taskStore?: DecisionTaskStore): McpServer {
       recordOutputs: false,
     }
   );
+  if (taskStore) {
+    server.server.setRequestHandler(GetTaskPayloadRequestSchema, async ({ params }, extra) => {
+      const result = await taskStore.waitForTaskResult(params.taskId, extra.signal, extra.sessionId);
+      return { ...result, _meta: { ...result._meta, [RELATED_TASK_META_KEY]: { taskId: params.taskId } } };
+    });
+  }
+  return server;
 }
 
 interface Env
@@ -1676,7 +1686,19 @@ export class OrgXMcp extends McpAgent<
           },
           async (id, workspace) => readDecisionTaskObservation(
             await this.requestPublicOperation(`/api/v1/decisions/${encodeURIComponent(id)}`), id, workspace
-          )
+          ),
+          Date.now,
+          async (id, workspace, cursor, signal) => {
+            const userId = this.assertUserId();
+            const path = `/api/v1/decisions/${encodeURIComponent(id)}?stream_ms=${DECISION_WAKE_LEASE_MS}&poll_ms=10000`;
+            const response = await callOrgxApiRaw(this.env, path, {
+              signal, headers: cursor ? { 'Last-Event-ID': cursor } : undefined,
+            }, {
+              accept: 'text/event-stream', timeoutMs: 10_000,
+              userId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(userId),
+            });
+            return readDecisionWake(response, workspace, signal);
+          }
         )
       : undefined);
 
@@ -15764,6 +15786,7 @@ const oauthProvider = createSmokeRegistrationProvider<Env>({
   accessTokenTTL: 3600, // 1 hour
   refreshTokenTTL: 30 * 24 * 3600, // 30 days
   scopesSupported: [...OAUTH_SCOPES_SUPPORTED],
+  tokenExchangeCallback: noteTokenExchange,
 });
 
 /**
@@ -15941,7 +15964,7 @@ const worker = {
 
     const diagnosticRequest = request.clone();
     try {
-      const response = await oauthProvider.fetch(request, env, ctx);
+      const response = await observeTokenExchange(request, env, ctx, () => oauthProvider.fetch(request, env, ctx));
       return withSecurityHeaders(
         withPathScopedResourceChallenge(diagnosticRequest, response)
       );

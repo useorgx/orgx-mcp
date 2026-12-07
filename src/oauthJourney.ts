@@ -40,7 +40,7 @@ export function captureOAuthJourney(params: {
         ? { elapsed_ms: Date.now() - started } : {}),
       ...(params.reason ? { reason: params.reason } : {}),
       event_outcome: ['sign_in_redirect', 'consent_redirect', 'client_return_issued'].includes(params.stage)
-        ? 'attempt' : ['failed', 'consent_failed', 'consent_expired', 'consent_denied'].includes(params.stage) ? 'failure' : 'success',
+        ? 'attempt' : ['failed', 'consent_failed', 'consent_expired', 'consent_denied', 'token_failed'].includes(params.stage) ? 'failure' : 'success',
       ...safeOAuthDestination(params.destination),
     },
   });

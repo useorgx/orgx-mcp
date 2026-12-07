@@ -10,6 +10,7 @@ import {
   DecisionTaskStore, readDecisionTaskObservation, WAIT_DECISION_TOOL_ID,
   type DecisionTaskScope,
 } from '../src/decisionTaskStore';
+import { readDecisionWake, type DecisionWake } from '../src/decisionTaskWake';
 
 const DECISION = '2ca58b6b-58db-4b81-9578-e570fa31653f';
 const WORKSPACE = '40229c90-5eff-4a31-aa1a-0cd514317775';
@@ -21,7 +22,7 @@ const decisionRequest = {
 const databases: DatabaseSync[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
-function fixture(initialStatus = 'pending') {
+function fixture(initialStatus = 'pending', wake?: DecisionWake) {
   const db = new DatabaseSync(':memory:');
   databases.push(db);
   // Cloudflare's exec applies statements eagerly, even when the cursor is unused.
@@ -33,7 +34,7 @@ function fixture(initialStatus = 'pending') {
   } as unknown as SqlStorage;
   const state = { scope: INITIAL_SCOPE as DecisionTaskScope | null, status: initialStatus, now: 1_000 };
   const read = vi.fn(async (id: string, workspaceId: string) => ({ id, workspace_id: workspaceId, status: state.status }));
-  const open = () => new DecisionTaskStore(sql, () => state.scope, read, () => state.now);
+  const open = () => new DecisionTaskStore(sql, () => state.scope, read, () => state.now, wake);
   return { db, open, store: open(), state, read };
 }
 
@@ -104,6 +105,64 @@ describe('durable approval waits', () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it('shares one event reader and confirms current status before accepting a wake', async () => {
+    let finishFirst!: (value: { changed: boolean; cursor: string }) => void;
+    let finishSecond!: (value: { changed: boolean; cursor: string }) => void;
+    const wake = vi.fn<DecisionWake>()
+      .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishSecond = resolve; }));
+    const { store, state, read } = fixture('pending', wake);
+    const task = await store.createTask({}, 1, decisionRequest);
+    const disconnected = new AbortController();
+    const first = store.waitForTaskResult(task.taskId, disconnected.signal);
+    const second = store.waitForTaskResult(task.taskId, new AbortController().signal);
+    expect(wake).toHaveBeenCalledTimes(1);
+    disconnected.abort();
+    await expect(first).rejects.toThrow('Request cancelled');
+    expect(wake.mock.calls[0]?.[3].aborted).toBe(false);
+
+    finishFirst({ changed: true, cursor: 'old.approval' });
+    await vi.waitFor(() => expect(wake).toHaveBeenCalledTimes(2));
+    expect(wake.mock.calls[1]?.slice(0, 3)).toEqual([DECISION, WORKSPACE, 'old.approval']);
+    expect(await store.getTask(task.taskId)).toMatchObject({ status: 'input_required' });
+    state.status = 'approved';
+    finishSecond({ changed: true, cursor: 'current.approval' });
+    await expect(second).resolves.toMatchObject({ structuredContent: { status: 'approved' } });
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it('interrupts the active event reader when the wait is cancelled', async () => {
+    const wake = vi.fn<DecisionWake>((_id, _workspace, _cursor, signal) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => resolve({ changed: false }), { once: true });
+    }));
+    const { store, read } = fixture('pending', wake);
+    const task = await store.createTask({}, 1, decisionRequest);
+    const result = store.waitForTaskResult(task.taskId, new AbortController().signal);
+    await store.updateTaskStatus(task.taskId, 'cancelled');
+    await expect(result).resolves.toMatchObject({ isError: true });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the existing decision refresh when streaming is unavailable', async () => {
+    vi.useFakeTimers();
+    try {
+      const wake = vi.fn<DecisionWake>().mockRejectedValue(new Error('Upstream stream unavailable'));
+      const { store, state, read } = fixture('pending', wake);
+      const task = await store.createTask({}, 1, decisionRequest);
+      const result = store.waitForTaskResult(task.taskId, new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read).toHaveBeenCalledTimes(1);
+      state.now += 15_000;
+      state.status = 'declined';
+      await vi.advanceTimersByTimeAsync(15_000);
+      await expect(result).resolves.toMatchObject({ structuredContent: { status: 'declined' } });
+      expect(wake).toHaveBeenCalledOnce();
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('serves the persisted result through negotiated SDK Tasks methods', async () => {
     const { store, state } = fixture();
     const server = new McpServer({ name: 'orgx-fixture', version: '1' }, {
@@ -135,5 +194,31 @@ describe('durable approval waits', () => {
       await client.close();
       await server.close();
     }
+  });
+});
+
+describe('decision wake frames', () => {
+  it('handles split CRLF frames and cancels the reader after the first scoped event', async () => {
+    const cancel = vi.fn();
+    const encoder = new TextEncoder();
+    const frames = `event: connected\r\ndata: {"workspaceId":"${WORKSPACE}"}\r\n\r\nid: resumable.cursor\r\nevent: ledger_event\r\ndata: {}\r\n\r\n`;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let index = 0; index < frames.length; index += 3) controller.enqueue(encoder.encode(frames.slice(index, index + 3)));
+      },
+      cancel,
+    });
+    const response = new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+    await expect(readDecisionWake(response, WORKSPACE, new AbortController().signal)).resolves.toEqual({
+      changed: true, cursor: 'resumable.cursor',
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a mismatched connected frame instead of reconciling an unrelated decision', async () => {
+    const response = new Response(`event: connected\ndata: {"workspaceId":"${DECISION}"}\n\n`, {
+      headers: { 'content-type': 'text/event-stream' },
+    });
+    await expect(readDecisionWake(response, WORKSPACE, new AbortController().signal)).rejects.toThrow('Unexpected decision event stream scope');
   });
 });
