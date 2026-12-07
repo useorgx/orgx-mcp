@@ -2,7 +2,8 @@ export const CONSENT_BROWSER_STAGES = ['consent_viewed', 'consent_reviewed', 'co
 export const CONSENT_FAILURE_REASONS = ['request_timeout', 'network_error', 'invalid_response', 'session_expired'] as const;
 export type OAuthJourneyStage = typeof CONSENT_BROWSER_STAGES[number]
   | 'sign_in_redirect' | 'identity_verified' | 'consent_redirect' | 'failed'
-  | 'consent_approved' | 'consent_denied' | 'consent_expired' | 'client_return_issued';
+  | 'consent_approved' | 'consent_denied' | 'consent_expired' | 'client_return_issued'
+  | 'token_issued' | 'token_failed';
 export type OAuthJourneyReason = typeof CONSENT_FAILURE_REASONS[number]
   | 'provider_error' | 'invalid_selection' | 'state_unavailable' | 'consent_prepare_failed' | 'access_denied' | 'identity_verification_failed';
 
@@ -26,6 +27,6 @@ export function safeOAuthDestination(value?: string): { destination_host?: strin
 
 export const OAUTH_JOURNEY_STAGES: readonly OAuthJourneyStage[] = [...CONSENT_BROWSER_STAGES,
   'sign_in_redirect', 'identity_verified', 'consent_redirect', 'failed', 'consent_approved',
-  'consent_denied', 'consent_expired', 'client_return_issued'];
+  'consent_denied', 'consent_expired', 'client_return_issued', 'token_issued', 'token_failed'];
 export const OAUTH_JOURNEY_REASONS: readonly OAuthJourneyReason[] = [...CONSENT_FAILURE_REASONS,
   'provider_error', 'invalid_selection', 'state_unavailable', 'consent_prepare_failed', 'access_denied', 'identity_verification_failed'];

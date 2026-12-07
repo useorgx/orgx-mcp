@@ -168,6 +168,8 @@ The existing `mcp_pairing_step` event now covers these worker stages:
 | `consent_expired` | Required stored state or identity is unavailable | `failure` |
 | `failed`, `consent_failed` | Identity verification, provider, UI, or bounded request failure | `failure` |
 | `client_return_issued` | Server returned the registered client callback | `attempt` |
+| `token_issued` | Client redeemed its authorization code for a token | `success` |
+| `token_failed` | Token endpoint refused an authorization code; no account is attached | `failure` |
 
 Issued redirects do not establish destination arrival or a working connection.
 Browser breadcrumbs are best effort and do not prove absence of activity when
