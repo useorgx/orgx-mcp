@@ -24,6 +24,7 @@ import {
 import { z } from 'zod';
 
 import { createSmokeRegistrationProvider } from './smokeClientRegistration';
+import { noteTokenExchange, observeTokenExchange } from './tokenExchangeJourney';
 import { createSentryOptions, type SentryWorkerEnv } from './sentryConfig';
 import { recoverDurableObjectTransportRequest } from './durableObjectTransportRecovery';
 
@@ -15785,6 +15786,7 @@ const oauthProvider = createSmokeRegistrationProvider<Env>({
   accessTokenTTL: 3600, // 1 hour
   refreshTokenTTL: 30 * 24 * 3600, // 30 days
   scopesSupported: [...OAUTH_SCOPES_SUPPORTED],
+  tokenExchangeCallback: noteTokenExchange,
 });
 
 /**
@@ -15962,7 +15964,7 @@ const worker = {
 
     const diagnosticRequest = request.clone();
     try {
-      const response = await oauthProvider.fetch(request, env, ctx);
+      const response = await observeTokenExchange(request, env, ctx, () => oauthProvider.fetch(request, env, ctx));
       return withSecurityHeaders(
         withPathScopedResourceChallenge(diagnosticRequest, response)
       );
