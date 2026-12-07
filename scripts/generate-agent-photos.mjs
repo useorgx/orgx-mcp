@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Generate the small agent headshots that <ox-avatar> shows in photo mode
- * (the kit default) from the 1024 px originals in public/.
+ * (the kit default) from the 1024 px originals in public/widgets/shared/.
  *
  *   public/avatars/agents/photo/<agent>-<48|96|192>.webp
  *   served as https://mcp.useorgx.com/avatars/agents/photo/<agent>-<size>.webp
@@ -55,7 +55,7 @@ for (const [agent, face] of Object.entries(FACES)) {
   for (const px of SIZES) {
     const file = join(out, `${agent}-${px}.webp`);
     execFileSync('convert', [
-      join(root, 'public', face[0]),
+      join(root, 'public/widgets/shared', face[0]),
       '-crop', `${size}x${size}+${x}+${y}`, '+repage',
       '-filter', 'Lanczos', '-resize', `${px}x${px}`,
       '-strip', '-quality', px <= 48 ? '86' : '80', '-define', 'webp:method=6',
