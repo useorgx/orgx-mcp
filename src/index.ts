@@ -134,6 +134,7 @@ import {
 import { backendErrorText, legibleSearchFailure, legibleSearchRecords } from './searchLegibility';
 import { captureDecision } from './decisionCapture';
 import { DecisionTaskStore, readDecisionTaskObservation, WAIT_DECISION_TOOL_ID } from './decisionTaskStore';
+import { callRunBootstrap, isRunBootstrapTool, RUN_BOOTSTRAP_TOOL_ID } from './runBootstrap';
 import { DECISION_WAKE_LEASE_MS, readDecisionWake } from './decisionTaskWake';
 import { resolveWriteWorkspace } from './writeWorkspace';
 import {
@@ -1814,6 +1815,12 @@ export class OrgXMcp extends McpAgent<
     const scopes = this.resolveGrantedOAuthScopes();
     return this.props?.profile === 'extended' && !isSessionToken(this.props) && scopes !== undefined &&
       checkAuthRequirements(SECURITY_SCHEMES.entityReadRequiresAuth, this.resolveUserId() ?? undefined, scopes).isAuthorized;
+  }
+
+  private hasRunBootstrapAccess(): boolean {
+    const scopes = this.resolveGrantedOAuthScopes();
+    return this.props?.profile === 'extended' && !isSessionToken(this.props) && scopes !== undefined &&
+      checkAuthRequirements(SECURITY_SCHEMES.handoffRequiresAuth, this.resolveUserId() ?? undefined, scopes).isAuthorized;
   }
 
   /**
@@ -7922,6 +7929,23 @@ export class OrgXMcp extends McpAgent<
   private registerContractTools(allowedTools: Set<string> | null) {
     for (const tool of CONTRACT_TOOL_DEFINITIONS) {
       if (allowedTools && !allowedTools.has(tool.id)) continue;
+      if (isRunBootstrapTool(tool.id)) {
+        if (!this.hasRunBootstrapAccess()) continue;
+        this.server.registerTool(tool.id, {
+          title: tool.title, description: tool.description, inputSchema: tool.inputSchema,
+          annotations: tool.annotations,
+          _meta: withConsistentToolVisibility(tool.id, { 'mcp/securitySchemes': tool.securitySchemes }),
+        }, (args: Record<string, unknown>, extra?: { signal?: AbortSignal }) => {
+          const userId = this.resolveUserId();
+          if (!userId || !this.hasRunBootstrapAccess()) {
+            return this.toolError('Task startup requires an extended OAuth grant that can write agents and initiatives.', { code: 'insufficient_scope', status: 403 });
+          }
+          return callRunBootstrap(this.env, {
+            userId, userEmail: this.resolveUserEmail(), orgxUserId: this.resolveOrgxUserId(userId),
+          }, tool.id === RUN_BOOTSTRAP_TOOL_ID, args, extra?.signal);
+        });
+        continue;
+      }
       if (tool.id === WAIT_DECISION_TOOL_ID) {
         if (this.hasDecisionTaskAccess()) {
           this.server.experimental.tasks.registerToolTask(tool.id, {
@@ -7936,7 +7960,7 @@ export class OrgXMcp extends McpAgent<
         }
         continue;
       }
-      const metaObj = tool._meta as Record<string, unknown> | undefined;
+      const metaObj = '_meta' in tool ? tool._meta as Record<string, unknown> | undefined : undefined;
       // Visibility comes from src/toolVisibility.ts (applied by the result
       // wrapper): every contract tool is model-visible unless widget-only.
       const meta = {

@@ -21,6 +21,7 @@ import { WORKFLOW_TOOL_IDS, EXTENDED_WORKFLOW_TOOL_IDS } from './workflowTools';
 import { RECEIPT_OPERATION_TOOLS } from './receiptOperationTools';
 import { WIDGET_ONLY_TOOL_IDS } from './widgetToolContract';
 import { WAIT_DECISION_TOOL_ID } from './decisionTaskStore';
+import { PREVIEW_RUN_BOOTSTRAP_TOOL_ID, RUN_BOOTSTRAP_TOOL_ID } from './runBootstrap';
 
 export interface ToolProfile {
   /** Human-readable profile purpose */
@@ -275,6 +276,8 @@ export const EXTENDED_PUBLIC_SURFACE = [...new Set([
   ...V2_PUBLIC_SURFACE,
   ...EXTENDED_WORKFLOW_TOOL_IDS,
   WAIT_DECISION_TOOL_ID,
+  PREVIEW_RUN_BOOTSTRAP_TOOL_ID,
+  RUN_BOOTSTRAP_TOOL_ID,
 ])];
 
 /** Complete read and click dependencies of widgets served by older profiles. */

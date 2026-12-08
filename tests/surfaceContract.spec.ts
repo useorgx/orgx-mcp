@@ -66,6 +66,7 @@ import {
 import { createEmptyMcpSessionReentryState } from '../src/welcomeBackContext';
 import { MAX_TOOL_INPUT_ELEMENTS } from '../src/mcpInputLimits';
 import { WAIT_DECISION_TOOL_ID } from '../src/decisionTaskStore';
+import { PREVIEW_RUN_BOOTSTRAP_TOOL_ID, RUN_BOOTSTRAP_TOOL_ID } from '../src/runBootstrap';
 
 const apiMocks = vi.hoisted(() => ({
   callOrgxApiJson: vi.fn(),
@@ -308,6 +309,56 @@ async function listProfile(profile: string): Promise<ListedTool[]> {
 }
 
 describe('one public contract per profile', () => {
+  it('exposes task startup only to the extended OAuth profile with both write scopes', async () => {
+    const normalResponse = apiMocks.callOrgxApiJson.getMockImplementation()!;
+    const taskId = '44444444-4444-4444-8444-444444444444';
+    const launchId = '55555555-5555-4555-8555-555555555555';
+    const workstreamId = '66666666-6666-4666-8666-666666666666';
+    const digest = `sha256:${'b'.repeat(64)}`;
+    const launch = vi.fn(async () => Response.json({
+      data: {
+        launch_id: launchId, jobs: [{ status: 'dispatched' }],
+        startup_context: { schema_version: 'orgx.task-startup-context/v1', snapshot: {
+          scope: { workspace_id: WORKSPACE_ID, initiative_id: INITIATIVE_ID, task_id: taskId, workstream_id: workstreamId },
+        } },
+      },
+      meta: { mode: 'execute', workspaceId: WORKSPACE_ID, dispatched: true },
+    }, { status: 202 }));
+    apiMocks.callOrgxApiJson.mockImplementation(async (...args) => args[1] === '/api/v1/runs/bootstrap'
+      ? launch() : normalResponse(...args));
+    const clients: Client[] = [];
+    try {
+      const extended = await connectProfile('extended');
+      clients.push(extended.client);
+      extended.worker.env.ORGX_INTERNAL_SECRET = 'fixture-signing-secret';
+      const narrow = await connectProfile('extended', 'surface-launch-read', AUTHORIZATION_PRESETS.read.scopes);
+      clients.push(narrow.client);
+      const defaultProfile = await connectProfile('v2');
+      clients.push(defaultProfile.client);
+      const listed = (await extended.client.listTools()).tools;
+      expect(listed.find((tool) => tool.name === PREVIEW_RUN_BOOTSTRAP_TOOL_ID)?.annotations).toMatchObject({ readOnlyHint: true });
+      expect(listed.find((tool) => tool.name === RUN_BOOTSTRAP_TOOL_ID)?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+      for (const client of [narrow.client, defaultProfile.client]) {
+        const names = (await client.listTools()).tools.map((tool) => tool.name);
+        expect(names).not.toContain(PREVIEW_RUN_BOOTSTRAP_TOOL_ID);
+        expect(names).not.toContain(RUN_BOOTSTRAP_TOOL_ID);
+      }
+      const key = 'surface-start-1';
+      const result = await extended.client.callTool({ name: RUN_BOOTSTRAP_TOOL_ID, arguments: {
+        workspace_id: WORKSPACE_ID, initiative_id: INITIATIVE_ID, task_id: taskId,
+        expected_aggregate_version: 2, launch_plan_digest: digest, cost_ceiling_cents: 200, idempotency_key: key,
+      } });
+      expect(result.structuredContent).toMatchObject({ data: { launch_id: launchId } });
+      expect(launch).toHaveBeenCalledTimes(1);
+      const call = apiMocks.callOrgxApiJson.mock.calls.find((args) => args[1] === '/api/v1/runs/bootstrap');
+      expect(call?.[2]).toMatchObject({ method: 'POST', headers: { 'Idempotency-Key': key } });
+      expect(call?.[3]).toMatchObject({ userId: 'surface-contract-user', allowFallback: false });
+    } finally {
+      apiMocks.callOrgxApiJson.mockImplementation(normalResponse);
+      await Promise.all(clients.map((client) => client.close()));
+    }
+  });
+
   it('exposes decision Tasks only for eligible sessions and reads the canonical scoped decision', async () => {
     const sqlite = new DatabaseSync(':memory:');
     const decisionId = '44444444-4444-4444-8444-444444444444';
