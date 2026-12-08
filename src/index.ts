@@ -23,6 +23,7 @@ import {
 } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
 
+import { getSharedJsonSchemaValidator } from './cachedJsonSchemaValidator';
 import { createSmokeRegistrationProvider } from './smokeClientRegistration';
 import { noteTokenExchange, observeTokenExchange } from './tokenExchangeJourney';
 import { createSentryOptions, type SentryWorkerEnv } from './sentryConfig';
@@ -560,6 +561,7 @@ function createInstrumentedMcpServer(taskStore?: DecisionTaskStore): McpServer {
       ],
     }, {
       instructions: ORGX_SERVER_INSTRUCTIONS,
+      jsonSchemaValidator: getSharedJsonSchemaValidator(),
       maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
       ...(taskStore ? { taskStore, capabilities: { tasks: {
         list: {}, cancel: {}, requests: { tools: { call: {} } },
