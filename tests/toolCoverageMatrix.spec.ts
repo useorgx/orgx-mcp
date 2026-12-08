@@ -659,6 +659,7 @@ const CURRENT_TOOL_COVERAGE: Record<string, CoverageEntry> = {
   orgx_request_plan_critique: localCoverage(WORKFLOW_CONTRACT_EVIDENCE, LIVE_EXECUTION_GAP),
   orgx_record_plan_edit: localCoverage([...WORKFLOW_CONTRACT_EVIDENCE, 'tests/planSessionContract.spec.ts'], LIVE_WRITE_GAP),
   orgx_check_agent_delegation: localCoverage(WORKFLOW_CONTRACT_EVIDENCE, LIVE_READ_GAP),
+  orgx_preflight: localCoverage(['tests/mcpWorker.publicReadDeadline.spec.ts'], LIVE_READ_GAP),
   orgx_classify_agent_task: localCoverage(WORKFLOW_CONTRACT_EVIDENCE, LIVE_READ_GAP),
   orgx_create_and_start_agent_task: localCoverage(WORKFLOW_CONTRACT_EVIDENCE, LIVE_EXECUTION_GAP),
   orgx_create_decision: localCoverage(WORKFLOW_CONTRACT_EVIDENCE, LIVE_WRITE_GAP),

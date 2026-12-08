@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-01T12:04:26.728Z",
-  "sourceHash": "81b325991f7762e9",
+  "generatedAt": "2026-12-01T14:43:33.310Z",
+  "sourceHash": "855dc5e71ef8f25c",
   "version": "1.0.0",
-  "totalTools": 165,
+  "totalTools": 166,
   "categories": [
     "Agents",
     "Billing",
@@ -17549,6 +17549,73 @@
         "extended",
         "chatgpt",
         "claude-directory"
+      ]
+    },
+    {
+      "id": "orgx_preflight",
+      "title": "Preview OrgX Dispatch",
+      "description": "Read current task dependencies, blueprint approval, workstream occupancy, and routing before dispatch. Returns actionable blockers and the recommended execution target. Read-only and does not grant execution authority.",
+      "category": "Workflow Operations",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "initiative_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Initiative UUID."
+          },
+          "workstream_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Workstream UUID."
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Task UUID. Omit for a workstream-level preview."
+          },
+          "domain": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Specialist domain fallback when the work has no assignment."
+          },
+          "launch_mode": {
+            "type": "string",
+            "enum": [
+              "autopilot",
+              "manual"
+            ],
+            "description": "Defaults to autopilot."
+          }
+        },
+        "required": [
+          "initiative_id",
+          "workstream_id"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "securityScopes": [
+        "agents:read"
+      ],
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "agents:read"
+          ]
+        }
+      ],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "readOnly": true,
+      "source": "workflow_operation",
+      "profiles": [
+        "extended"
       ]
     },
     {
