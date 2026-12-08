@@ -8,26 +8,36 @@ import type {
 const MAX_CACHED_VALIDATORS = 512;
 
 /**
- * Memoizes compiled AJV validators by serialized JSON Schema so repeated
- * Durable Object wake-ups and MCP client listTools() handshakes reuse the
- * exact compiled validator instead of re-running AJV codegen per schema.
+ * Memoizes compiled AJV validators by object identity (WeakMap fast path) and
+ * serialized JSON Schema so repeated Durable Object wake-ups and MCP client
+ * listTools() handshakes reuse the exact compiled validator instead of
+ * re-running AJV codegen or JSON.stringify per schema.
  */
 export class CachedAjvJsonSchemaValidator implements jsonSchemaValidator {
   private readonly inner = new AjvJsonSchemaValidator();
-  private readonly cache = new Map<string, JsonSchemaValidator<unknown>>();
+  private readonly byRef = new WeakMap<object, JsonSchemaValidator<unknown>>();
+  private readonly byJson = new Map<string, JsonSchemaValidator<unknown>>();
 
   getValidator<T>(schema: JsonSchemaType): JsonSchemaValidator<T> {
+    if (schema && typeof schema === 'object') {
+      const refHit = this.byRef.get(schema);
+      if (refHit) {
+        return refHit as JsonSchemaValidator<T>;
+      }
+    }
     const key = JSON.stringify(schema);
-    const existing = this.cache.get(key);
-    if (existing) {
-      return existing as JsonSchemaValidator<T>;
+    let compiled = this.byJson.get(key);
+    if (!compiled) {
+      compiled = this.inner.getValidator<T>(schema) as JsonSchemaValidator<unknown>;
+      if (this.byJson.size >= MAX_CACHED_VALIDATORS) {
+        this.byJson.clear();
+      }
+      this.byJson.set(key, compiled);
     }
-    const compiled = this.inner.getValidator<T>(schema);
-    if (this.cache.size >= MAX_CACHED_VALIDATORS) {
-      this.cache.clear();
+    if (schema && typeof schema === 'object') {
+      this.byRef.set(schema, compiled);
     }
-    this.cache.set(key, compiled as JsonSchemaValidator<unknown>);
-    return compiled;
+    return compiled as JsonSchemaValidator<T>;
   }
 }
 

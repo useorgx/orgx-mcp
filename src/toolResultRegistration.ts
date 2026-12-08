@@ -1,4 +1,10 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import {
+  normalizeObjectSchema,
+  type AnyObjectSchema,
+} from '@modelcontextprotocol/sdk/server/zod-compat.js';
+import { toJsonSchemaCompat } from '@modelcontextprotocol/sdk/server/zod-json-schema-compat.js';
+import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 import { CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS } from './claudeDirectoryToolMetadata';
 import { CLAUDE_DIRECTORY_ADAPTER_IDS } from './claudeDirectoryTools';
@@ -8,6 +14,78 @@ import { prepareSearchResult, type SearchDeliveryObservation } from './searchRes
 import { withConsistentToolVisibility } from './toolVisibility';
 import { getWorkflowToolContract } from './workflowTools';
 import { buildWidgetToolSurface } from './widgetToolSurface';
+
+const EMPTY_OBJECT_JSON_SCHEMA = { type: 'object', properties: {} } as const;
+const NORMALIZED_SCHEMA_CACHE = new WeakMap<object, AnyObjectSchema | null>();
+const INPUT_JSON_SCHEMA_CACHE = new WeakMap<object, Record<string, unknown>>();
+const OUTPUT_JSON_SCHEMA_CACHE = new WeakMap<object, Record<string, unknown>>();
+
+function normalizeSchemaCached(schema: unknown): AnyObjectSchema | undefined {
+  if (!schema || typeof schema !== 'object') return undefined;
+  const cached = NORMALIZED_SCHEMA_CACHE.get(schema);
+  if (cached !== undefined) return cached ?? undefined;
+  const normalized = normalizeObjectSchema(schema as Parameters<typeof normalizeObjectSchema>[0]);
+  NORMALIZED_SCHEMA_CACHE.set(schema, normalized ?? null);
+  return normalized;
+}
+
+function cachedJsonSchema(
+  schema: unknown,
+  strategy: 'input' | 'output'
+): Record<string, unknown> | undefined {
+  const obj = normalizeSchemaCached(schema);
+  if (!obj) return undefined;
+  const cache = strategy === 'input' ? INPUT_JSON_SCHEMA_CACHE : OUTPUT_JSON_SCHEMA_CACHE;
+  const cached = cache.get(obj);
+  if (cached) return cached;
+  const converted = toJsonSchemaCompat(obj, {
+    strictUnions: true,
+    pipeStrategy: strategy,
+  });
+  cache.set(obj, converted);
+  return converted;
+}
+
+interface RegisteredToolEntry {
+  enabled: boolean;
+  title?: string;
+  description?: string;
+  inputSchema?: unknown;
+  outputSchema?: unknown;
+  annotations?: Record<string, unknown>;
+  execution?: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
+}
+
+function installCachedListToolsHandler(mcpServer: McpServer) {
+  const internal = mcpServer as unknown as {
+    _registeredTools?: Record<string, RegisteredToolEntry>;
+  };
+  if (!internal._registeredTools) return;
+  mcpServer.server.setRequestHandler(ListToolsRequestSchema, () => ({
+    tools: Object.entries(internal._registeredTools ?? {})
+      .filter(([, tool]) => tool.enabled)
+      .map(([name, tool]) => {
+        const toolDefinition: Record<string, unknown> = {
+          name,
+          title: tool.title,
+          description: tool.description,
+          inputSchema:
+            cachedJsonSchema(tool.inputSchema, 'input') ?? EMPTY_OBJECT_JSON_SCHEMA,
+          annotations: tool.annotations,
+          execution: tool.execution,
+          _meta: tool._meta,
+        };
+        if (tool.outputSchema) {
+          const outputSchema = cachedJsonSchema(tool.outputSchema, 'output');
+          if (outputSchema) {
+            toolDefinition.outputSchema = outputSchema;
+          }
+        }
+        return toolDefinition;
+      }),
+  }));
+}
 
 function directoryToolMeta(name: string, meta: Record<string, unknown> | undefined) {
   if (name !== 'review_artifact') return meta;
@@ -66,6 +144,19 @@ export function installToolResultGuidanceWrapper(
   };
   const original = server.registerTool.bind(server);
   const registeredTools = new Set<string>();
+  let listToolsCached = false;
+  let cachedToolSurface: ReturnType<typeof buildWidgetToolSurface> | null = null;
+
+  const getToolSurface = () => {
+    if (!cachedToolSurface) {
+      cachedToolSurface = buildWidgetToolSurface(
+        profile ?? 'v2',
+        registeredTools,
+        allowedTools
+      );
+    }
+    return cachedToolSurface;
+  };
 
   server.registerTool = ((
     name: string,
@@ -79,8 +170,22 @@ export function installToolResultGuidanceWrapper(
     const registeredSchema = (legacyDirectoryContracts || profile === 'claude-directory-legacy') && CLAUDE_DIRECTORY_ADAPTER_IDS.includes(name)
       ? undefined : getToolOutputSchema(name);
     // One visibility rule for every registration path (src/toolVisibility.ts).
-    const visibleConfig = {
+    const normalizedInputSchema =
+      config.inputSchema !== undefined
+        ? normalizeSchemaCached(config.inputSchema) ?? config.inputSchema
+        : undefined;
+    const rawOutputSchema =
+      registeredSchema && config.outputSchema === undefined
+        ? registeredSchema
+        : config.outputSchema;
+    const normalizedOutputSchema =
+      rawOutputSchema !== undefined
+        ? normalizeSchemaCached(rawOutputSchema) ?? rawOutputSchema
+        : undefined;
+    const nextConfig: Record<string, unknown> = {
       ...config,
+      ...(normalizedInputSchema !== undefined ? { inputSchema: normalizedInputSchema } : {}),
+      ...(normalizedOutputSchema !== undefined ? { outputSchema: normalizedOutputSchema } : {}),
       ...(includeDirectoryMetadata && typeof config.description === 'string'
         ? { description: (getWorkflowToolContract(name) ? config.description : CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS[name] ?? config.description).split(/(?:Also known as:|USE WHEN:|NEXT:|DO NOT USE:)/i)[0].trim() }
         : {}),
@@ -96,10 +201,6 @@ export function installToolResultGuidanceWrapper(
           : config._meta as Record<string, unknown> | undefined
       ),
     };
-    const nextConfig =
-      registeredSchema && config.outputSchema === undefined
-        ? { ...visibleConfig, outputSchema: registeredSchema }
-        : visibleConfig;
     const wrappedHandler = async (...args: unknown[]) => {
       const prepared = prepareSearchResult(name, sanitizeToolResultGuidance(
         (await handler(...args)) as
@@ -114,7 +215,7 @@ export function installToolResultGuidanceWrapper(
         ...prepared,
         _meta: {
           ...(prepared as { _meta?: Record<string, unknown> })._meta,
-          'orgx/toolSurface': buildWidgetToolSurface(profile ?? 'v2', registeredTools, allowedTools),
+          'orgx/toolSurface': getToolSurface(),
         },
       } : prepared;
       if (!result || !searchContext || !['orgx_search', 'query_org_memory'].includes(name)) return result;
@@ -131,7 +232,14 @@ export function installToolResultGuidanceWrapper(
       }
     };
     const tool = original(name, nextConfig, wrappedHandler);
-    registeredTools.add(name);
+    if (!listToolsCached) {
+      listToolsCached = true;
+      installCachedListToolsHandler(mcpServer);
+    }
+    if (!registeredTools.has(name)) {
+      registeredTools.add(name);
+      cachedToolSurface = null;
+    }
     return tool;
   }) as typeof server.registerTool;
 }

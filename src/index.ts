@@ -542,6 +542,11 @@ function computeServerVersion(): string {
   return `0.3.0-${suffix}`;
 }
 
+const CLIENT_CONTEXT_SCHEMA_CACHE = new WeakMap<
+  Record<string, unknown>,
+  Record<string, unknown>
+>();
+
 const MCP_SERVER_VERSION = computeServerVersion();
 
 
@@ -4202,10 +4207,16 @@ export class OrgXMcp extends McpAgent<
     if (this.isDirectoryReviewProfile()) {
       return inputSchema as T & { _context: typeof CLIENT_CONTEXT_SCHEMA };
     }
-    return {
+    const cached = CLIENT_CONTEXT_SCHEMA_CACHE.get(inputSchema);
+    if (cached) {
+      return cached as T & { _context: typeof CLIENT_CONTEXT_SCHEMA };
+    }
+    const extended = {
       ...inputSchema,
       _context: CLIENT_CONTEXT_SCHEMA,
     };
+    CLIENT_CONTEXT_SCHEMA_CACHE.set(inputSchema, extended);
+    return extended;
   }
 
   /**
