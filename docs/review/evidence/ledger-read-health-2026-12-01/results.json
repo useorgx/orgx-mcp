@@ -1,0 +1,101 @@
+{
+  "scope": "Actual server-generated synthetic partial report rendered through the MCP widget. No production calls.",
+  "results": [
+    {
+      "phase": "before",
+      "width": 375,
+      "theme": "dark",
+      "footer": {
+        "state": "fresh",
+        "heading": "Updated 10h ago"
+      },
+      "overflow": false,
+      "automaticCalls": 0
+    },
+    {
+      "phase": "before",
+      "width": 375,
+      "theme": "light",
+      "footer": {
+        "state": "fresh",
+        "heading": "Updated 10h ago"
+      },
+      "overflow": false,
+      "automaticCalls": 0
+    },
+    {
+      "phase": "before",
+      "width": 1440,
+      "theme": "dark",
+      "footer": {
+        "state": "fresh",
+        "heading": "Updated 10h ago"
+      },
+      "overflow": false,
+      "automaticCalls": 0
+    },
+    {
+      "phase": "before",
+      "width": 1440,
+      "theme": "light",
+      "footer": {
+        "state": "fresh",
+        "heading": "Updated 10h ago"
+      },
+      "overflow": false,
+      "automaticCalls": 0
+    },
+    {
+      "phase": "after",
+      "width": 375,
+      "theme": "dark",
+      "footer": {
+        "state": "stale",
+        "heading": "Partial report"
+      },
+      "overflow": false,
+      "automaticCalls": 0,
+      "scopedRetry": true,
+      "recovered": true
+    },
+    {
+      "phase": "after",
+      "width": 375,
+      "theme": "light",
+      "footer": {
+        "state": "stale",
+        "heading": "Partial report"
+      },
+      "overflow": false,
+      "automaticCalls": 0,
+      "scopedRetry": true,
+      "recovered": true
+    },
+    {
+      "phase": "after",
+      "width": 1440,
+      "theme": "dark",
+      "footer": {
+        "state": "stale",
+        "heading": "Partial report"
+      },
+      "overflow": false,
+      "automaticCalls": 0,
+      "scopedRetry": true,
+      "recovered": true
+    },
+    {
+      "phase": "after",
+      "width": 1440,
+      "theme": "light",
+      "footer": {
+        "state": "stale",
+        "heading": "Partial report"
+      },
+      "overflow": false,
+      "automaticCalls": 0,
+      "scopedRetry": true,
+      "recovered": true
+    }
+  ]
+}
