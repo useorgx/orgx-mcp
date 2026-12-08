@@ -75,7 +75,7 @@
     "@cloudflare/workers-oauth-provider": "1.2.4",
     "@modelcontextprotocol/ext-apps": "1.1.2",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@sentry/cloudflare": "10.65.0",
+    "@sentry/cloudflare": "11.23.0",
     "agents": "0.7.2",
     "zod": "^3.25.8"
   },
