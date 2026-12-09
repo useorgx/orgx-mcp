@@ -1,5 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { getSharedJsonSchemaValidator } from '../src/cachedJsonSchemaValidator';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AUTHORIZATION_PRESETS } from '../src/authorizationPolicy';
@@ -142,7 +143,10 @@ beforeAll(async () => {
   }));
   worker.withOrgx = backendEntry;
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  client = new Client({ name: 'directory-workflow-contract', version: '1.0.0' });
+  client = new Client(
+    { name: 'directory-workflow-contract', version: '1.0.0' },
+    { jsonSchemaValidator: getSharedJsonSchemaValidator() },
+  );
   await worker.server.connect(serverTransport);
   await client.connect(clientTransport);
 }, 30000);

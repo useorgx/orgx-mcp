@@ -23,6 +23,7 @@ import {
 } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
 
+import { getSharedJsonSchemaValidator } from './cachedJsonSchemaValidator';
 import { createSmokeRegistrationProvider } from './smokeClientRegistration';
 import { noteTokenExchange, observeTokenExchange } from './tokenExchangeJourney';
 import { createSentryOptions, type SentryWorkerEnv } from './sentryConfig';
@@ -541,6 +542,11 @@ function computeServerVersion(): string {
   return `0.3.0-${suffix}`;
 }
 
+const CLIENT_CONTEXT_SCHEMA_CACHE = new WeakMap<
+  Record<string, unknown>,
+  Record<string, unknown>
+>();
+
 const MCP_SERVER_VERSION = computeServerVersion();
 
 
@@ -560,6 +566,7 @@ function createInstrumentedMcpServer(taskStore?: DecisionTaskStore): McpServer {
       ],
     }, {
       instructions: ORGX_SERVER_INSTRUCTIONS,
+      jsonSchemaValidator: getSharedJsonSchemaValidator(),
       maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
       ...(taskStore ? { taskStore, capabilities: { tasks: {
         list: {}, cancel: {}, requests: { tools: { call: {} } },
@@ -4200,10 +4207,16 @@ export class OrgXMcp extends McpAgent<
     if (this.isDirectoryReviewProfile()) {
       return inputSchema as T & { _context: typeof CLIENT_CONTEXT_SCHEMA };
     }
-    return {
+    const cached = CLIENT_CONTEXT_SCHEMA_CACHE.get(inputSchema);
+    if (cached) {
+      return cached as T & { _context: typeof CLIENT_CONTEXT_SCHEMA };
+    }
+    const extended = {
       ...inputSchema,
       _context: CLIENT_CONTEXT_SCHEMA,
     };
+    CLIENT_CONTEXT_SCHEMA_CACHE.set(inputSchema, extended);
+    return extended;
   }
 
   /**

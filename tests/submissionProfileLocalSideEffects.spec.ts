@@ -5,6 +5,7 @@ import { LEGACY_SCAFFOLD_BATCH_CAPABILITY } from '../src/generated/legacyScaffol
 import { executeLegacyEntityBatch } from '../src/generated/legacyEntityBatchExecution';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { getSharedJsonSchemaValidator } from '../src/cachedJsonSchemaValidator';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createEmptyMcpActivationState } from '../src/mcpActivationTracker';
@@ -424,10 +425,13 @@ async function createSubmissionProfileHarness(
 
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
-  const client = new Client({
-    name: 'orgx-submission-profile-local-side-effect-test',
-    version: '1.0.0',
-  });
+  const client = new Client(
+    {
+      name: 'orgx-submission-profile-local-side-effect-test',
+      version: '1.0.0',
+    },
+    { jsonSchemaValidator: getSharedJsonSchemaValidator() },
+  );
   await worker.server.connect(serverTransport);
   await client.connect(clientTransport);
 

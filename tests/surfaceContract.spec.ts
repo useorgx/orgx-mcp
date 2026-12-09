@@ -64,6 +64,7 @@ import {
   widgetCspNeedsForUri,
 } from '../src/widgetConfig';
 import { createEmptyMcpSessionReentryState } from '../src/welcomeBackContext';
+import { getSharedJsonSchemaValidator } from '../src/cachedJsonSchemaValidator';
 import { MAX_TOOL_INPUT_ELEMENTS } from '../src/mcpInputLimits';
 import { WAIT_DECISION_TOOL_ID } from '../src/decisionTaskStore';
 import { PREVIEW_RUN_BOOTSTRAP_TOOL_ID, RUN_BOOTSTRAP_TOOL_ID } from '../src/runBootstrap';
@@ -204,7 +205,10 @@ async function connectProfile(
   if (freshSse) await worker.updateProps(worker.props);
   await worker._doInit();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: clientName, version: '1.0.0' });
+  const client = new Client(
+    { name: clientName, version: '1.0.0' },
+    { jsonSchemaValidator: getSharedJsonSchemaValidator() },
+  );
   await worker.server.connect(serverTransport);
   await client.connect(clientTransport);
   return { client, worker };
