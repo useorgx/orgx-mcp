@@ -149,7 +149,7 @@ import { fetchContextPreparation, fetchContextPack } from './contextPack';
 import {
   validateEntityCreatePayloadContract,
 } from './batchCreate';
-import { isRemedyCode, RemedyError } from './remedyErrors';
+import { isDispatchRecoveryTool, isRemedyCode, RemedyError } from './remedyErrors';
 import { installIdempotencyKeyGuard } from './idempotencyKeys';
 import { isMutatingOperation, typedRemedyDetails, withTypedRemedy } from './typedToolErrors';
 import {
@@ -7779,7 +7779,7 @@ export class OrgXMcp extends McpAgent<
       : toolId === 'orgx_decide' && args.action === 'list_pending'
         ? 'orgx_list_pending_decisions'
         : toolId === 'approve_agent_work' && args.action === 'list'
-          ? 'get_pending_decisions' : toolId);
+          ? 'get_pending_decisions' : toolId, isDispatchRecoveryTool(toolId) ? args : undefined);
   }
 
   private async executeCreateEntityWrapper(
