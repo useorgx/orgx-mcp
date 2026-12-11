@@ -139,4 +139,32 @@ describe('per-operation API deadline', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('recovers even when the primary ignores abort and discards late data', async () => {
+    vi.useFakeTimers();
+    let late!: (r: Response) => void;
+    const cancel = vi.fn();
+    const fetch = vi.fn().mockImplementationOnce(() => new Promise<Response>(resolve => { late = resolve; }))
+      .mockResolvedValueOnce(Response.json({ ok: true }));
+    vi.stubGlobal('fetch', fetch);
+    const result = callOrgxApiJson(env, '/api/read', undefined, { timeoutMs: 10_000 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await expect((await result).json()).resolves.toEqual({ ok: true });
+    late(new Response(new ReadableStream({ cancel })));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('bounds a hung write without replaying it', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(() => new Promise(() => {}));
+    vi.stubGlobal('fetch', fetch);
+    const result = expect(callOrgxApiJson(env, '/api/write', { method: 'POST' }, { timeoutMs: 800 }))
+      .rejects.toThrow('took too long');
+    await vi.advanceTimersByTimeAsync(800);
+    await result;
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

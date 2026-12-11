@@ -48,6 +48,18 @@ describe('widget runtime tool errors', () => {
     delete (window as unknown as { openai?: unknown }).openai;
   });
 
+  it.each(['callTool', 'callToolResult'] as const)('bounds a silent host for %s without replay', async method => {
+    vi.useFakeTimers();
+    try {
+      const call = useChatGpt(() => new Promise(() => {}));
+      const error = rejection(runtime[method]('orgx_widget_decide'));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await error).toMatchObject({ code: 'timeout', message: expect.stringContaining('Refresh') });
+      expect(call).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('publishes the runtime codes widgets render copy from', () => {
     expect(runtime.TOOL_ERROR_CODES).toEqual(['tool_unavailable', 'network', 'host_unavailable', 'tool_failed']);
   });

@@ -196,8 +196,42 @@
         promise.then(function ok(v) { window.clearTimeout(timer); resolve(v); }, function no(e) { window.clearTimeout(timer); reject(e); });
       });
     }
+    // Update just the notice. Repainting the whole panel here interrupts typing.
+    var delayedReads = {};
+    function showDelayedRead() {
+      var old = root.querySelector('[data-slow-read]');
+      if (old) old.remove();
+      if (ui.auth || ui.wsOpen || ui.offline) return;
+      var kind = ui.tab === 'needs' ? 'snapshot' : ui.tab === 'done' ? (ui.doneLens === 'work' ? 'receipts' : 'history') : ui.tab;
+      if (!delayedReads[kind]) return;
+      var center = ui.snapshot && ui.snapshot.workspace && ui.snapshot.workspace.id;
+      var url = kind === 'snapshot' ? window.OrgXLinks.decisions({ center: center })
+        : kind === 'receipts' ? window.OrgXLinks.workLedger({ center: center, range: workRangeOf(ui.doneRange) })
+        : kind === 'work' ? window.OrgXLinks.live() : ORGX_HOME;
+      var label = { snapshot: 'decisions', receipts: 'work receipts', history: 'history', work: 'work', goals: 'goals', outputs: 'outputs' }[kind];
+      if (!label) return;
+      var top = root.querySelector('.top');
+      (top || root).insertAdjacentHTML(top ? 'afterend' : 'afterbegin',
+        '<div class="notice" data-slow-read role="status"><p>Still loading ' + label + '. You can keep browsing.</p>' +
+        '<button type="button" class="text-btn" data-action="open" data-url="' + esc(url) + '">Open OrgX ↗</button></div>');
+    }
     function observeRead(kind, trigger, source) {
       var promise = withDeadline(source, READ_DEADLINE_MS);
+      if (trigger !== 'live' && /^(snapshot|work|outputs|goals|history|receipts)$/.test(kind)) {
+        var gen = ui.generation;
+        var slow = window.setTimeout(function delayed() {
+          if (gen !== ui.generation) return;
+          delayedReads[kind] = promise;
+          showDelayedRead();
+        }, 3500);
+        function settled() {
+          window.clearTimeout(slow);
+          if (delayedReads[kind] !== promise) return;
+          delete delayedReads[kind];
+          showDelayedRead();
+        }
+        promise.then(settled, settled);
+      }
       var started = performance.now();
       promise.then(function ok() {
         // An answered read proves a connection, whatever the host's webview reports.
@@ -827,7 +861,7 @@
       ui.wsPhase = 'loading';
       render();
       var gen = ui.generation;
-      R.callToolResult('orgx_panel_snapshot', { view: 'workspaces' }).then(function onList(result) {
+      withDeadline(R.callToolResult('orgx_panel_snapshot', { view: 'workspaces' }), READ_DEADLINE_MS).then(function onList(result) {
         if (gen !== ui.generation) return;
         var data = result && result.data;
         if (isSnapshot(data)) accept(data, result.meta || null, 'refresh');
@@ -2101,6 +2135,7 @@
         root.setAttribute('data-tone', toneFor(ui.snapshot));
         root.innerHTML = ui.mode === 'thread' ? threadHtml(ui.snapshot) : globalHtml(ui.snapshot);
       }
+      showDelayedRead();
       root.setAttribute('aria-busy', ui.readState.phase === 'loading' || (!ui.snapshot && !ui.auth && ui.readState.phase !== 'failed') ? 'true' : 'false');
       applyEvidenceClamp(false);
       fitRowActions();
@@ -2193,11 +2228,14 @@
         ui.composer = changed ? null : ui.composer;
         ui.startWhoOpen = false;
         ui.pop = null;
-        if (tab === 'work' && (!ui.work || ui.workPhase === 'failed')) { fetchWork(); if (changed) restoreScroll(tab); return; }
-        if (tab === 'outputs' && (!ui.outputs || ui.outputsPhase === 'failed')) { fetchOutputs(); if (!ui.goals && ui.goalsPhase === 'idle') fetchGoals(); if (changed) restoreScroll(tab); if (after) after(); return; }
-        if (tab === 'goals' && (!ui.goals || ui.goalsPhase === 'failed')) { fetchGoals(); if (changed) restoreScroll(tab); if (after) after(); return; }
-        // Done › Work reads its receipts the first time it opens; the read renders the loading rows.
-        if (tab === 'done' && ui.doneLens === 'work' && Receipts && !ui.receipts[workRangeOf(ui.doneRange)]) fetchReceipts(workRangeOf(ui.doneRange));
+        // All paths share focus restoration and the tab announcement, including
+        // a tap joining an in-flight warm read.
+        if (tab === 'work' && (!ui.work || ui.workPhase === 'failed')) fetchWork();
+        else if (tab === 'outputs' && (!ui.outputs || ui.outputsPhase === 'failed')) {
+          fetchOutputs();
+          if (!ui.goals && ui.goalsPhase === 'idle') fetchGoals();
+        } else if (tab === 'goals' && (!ui.goals || ui.goalsPhase === 'failed')) fetchGoals();
+        else if (tab === 'done' && ui.doneLens === 'work' && Receipts && !ui.receipts[workRangeOf(ui.doneRange)]) fetchReceipts(workRangeOf(ui.doneRange));
         else render();
         if (changed) restoreScroll(tab);
         if (changed && !quiet) {
@@ -2311,8 +2349,8 @@
       render();
       var gen = ui.generation;
       observeRead('receipts', ui.tab === 'done' ? 'tab' : 'warm', R.callWidgetRead('orgx_list_work_receipts', withWorkspace({ query: receiptRangeQuery(range), limit: 50 }))).then(function onReceipts(result) {
-        if (receiptsInflight === range) receiptsInflight = null;
         if (gen !== ui.generation) return;
+        if (receiptsInflight === range) receiptsInflight = null;
         var data = result && result.data;
         if (isSnapshot(data)) accept(data, result.meta || null, 'refresh');
         ui.receipts[range] = Receipts.normalizeList(data, receiptRangeQuery(range));
@@ -2321,8 +2359,8 @@
         ui.receiptsPhase = ui.receipts[range].status === 'ok' ? 'ready' : 'failed';
         if (ui.tab === 'done') render();
       }, function onReceiptsError(error) {
-        if (receiptsInflight === range) receiptsInflight = null;
         if (gen !== ui.generation) return;
+        if (receiptsInflight === range) receiptsInflight = null;
         ui.receipts[range] = { status: 'unavailable', query: '', total: 0, items: [], reason: safeErrorText(error, 'Work receipts could not be read right now.', 160) };
         ui.receiptsPhase = 'failed';
         if (ui.tab === 'done') render();
@@ -2431,7 +2469,7 @@
         render();
         return;
       }
-      if (ui.workPhase === 'loading') return;
+      if (ui.workPhase === 'loading') { if (ui.tab === 'work') render(); return; }
       ui.workPhase = 'loading';
       render();
       var gen = ui.generation;
@@ -2467,7 +2505,7 @@
         render();
         return;
       }
-      if (ui[phase] === 'loading') return;
+      if (ui[phase] === 'loading') { if (ui.tab === key) render(); return; }
       ui[phase] = 'loading';
       if (ui.tab === key) render();
       var gen = ui.generation;
@@ -3785,6 +3823,9 @@
 
     function dispose() {
       ui.generation += 1;
+      delayedReads = {};
+      receiptsInflight = null;
+      showDelayedRead();
       timers.forEach(function clear(id) { window.clearTimeout(id); });
       timers = [];
     }
@@ -4145,7 +4186,7 @@
         ? function (fn) { window.requestIdleCallback(fn, { timeout: 1500 }); }
         : function (fn) { window.setTimeout(fn, 300); };
       idle(function warm() {
-        if (ui.auth || !ui.snapshot) return;
+        if (ui.auth || !ui.snapshot || ui.offline || document.hidden || (navigator.connection && navigator.connection.saveData)) return;
         if (ui.tab !== 'work' && !ui.work && ui.workPhase === 'idle') fetchWork();
         if (Receipts && !ui.receipts['7d'] && receiptsInflight !== '7d') fetchReceipts('7d');
       });

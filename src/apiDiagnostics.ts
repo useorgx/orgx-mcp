@@ -130,7 +130,7 @@ export class ApiRequestObservation {
       if (fallback) this.diagnostics.fallbacks++;
     }
     try {
-      const response = await fetch(url, init);
+      const response = await fetchUntilAbort(url, init);
       if (this.diagnostics) {
         const serverTiming = response.headers.get('server-timing');
         if (this.observeContextPack) contextTimings = readContextPackTimings(serverTiming);
@@ -192,6 +192,34 @@ export class ApiRequestObservation {
   }
 }
 
+// Some host transports acknowledge abort late, or never settle. Release the
+// caller at the deadline even then, and dispose of any late response stream.
+function fetchUntilAbort(url: string, init: RequestInit): Promise<Response> {
+  const signal = init.signal;
+  if (!signal) return fetch(url, init);
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<Response>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+      fetch(url, init).then(response => {
+        signal.removeEventListener('abort', abort);
+        if (signal.aborted) {
+          void response.body?.cancel().catch(() => undefined);
+          return;
+        }
+        resolve(response);
+      }, error => {
+        signal.removeEventListener('abort', abort);
+        reject(error);
+      });
+    } catch (error) {
+      signal.removeEventListener('abort', abort);
+      reject(error);
+    }
+  });
+}
+
 export function observedApiFetch(
   url: string,
   init: RequestInit,
@@ -200,7 +228,7 @@ export function observedApiFetch(
   const observation = requests.getStore();
   return observation
     ? observation.fetch(url, init, fallback)
-    : fetch(url, init);
+    : fetchUntilAbort(url, init);
 }
 
 export function recordApiBody(
