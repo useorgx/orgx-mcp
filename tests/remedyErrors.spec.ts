@@ -203,15 +203,34 @@ describe('typed remedy classification', () => {
     const timeout = () => markTransportFailure(new OrgXApiError('The request took too long. Please try again.', 'timeout'), 'timeout');
     const write = diagnoseToolFailure({ toolId: 'orgx_start_agent_task', error: timeout(), args: SAMPLE_ARGS.orgx_start_agent_task, mutating: true,
       details: { command_id: UUID } });
-    expect(write).toMatchObject({ code: 'outcome_unknown', safe_to_retry: true });
+    expect(write).toMatchObject({ code: 'outcome_unknown', safe_to_retry: false });
     expect(write.remedy).toContain('"k-1"');
+    expect(write.remedy).not.toContain('at most once');
     expect(write.suggested_next_calls).toEqual([
       { tool: 'orgx_get_operation_status', args: { operation_id: `command:${UUID}` } },
       { tool: 'orgx_inspect', args: { type: 'task', id: UUID } },
     ]);
     const receipt = diagnoseToolFailure({ toolId: 'orgx_submit_work_receipt', error: new OrgXApiError('down', 'i', 503), args: SAMPLE_ARGS.orgx_submit_work_receipt, mutating: true });
+    expect(receipt.safe_to_retry).toBe(true);
     expect(receipt.suggested_next_calls).toEqual([{ tool: 'orgx_get_work_receipt', args: { receipt_id: 'producer:receipt:1', workspace_id: WORKSPACE } }]);
     expect(diagnoseToolFailure({ toolId: 'orgx_search', error: timeout(), mutating: false }).code).not.toBe('outcome_unknown');
+  });
+
+  it.each([
+    'orgx_spawn', 'delegate_agent_task', 'spawn_agent_task', 'handoff_task',
+    'orgx_start_agent_task', 'orgx_handoff_task', 'orgx_create_and_start_agent_task', 'orgx_delegate_work',
+  ])('keeps unknown %s dispatch reconcile-only even when a caller supplies a key', (toolId) => {
+    for (const idempotency_key of ['same-intended-dispatch', undefined]) {
+      const diagnostic = buildRemedy('outcome_unknown', { toolId, args: {
+        task_id: UUID, idempotency_key, instructions: 'private-dispatch-instructions',
+      } });
+      expect(diagnostic.safe_to_retry).toBe(false);
+      expect(diagnostic.remedy).toContain('Do not repeat the dispatch');
+      expect(diagnostic.remedy).not.toContain('at most once');
+      expect(diagnostic.suggested_next_calls).toEqual([{ tool: 'orgx_inspect', args: { type: 'task', id: UUID } }]);
+      expect(JSON.stringify(diagnostic)).not.toContain('private-dispatch-instructions');
+      if (idempotency_key) expect(diagnostic.remedy).toContain(`"${idempotency_key}"`);
+    }
   });
 
   it('keeps forbidden free of alternative routes', () => {
