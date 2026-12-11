@@ -2697,7 +2697,7 @@ export class OrgXMcp extends McpAgent<
   private async runSpawnBudgetPreflight(
     args: Record<string, unknown>,
     userId: string | null,
-    options: { pricing?: boolean } = {}
+    options: { pricing?: boolean; targetTool?: 'spawn_agent_task' | 'handoff_task' } = {}
   ): Promise<SpawnBudgetPreflightEvaluation | { ok: true; preflight: null }> {
     const routeArgs = buildSpawnBudgetPreflightArgs(args);
     try {
@@ -2711,7 +2711,7 @@ export class OrgXMcp extends McpAgent<
         );
         if (!response.ok) throw new Error('Backend tool catalog unavailable');
         return response.json();
-      });
+      }, options.targetTool ?? 'spawn_agent_task');
       if (!support.ok) return support;
       // spawn_agent_task is priced and gated by OrgX itself, which downgrades
       // or holds for approval where a preflight here could only refuse.
@@ -3833,12 +3833,13 @@ export class OrgXMcp extends McpAgent<
         let budgetPreflight: SpawnBudgetPreflight | null = null;
         if (
           resolvedToolId === 'spawn_agent_task' ||
-          (resolvedToolId === 'handoff_task' && expandedArgs.spawn !== false)
+          (resolvedToolId === 'handoff_task' && (expandedArgs.spawn !== false || expandedArgs.execution_profile !== undefined))
         ) {
           const preflight = await this.runSpawnBudgetPreflight(
             expandedArgs,
             resolvedUserId ?? null,
-            { pricing: resolvedToolId !== 'spawn_agent_task' }
+            { pricing: resolvedToolId !== 'spawn_agent_task' && expandedArgs.spawn !== false,
+              targetTool: resolvedToolId }
           );
           if (!preflight.ok) {
             this.captureMcpToolEvent('mcp_tool_failed', {
@@ -6854,7 +6855,7 @@ export class OrgXMcp extends McpAgent<
             const preflight = await this.runSpawnBudgetPreflight(
               spawnArgs,
               resolvedUserId ?? null,
-              { pricing: targetTool !== 'spawn_agent_task' }
+              { pricing: targetTool !== 'spawn_agent_task', targetTool }
             );
             if (!preflight.ok) {
               return this.toolError(preflight.message, {

@@ -117,6 +117,12 @@ export const dispatchEffectsSchema = z.object({
  * the four surfaces cannot drift apart again.
  */
 export const DISPATCH_CONTRACT_SHAPE = {
+  execution_profile: z
+    .literal('bounded_text_only')
+    .optional()
+    .describe(
+      'Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target="cloud", sdk_backend="openai") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution.'
+    ),
   deadline: z
     .string()
     .optional()
@@ -185,6 +191,7 @@ export interface NormalizedAcceptanceCheck {
 }
 
 export interface NormalizedDispatchContract {
+  execution_profile?: 'bounded_text_only';
   deadline: string | null;
   max_cost_usd: number | null;
   budget_mode: string | null;
@@ -443,6 +450,14 @@ export function normalizeDispatchContract(
   args: Record<string, unknown>,
   now: Date = new Date()
 ): DispatchContractResult {
+  const executionProfile = DISPATCH_CONTRACT_SHAPE.execution_profile.safeParse(args.execution_profile);
+  if (!executionProfile.success) {
+    return {
+      ok: false,
+      message: 'execution_profile must be bounded_text_only when provided; omit it for normal execution.',
+      code: 'invalid_execution_profile',
+    };
+  }
   const deadline = normalizeDeadline(args.deadline, now);
   if (!deadline.ok) {
     return { ok: false, message: deadline.message, code: 'invalid_deadline' };
@@ -487,6 +502,7 @@ export function normalizeDispatchContract(
   return {
     ok: true,
     contract: {
+      ...(executionProfile.data ? { execution_profile: executionProfile.data } : {}),
       deadline: deadline.value,
       max_cost_usd: maxCost,
       budget_mode: readString(args.budget_mode),
