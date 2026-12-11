@@ -56,6 +56,42 @@ describe('per-operation API deadline', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('lets the primary return a partial chronicle after its six-second read budget', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(() => resolve(Response.json({ ok: true, chronicle: { dataGaps: ['Decision chronology unavailable'] } })), 6_000);
+      init.signal?.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(new DOMException('aborted', 'AbortError'));
+      }, { once: true });
+    }));
+    vi.stubGlobal('fetch', fetch);
+    const request = callOrgxApiJson(env, '/api/operator/chronicle?period=week', undefined, { timeoutMs: 10_000 });
+
+    await vi.advanceTimersByTimeAsync(6_000);
+
+    await expect((await request).json()).resolves.toMatchObject({ chronicle: { dataGaps: ['Decision chronology unavailable'] } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps chronicle fallback within the shared budget when the primary stalls', async () => {
+    vi.useFakeTimers();
+    const fetch = stalledFetch();
+    vi.stubGlobal('fetch', fetch);
+    const rejected = expect(callOrgxApiJson(env, '/api/operator/chronicle', undefined, { timeoutMs: 10_000 }))
+      .rejects.toThrow('took too long');
+
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    await rejected;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('includes stalled body delivery on both origins in the operation budget', async () => {
     vi.useFakeTimers();
     const cancel = vi.fn();
