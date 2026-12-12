@@ -145,8 +145,8 @@ async function main() {
     'Anthropic submission form must confirm HTTPS Origin validation'
   );
 
-  assert(claudeDirectoryTools.length === 48,
-    `Expected the 48-tool portable Claude directory contract, found ${claudeDirectoryTools.length}`);
+  assert(claudeDirectoryTools.length === 49,
+    `Expected the 49-tool portable Claude directory contract, found ${claudeDirectoryTools.length}`);
   const toolNames = new Set(claudeDirectoryTools.map((tool) => tool.id));
   for (const mixedRouter of ['orgx_write', 'orgx_act', 'orgx_plan', 'orgx_spawn', 'orgx_decide']) {
     assert(!toolNames.has(mixedRouter), `Mixed router must not be submitted: ${mixedRouter}`);

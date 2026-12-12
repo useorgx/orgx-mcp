@@ -147,7 +147,7 @@ describe('OpenAI ChatGPT app submission readiness', () => {
   });
 
   it('keeps operation effects and human authority explicit in the review inventory', () => {
-    expect(CHATGPT_PUBLIC_SURFACE).toHaveLength(48);
+    expect(CHATGPT_PUBLIC_SURFACE).toHaveLength(49);
     expect(CHATGPT_PUBLIC_SURFACE.filter((id) => isWidgetOnlyTool(id))).toHaveLength(7);
     for (const toolName of CHATGPT_PUBLIC_SURFACE) {
       const contract = getPublicOperationContract(toolName);
@@ -197,7 +197,7 @@ describe('OpenAI ChatGPT app submission readiness', () => {
     }
     expect(openaiRunbook).toContain('blocking current-release gate');
     expect(openaiRunbook).toContain(
-      'all 48 `chatgpt` profile tools publish exact,\n' +
+      'all 49 `chatgpt` profile tools publish exact,\n' +
         'tool-specific schemas'
     );
     expect(openaiRunbook).toMatch(/exact,\s+tool-specific `outputSchema`/i);

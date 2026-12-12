@@ -230,6 +230,8 @@ const TOOL_EXAMPLES: Record<string, ToolExample> = {
     'Reads command state without starting or settling work.'),
   orgx_check_execution_readiness: example('Check readiness before dispatch.', {},
     'Reports credential and configuration gaps without dispatching work.'),
+  orgx_check_action: example('Is this OrgX release verified?', { workspace_id: EXAMPLE_IDS.workspace, target: { revision: 'a'.repeat(40) } },
+    'Reports evidence and authority for this exact revision. Nothing is executed or approved.'),
   orgx_start_plan: example('Start a tracked onboarding plan.', { title: 'Example onboarding launch', initial_plan: '# Onboarding launch\nPrepare scope and owners.', idempotency_key: 'example:start-plan:1' },
     'Creates a planning draft. Use the returned plan_ref and revision for later edits.'),
   orgx_read_plan: example('Read the current planning draft.', { session_id: EXAMPLE_IDS.plan },

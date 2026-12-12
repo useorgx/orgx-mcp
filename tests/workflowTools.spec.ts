@@ -45,7 +45,7 @@ describe('fixed workflow operation contracts', () => {
   });
 
   it('enumerates every default operation except the separately owned receipt tool', () => {
-    expect(WORKFLOW_TOOL_ADAPTERS).toHaveLength(35);
+    expect(WORKFLOW_TOOL_ADAPTERS).toHaveLength(36);
     const tools = [...WORKFLOW_TOOL_ADAPTERS, ...EXTENDED_WORKFLOW_TOOL_ADAPTERS];
     expect(new Set(tools.map((tool) => tool.id)).size).toBe(tools.length);
     for (const tool of tools) {

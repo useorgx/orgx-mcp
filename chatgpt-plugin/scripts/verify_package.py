@@ -19,7 +19,7 @@ SKILLS = ("orgx-deviation-reporting", "orgx-initiative-ops", "orgx-runtime-repor
 CORE_TOOLS = frozenset("""
 orgx_get_workspace_context orgx_search orgx_inspect orgx_get_operator_brief
 orgx_get_next_actions orgx_get_agent_status orgx_get_initiative_progress
-orgx_get_operation_status orgx_check_execution_readiness orgx_start_plan
+orgx_get_operation_status orgx_check_execution_readiness orgx_check_action orgx_start_plan
 orgx_read_plan orgx_save_plan orgx_complete_plan orgx_validate_initiative_plan
 orgx_create_initiative_hierarchy orgx_create_initiative orgx_create_workstream
 orgx_create_milestone orgx_create_task orgx_update_work orgx_estimate_agent_task
@@ -145,7 +145,7 @@ def verify() -> dict:
         require(len(data) <= 5 * 1024 * 1024, "Artwork exceeds 5 MiB")
         blob = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
         require(blob == "ed6d538f471158b4aadb76754a3a75c59caa34a0", "Artwork differs from verified source lineage")
-    require(len(CORE_TOOLS) == 40, "Core inventory drift")
+    require(len(CORE_TOOLS) == 41, "Core inventory drift")
     workflow = (REPO / "src/workflowTools.ts").read_text()
     defaults = workflow.split("export const WORKFLOW_TOOL_ADAPTERS:", 1)[1].split("function exactWorkAction", 1)[0]
     declared = set(re.findall(r"operation\('([a-z_]+)'", defaults))

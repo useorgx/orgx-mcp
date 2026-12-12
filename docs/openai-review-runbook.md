@@ -51,7 +51,7 @@ Before opening review, confirm all of the following in the portal:
 - a fresh **Scan Tools** result matches the deployed tool names,
   descriptions, schemas, security schemes, annotations, `_meta`, UI resources,
   CSP, and verified domains;
-- all 48 `chatgpt` profile tools (41 model-visible operations and seven
+- all 49 `chatgpt` profile tools (42 model-visible operations and seven
   app-only operations) have non-null, exact
   `outputSchema`, and every standard widget resource includes
   `_meta.ui.domain=https://mcp.useorgx.com` on that profile;
@@ -69,7 +69,7 @@ Current first-party references: [plugin submission](https://developers.openai.co
 
 Strictly read-only tools include `orgx_get_workspace_context`, `orgx_inspect`,
 `orgx_get_operator_brief`, `orgx_get_operation_status`,
-`orgx_check_execution_readiness`, the plan/decision/receipt reads, receipt and
+`orgx_check_execution_readiness`, `orgx_check_action`, the plan/decision/receipt reads, receipt and
 initiative-plan validation, and `orgx_panel_snapshot`. Four informational tools use
 `readOnlyHint: false` because a successful call records metered MCP allowance
 usage: `orgx_search`, `orgx_get_next_actions`, `orgx_get_agent_status`, and
@@ -186,9 +186,9 @@ each step; passing local suites and disposable SQL tests are not deployment.
 Every tool a widget calls is also `openai/widgetAccessible: true`. The widget
 runtime maps legacy read refreshes to explicit canonical reads, including
 `orgx_list_pending_decisions` and `orgx_get_operation_status`. It never maps a
-legacy model action into an app-only human transition. The 40 core workflows
+legacy model action into an app-only human transition. The 41 core workflows
 plus `orgx_record_plan_edit` are model-visible; seven private callbacks make
-the current 48-tool transition surface. Widget buttons require the actual
+the current 49-tool transition surface. Widget buttons require the actual
 committed status before announcing success.
 
 ChatGPT imports a connector's tool list when the connector is created or
@@ -310,7 +310,7 @@ Allowed when needed for the user request:
 
 OrgX treats a missing or catch-all `outputSchema` on any submitted tool as a
 blocking current-release gate. Do not submit or resubmit until a fresh
-`tools/list` confirms that all 48 `chatgpt` profile tools publish exact,
+`tools/list` confirms that all 49 `chatgpt` profile tools publish exact,
 tool-specific schemas. A permissive catch-all `outputSchema` is not an
 acceptable substitute because it does not describe the object the tool actually
 returns.

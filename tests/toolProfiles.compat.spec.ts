@@ -72,7 +72,7 @@ describe('toolProfiles backward compatibility', () => {
     const chatgptTools = resolveProfileToolSet('chatgpt');
 
     expect([...(chatgptTools ?? [])]).toEqual([...CHATGPT_PUBLIC_SURFACE]);
-    expect(chatgptTools!.size).toBe(48);
+    expect(chatgptTools!.size).toBe(49);
     expect(chatgptTools!.has('orgx_get_workspace_context')).toBe(true);
     expect(chatgptTools!.has('orgx_get_initiative_progress')).toBe(true);
     expect(chatgptTools!.has('consolidate_pr')).toBe(false);
@@ -91,7 +91,7 @@ describe('toolProfiles backward compatibility', () => {
     const directoryTools = resolveProfileToolSet('claude-directory');
     expect([...(directoryTools ?? [])]).toEqual([...CLAUDE_DIRECTORY_SURFACE]);
     expect(CLAUDE_DIRECTORY_SURFACE).toEqual(CHATGPT_PUBLIC_SURFACE);
-    expect(directoryTools?.size).toBe(48);
+    expect(directoryTools?.size).toBe(49);
     for (const toolName of directoryTools ?? []) {
       const tool = getPublicOperationContract(toolName);
       expect(tool, `${toolName} needs an authorization contract`).toBeDefined();

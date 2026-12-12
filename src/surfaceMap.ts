@@ -91,7 +91,7 @@ export const ORGX_SURFACES: readonly OrgxSurface[] = [
     name: 'Execution',
     path: '/settings/execution',
     purpose: 'Route priority, connected capacity, spend limits, and readiness.',
-    read: ['orgx_check_execution_readiness', 'orgx_estimate_agent_task', 'orgx_get_operation_status'],
+    read: ['orgx_check_action', 'orgx_check_execution_readiness', 'orgx_estimate_agent_task', 'orgx_get_operation_status'],
     control: [],
   },
   {

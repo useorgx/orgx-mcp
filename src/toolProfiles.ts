@@ -253,7 +253,7 @@ export const CLAUDE_PLUGIN_SURFACE = [
  */
 export const READ_ONLY_FALLBACK_PROFILE = 'read-only' as const;
 
-/** Default model operations: 35 workflow operations and five portable receipt operations. */
+/** Default model operations: 36 workflow operations and five portable receipt operations. */
 export const V2_CORE_PUBLIC_SURFACE = [
   ...WORKFLOW_TOOL_IDS,
   ...RECEIPT_OPERATION_TOOLS.map((tool) => tool.id),
@@ -413,6 +413,7 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
       'orgx_complete_work',
       'orgx_events_tail',
       'orgx_tail',
+      'orgx_check_action',
       'check_execution_readiness',
       'scaffold_initiative',
       'consolidate_pr',
@@ -459,6 +460,7 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
       'orgx_plan',
       'orgx_spawn',
       'orgx_expect',
+      'orgx_check_action',
       'check_execution_readiness',
       'orgx_submit_receipt',
       'orgx_create_work',

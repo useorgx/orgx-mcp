@@ -42,6 +42,17 @@ Replace `release` with a topic your workspace has recorded. **Success:** the cli
 
 For an account-free example of the proof boundary, [reproduce an agent receipt and inspect a cross-client handoff](https://useorgx.com/agent-work-receipts/proof). The downloadable package separates actual local conformance, historical first-party observations, and a synthetic review example. It does not prove universal client parity, customer acceptance, or independent adoption.
 
+## Check an action before relying on it
+
+Call `orgx_check_action` with `initiatives:read` on a connection listing this tool.
+Supply a workspace UUID and one target. For OrgX production release checks, use
+`{"workspace_id":"<workspace UUID>","target":{"revision":"<40-character Git SHA>"}}`.
+For an existing action use `{"workspace_id":"<workspace UUID>","target":{"action_id":"<action UUID>"}}`.
+
+OrgX looks up evidence and authority independently. Read `next`, `standard` and
+`reasons` together. A check never performs the action or grants authority.
+A missing result, a mismatch or a failed check cannot support a deployment claim.
+
 ## Wait for a decision in an MCP client
 
 In an authenticated `extended` session, bind a workspace, then use a

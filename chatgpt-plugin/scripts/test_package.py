@@ -39,7 +39,7 @@ class PackageContractTests(unittest.TestCase):
 
     def test_portable_package_keeps_all_three_skills_and_remote_server(self) -> None:
         result = verify_package.verify()
-        self.assertEqual((result["files"], result["skills"], result["core_tool_references"]), (8, 3, 40))
+        self.assertEqual((result["files"], result["skills"], result["core_tool_references"]), (8, 3, 41))
 
     def test_former_hybrid_manifest_is_rejected(self) -> None:
         def hybrid(manifest):

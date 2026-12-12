@@ -116,6 +116,18 @@
         "destructive_justification": "Does not permanently delete records or perform a destructive transition. Producer claims and appended evidence do not establish human acceptance."
       }
     },
+    "orgx_check_action": {
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Checks the available evidence and current authority for one target without changing work records or granting permission.",
+        "open_world_justification": "Reads only the configured OrgX service and its evidence. Callers cannot supply a destination.",
+        "destructive_justification": "The check cannot perform an action or modify or delete a record."
+      }
+    },
     "orgx_start_plan": {
       "annotations": {
         "readOnlyHint": false,
