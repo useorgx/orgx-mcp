@@ -799,6 +799,8 @@ describe('mcpTransport', () => {
       expect(event.properties).toMatchObject({
         full_response_ms: 0, response_headers_ms: 0,
         worker_pre_transport_ms: 250, worker_full_response_ms: 250, worker_response_headers_ms: 250,
+        first_result_ms: 0, connection_ms: 0,
+        worker_first_result_ms: 250, worker_connection_ms: 250,
       });
     } finally { vi.restoreAllMocks(); vi.unstubAllGlobals(); }
   });
@@ -818,7 +820,7 @@ describe('mcpTransport', () => {
       jsonrpc: '2.0',
       id: 'req-logical-error',
       result: {
-        _meta: { 'orgx/performance': { tool_execution_ms: 1200, api_calls: 2, api_headers_ms: 900 } },
+        _meta: { 'orgx/performance': { tool_execution_ms: 1200, api_calls: 2, api_headers_ms: 900, api_upstream_wall_ms: 510 } },
         content: [
           { type: 'text', text: 'The requested scope is unavailable.' },
         ],
@@ -919,6 +921,7 @@ describe('mcpTransport', () => {
         tool_execution_ms: 1200,
         api_calls: 2,
         api_headers_ms: 900,
+        api_upstream_wall_ms: 510,
       });
       expect(posthogPayload.batch[0]?.properties).not.toHaveProperty('conversation_id');
       expect(posthogPayload.batch[0]?.properties).not.toHaveProperty('step_id');

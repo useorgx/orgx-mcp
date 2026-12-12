@@ -1,4 +1,4 @@
-import { ApiRequestObservation, currentApiReferences, observedApiFetch, recordApiBody } from './apiDiagnostics';
+import { ApiRequestObservation, beginApiBodyWait, currentApiReferences, observedApiFetch, recordApiBody } from './apiDiagnostics';
 import { markTransportFailure, transportFailureKind } from './remedyErrors';
 import { currentReadInvocationBudget } from './readInvocationBudget';
 
@@ -224,6 +224,7 @@ async function readResponseTextWithTimeout(
     else timeoutId = setTimeout(expire, timeoutMs);
   });
 
+  const finishWait = beginApiBodyWait(response);
   try {
     while (true) {
       const { done, value } = await Promise.race([timeout, aborted, reader.read()]);
@@ -236,6 +237,7 @@ async function readResponseTextWithTimeout(
     bodyFailed = !timedOut && !cancelled;
     throw bodyFailed ? markTransportFailure(error, 'network') : error;
   } finally {
+    finishWait?.();
     if (timeoutId) clearTimeout(timeoutId);
     if (onAbort) signal?.removeEventListener('abort', onAbort);
     if (timedOut || cancelled) {

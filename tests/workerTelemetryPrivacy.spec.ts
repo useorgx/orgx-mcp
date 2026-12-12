@@ -17,6 +17,8 @@ describe('worker analytics privacy boundary', () => {
       workspace_id: secret,
       search_results_by_type: { [secret]: 1, task: 2, artifact: secret },
       latency_ms: Infinity, cost_usd: -1,
+      first_result_ms: secret, api_upstream_wall_ms: -1, worker_connection_ms: NaN,
+      firstResults: { id: secret }, cpu_ms: 999,
     });
     expect(JSON.stringify(cleaned)).not.toContain(secret);
     expect(cleaned).toMatchObject({
@@ -24,7 +26,8 @@ describe('worker analytics privacy boundary', () => {
       search_results_by_type: { task: 2 },
     });
     for (const field of ['error', 'error_path', 'request_id', 'conversation_id',
-      'argument_keys', 'workspace_id', 'latency_ms', 'cost_usd']) {
+      'argument_keys', 'workspace_id', 'latency_ms', 'cost_usd',
+      'first_result_ms', 'api_upstream_wall_ms', 'worker_connection_ms', 'firstResults', 'cpu_ms']) {
       expect(cleaned).not.toHaveProperty(field);
     }
   });
@@ -40,6 +43,8 @@ describe('worker analytics privacy boundary', () => {
       activation_stage: 'A1', activation_label: 'Workflow structure created',
       activation_track: 'mcp-skills',
       edge_rate_limit_source: 'memory', edge_rate_limit_degraded: 'upstash_unavailable',
+      first_result_ms: 0, connection_ms: 90, api_upstream_wall_ms: 55,
+      worker_first_result_ms: 30, worker_connection_ms: 120,
       session_contract_ms: 2, worker_pre_transport_ms: 30, worker_full_response_ms: 120,
       origin_identity_ms: 22, origin_identity_count: 1, origin_total_ms: 90, origin_total_count: 1,
     };
