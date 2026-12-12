@@ -67,6 +67,7 @@ import { RECEIPT_OPERATION_TOOLS, executeReceiptOperation } from './receiptOpera
 import { WIDGET_OPERATION_TOOLS } from './widgetOperations';
 import { getPublicOperationContract, getPublicOperationContracts } from './publicOperationContracts';
 import { capturePrivateOperations, separateOperationWidgetMeta, type PrivateOperation } from './operationRegistration';
+import { projectActionCheck } from './actionCheck';
 import { taskProofCompletionRequest } from './workflowCompletion';
 import {
   WIDGET_APPROVAL_META_KEY,
@@ -8124,7 +8125,7 @@ export class OrgXMcp extends McpAgent<
     }, () => this.isDirectoryReviewProfile() ? Promise.resolve(null) : buildSearchDiagnosticsContext(this.env), this.isDirectoryReviewProfile(), this.props?.profile, this.usesLegacyDirectoryContracts());
   }
 
-  private async requestPublicOperation(path: string, init: RequestInit = {}, options: { allowFallback?: boolean } = {}): Promise<Record<string, unknown>> {
+  private async requestPublicOperation(path: string, init: RequestInit = {}, options: { allowFallback?: boolean; timeoutMs?: number } = {}): Promise<Record<string, unknown>> {
     const userId = this.resolveUserId();
     const response = await callOrgxApiJson(this.env, path, init, {
       userId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(),
@@ -8161,7 +8162,10 @@ export class OrgXMcp extends McpAgent<
       if (!allowed(tool.id)) continue;
       if (this.usesLegacyDirectoryContracts() && getClaudeDirectoryToolContract(tool.id)) continue;
       this.server.registerTool(tool.id, {
-        title: tool.title, description: tool.description, inputSchema: this.withClientContext(tool.inputSchema),
+        title: tool.title, description: tool.description,
+        inputSchema: tool.id === 'orgx_check_action'
+          ? z.object(this.withClientContext(tool.inputSchema)).strict()
+          : this.withClientContext(tool.inputSchema),
         annotations: tool.annotations, _meta: { ...tool._meta, 'mcp/securitySchemes': tool.securitySchemes },
       }, async (args: Record<string, unknown>, extra: unknown) => withTypedRemedy(await (async (): Promise<CallToolResult> => {
         const schemes = resolveWorkflowInvocationSecuritySchemes(tool.id, args);
@@ -8170,10 +8174,16 @@ export class OrgXMcp extends McpAgent<
         const effective = { ...args, ...(args.workspace_id === undefined && this.sessionContext?.workspaceId && 'workspace_id' in tool.inputSchema ? { workspace_id: this.sessionContext.workspaceId } : {}) };
         if (tool.backendRequest) return this.withOrgx(async () => {
           const request = tool.backendRequest!(effective);
-          return directResult(await this.requestPublicOperation(request.path, {
+          const checkingAction = tool.id === 'orgx_check_action';
+          const raw = await this.requestPublicOperation(request.path, {
             method: request.method, ...(request.body ? { body: JSON.stringify(request.body) } : {}), ...(request.headers ? { headers: request.headers } : {}),
             signal: (extra as { signal?: AbortSignal } | undefined)?.signal,
-          }));
+          }, checkingAction ? { allowFallback: false, timeoutMs: 10_000 } : {});
+          if (!checkingAction) return directResult(raw);
+          const result = projectActionCheck(request.body ?? {}, raw);
+          return result ? directResult(result) : this.toolError('OrgX could not verify the action check response. Do not proceed.', {
+            code: 'invalid_action_check_response', status: 502,
+          });
         }, tool.id, effective);
         const canonicalArgs = tool.toCanonicalArgs(effective);
         if (tool.id === 'orgx_update_work' && (canonicalArgs.type === 'quality_bar' || canonicalArgs.type === 'workspace')) return this.withOrgx(async () => {

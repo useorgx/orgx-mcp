@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-11T10:58:19.826Z",
-  "sourceHash": "d2ba86d01fa3a65f",
+  "generatedAt": "2026-12-12T17:38:44.553Z",
+  "sourceHash": "ce2939166bfa7a7a",
   "version": "1.0.0",
-  "totalTools": 167,
+  "totalTools": 168,
   "categories": [
     "Agents",
     "Billing",
@@ -13922,6 +13922,87 @@
         "extended",
         "chatgpt",
         "claude-directory"
+      ]
+    },
+    {
+      "id": "orgx_check_action",
+      "title": "Check OrgX Action",
+      "description": "Check evidence and authority separately for an OrgX production revision or an existing action. Returns the applicable standard, reasons and recommended next step. Never executes, approves or grants permission.",
+      "category": "Workflow Operations",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Authorized OrgX workspace UUID."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{40}$",
+                    "description": "Full Git commit SHA for the OrgX production release."
+                  }
+                },
+                "required": [
+                  "revision"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Existing OrgX action UUID in this workspace."
+                  }
+                },
+                "required": [
+                  "action_id"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Provide exactly one target. Use revision for OrgX release status or action_id for an existing action."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "target"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "securityScopes": [
+        "initiatives:read"
+      ],
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "initiatives:read"
+          ]
+        }
+      ],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "readOnly": true,
+      "source": "workflow_operation",
+      "profiles": [
+        "v2",
+        "extended",
+        "chatgpt",
+        "claude-directory",
+        "commander",
+        "executor"
       ]
     },
     {

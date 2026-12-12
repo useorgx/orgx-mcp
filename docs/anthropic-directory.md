@@ -8,8 +8,8 @@ human decision review, linked artifacts, and completion evidence.
 
 `https://mcp.useorgx.com/mcp?profile=claude-directory`
 
-The directory has **48 captured tools: 41 model-visible operations and seven
-app-only widget operations**. It shares the 40 core workflow/receipt operations
+The directory has **49 declared tools: 42 model-visible operations and seven
+app-only widget operations**. It shares the 41 core workflow/receipt operations
 and one explicit plan-edit journal operation with the ChatGPT profile.
 `src/workflowTools.ts` and `src/receiptOperationTools.ts` expose each operation
 upfront, bind existing handlers or fixed OrgX routes, and publish input/output
@@ -17,7 +17,7 @@ schemas, scopes, titles, and annotations.
 
 | Workflow | Tools |
 |---|---|
-| Context, recall, and monitoring | `orgx_get_workspace_context`, `orgx_search`, `orgx_inspect`, `orgx_get_operator_brief`, `orgx_get_next_actions`, `orgx_get_agent_status`, `orgx_get_initiative_progress`, `orgx_get_operation_status`, `orgx_check_execution_readiness` |
+| Context, recall, and monitoring | `orgx_get_workspace_context`, `orgx_search`, `orgx_inspect`, `orgx_get_operator_brief`, `orgx_get_next_actions`, `orgx_get_agent_status`, `orgx_get_initiative_progress`, `orgx_get_operation_status`, `orgx_check_execution_readiness`, `orgx_check_action` |
 | Planning and organization | `orgx_start_plan`, `orgx_read_plan`, `orgx_save_plan`, `orgx_complete_plan`, `orgx_validate_initiative_plan`, `orgx_create_initiative_hierarchy`, `orgx_create_initiative`, `orgx_create_workstream`, `orgx_create_milestone`, `orgx_create_task`, `orgx_update_work` |
 | Execution | `orgx_estimate_agent_task`, `orgx_start_agent_task`, `orgx_handoff_task`, `orgx_launch_initiative`, `orgx_pause_work`, `orgx_resume_work`, `orgx_retry_work`, `orgx_cancel_work` |
 | Decisions | `orgx_capture_decision`, `orgx_list_pending_decisions`, `orgx_open_decision_review` |

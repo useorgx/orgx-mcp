@@ -187,6 +187,7 @@ const SHARED_INFORMATIONAL_TOOL_CALLS = [
   { name: 'orgx_get_initiative_progress', arguments: { initiative_id: INITIATIVE_ID } },
   { name: 'orgx_get_operation_status', arguments: { operation_id: `command:${PLAN_ID}` } },
   { name: 'orgx_check_execution_readiness', arguments: { workspace_id: WORKSPACE_ID } },
+  { name: 'orgx_check_action', arguments: { workspace_id: WORKSPACE_ID, target: { revision: 'a'.repeat(40) } } },
   { name: 'orgx_read_plan', arguments: { session_id: PLAN_ID, workspace_id: WORKSPACE_ID } },
   { name: 'orgx_validate_initiative_plan', arguments: { workspace_id: WORKSPACE_ID, plan: { initiative: { title: 'Login' }, workstreams: [{ name: 'Engineering' }] } } },
   { name: 'orgx_estimate_agent_task', arguments: { task: { title: 'Implement login' }, workspace_id: WORKSPACE_ID } },
@@ -206,6 +207,13 @@ const METERED_INFORMATIONAL_OPERATIONS = [
 
 function successfulApiResponse(path: string, init?: RequestInit): Response {
   const workflowMeta = { apiVersion: '1', workspaceId: WORKSPACE_ID };
+  if (path === '/api/v1/actions/check') {
+    return Response.json({
+      action: 'release.mark_live', revision: 'a'.repeat(40), serving_revision: 'b'.repeat(40),
+      authority: 'require_approval', evidence: 'mismatch', next: 'revise', reasons: ['wrong_revision'],
+      standard: 'release-v1', rules: [], performed: false, checked_at: '2026-12-12T12:00:00Z',
+    });
+  }
   if (path.startsWith('/api/v1/workflows/workspace-context')) {
     return Response.json({ data: { workspace: { id: WORKSPACE_ID, name: 'Directory review' }, references: [] }, meta: workflowMeta });
   }
@@ -550,6 +558,17 @@ async function expectNoWorkerLocalSideEffects(params: {
       expect(worker.sessionToolStats, assertionLabel).toEqual(stateBefore.toolStats);
       expect(worker.sessionFlushScheduleId, assertionLabel).toBe(stateBefore.flushScheduleId);
       expect(worker._isNewSession, assertionLabel).toBe(stateBefore.isNewSession);
+
+      if (call.name === 'orgx_check_action') {
+        const upstreamCalls = apiMocks.callOrgxApiJson.mock.calls.slice(apiCallsBefore);
+        expect(upstreamCalls).toHaveLength(1);
+        const [, path, init, delegation] = upstreamCalls[0];
+        expect(path).toBe('/api/v1/actions/check');
+        expect(init.method).toBe('POST');
+        expect(JSON.parse(init.body)).toEqual({ workspace_id: WORKSPACE_ID, action: 'release.mark_live', revision: 'a'.repeat(40) });
+        expect(delegation).toMatchObject({ userId: 'directory-reviewer', allowFallback: false, timeoutMs: 10_000 });
+        expect(result.structuredContent).toMatchObject({ evidence: 'mismatch', next: 'revise', performed: false });
+      }
 
       // Suppression is local to the worker. These public reads still execute
       // the existing metered backend tool, so readOnlyHint must remain false.

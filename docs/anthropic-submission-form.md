@@ -19,7 +19,7 @@ Keep the submitted profile aligned with `src/toolProfiles.ts`, the operation reg
 | Documentation | <https://github.com/useorgx/orgx-mcp#readme> |
 | Support URL | <https://useorgx.com/support> |
 | Primary review contact | reviewers@useorgx.com |
-| Directory surface | 48 captured tools: 41 model-visible operations and seven app-only widget operations; 40 core workflows plus one plan-edit journal operation; separate reads, writes, and execution controls |
+| Directory surface | 49 declared tools: 42 model-visible operations and seven app-only widget operations; 41 core workflows plus one plan-edit journal operation; separate reads, writes, and execution controls |
 | OAuth scopes | Read scopes: `decisions:read`, `agents:read`, `initiatives:read`, `memory:read`. Operate adds `decisions:write`, `agents:write`, `initiatives:write`. |
 | Capabilities | Memory, planning, work creation/update, delegation, human decision review, artifact attachment, portable receipt validation/import/read/review, and proof completion; 14 shared widget families; no prompts or skill packs |
 | HTTPS Origin validation | Yes — every present MCP transport `Origin` is exact-allowlisted before auth/dispatch; invalid origins return `403`; no-`Origin` CLI traffic remains supported |
@@ -37,7 +37,7 @@ for widget deep links.
 
 The previous directory contract remains under `?profile=claude-directory-legacy`
 with 37 descriptors: its original 29 tools plus eight required widget
-dependencies. Submit the current 48-tool endpoint above, and confirm actual
+dependencies. Submit the current 49-tool endpoint above, and confirm actual
 authenticated discovery after deployment before using these counts in the
 portal.
 

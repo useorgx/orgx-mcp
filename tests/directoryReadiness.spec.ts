@@ -169,13 +169,13 @@ describe('Anthropic directory readiness', () => {
     const endpoint = 'https://mcp.useorgx.com/mcp?profile=claude-directory';
     const selectedTools = resolveProfileToolSet('claude-directory');
     expect([...(selectedTools ?? [])]).toEqual([...CLAUDE_DIRECTORY_SURFACE]);
-    expect(selectedTools?.size).toBe(48);
+    expect(selectedTools?.size).toBe(49);
     expect(selectedTools?.has('orgx_get_workspace_context')).toBe(true);
     expect(anthropicDirectoryDoc).toContain(endpoint);
     expect(anthropicSubmissionForm).toContain(endpoint);
     expect(anthropicDirectoryDoc).toContain('Usage accounting is still a state change');
     expect(anthropicDirectoryDoc).toContain('endpoint is not\nstateless');
-    expect(anthropicSubmissionForm).toContain('48 captured tools');
+    expect(anthropicSubmissionForm).toContain('49 declared tools');
     expect(anthropicSubmissionForm).not.toContain('[ fill before submitting:');
     for (const toolName of selectedTools ?? []) {
       const contract = getPublicOperationContract(toolName);

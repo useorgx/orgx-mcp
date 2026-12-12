@@ -1,5 +1,6 @@
 import { InitiativePlanSchema as INITIATIVE_PLAN_SCHEMA, ScaffoldSourceEvidenceSchema as sourceEvidenceSchema } from './generated/scaffoldWorkflow';
 import { z } from 'zod';
+import { actionCheckInput, actionCheckOutput, actionCheckRequest } from './actionCheck';
 import { modalityProofInputSchema } from './modalityProofInput';
 import { ArtifactProofPredecessorSchema, isProofRevisionDescription, normalizeProofRevisionDescription } from './proofRevisionDescription';
 
@@ -356,6 +357,12 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
   operation('orgx_check_execution_readiness', 'check_execution_readiness', 'Check OrgX Execution Readiness',
     'Read whether the authorized workspace has execution credentials and configuration before dispatching agent work. Never dispatches a run.',
     { workspace_id: workspaceId }, { executionKind: 'client', annotations: readOnly }),
+  operation('orgx_check_action', 'check_execution_readiness', 'Check OrgX Action',
+    'Check evidence and authority separately for an OrgX production revision or an existing action. Returns the applicable standard, reasons and recommended next step. Never executes, approves or grants permission.',
+    actionCheckInput, {
+      annotations: readOnly, securitySchemes: SECURITY_SCHEMES.entityReadRequiresAuth,
+      backendRequest: actionCheckRequest, outputSchemaToolId: 'orgx_check_action',
+    }),
   operation('orgx_start_plan', 'orgx_plan', 'Start OrgX Plan',
     'Create a durable planning draft with a title and optional initial markdown. The required retry key replays the same unedited draft; conflicting content or a draft edited since creation returns a conflict. Does not create executable work or dispatch agents.',
     { title: createTitle, initial_plan: z.string().max(200_000).optional(), workspace_id: workspaceId, idempotency_key: retryKey }, {
@@ -616,6 +623,7 @@ const planEnvelopeSchema = z.object({
  * Root registration applies the normal error-compatible transport wrapper.
  */
 export const WORKFLOW_OUTPUT_SCHEMAS: Readonly<Record<string, z.AnyZodObject>> = {
+  orgx_check_action: actionCheckOutput,
   orgx_start_plan: planEnvelopeSchema,
   orgx_read_plan: planEnvelopeSchema,
   orgx_save_plan: planEnvelopeSchema,

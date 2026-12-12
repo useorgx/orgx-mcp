@@ -824,6 +824,93 @@
       }
     },
     {
+      "name": "orgx_check_action",
+      "title": "Check OrgX Action",
+      "description": "Check evidence and authority separately for an OrgX production revision or an existing action. Returns the applicable standard, reasons and recommended next step. Never executes, approves or grants permission.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Authorized OrgX workspace UUID."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{40}$",
+                    "description": "Full Git commit SHA for the OrgX production release."
+                  }
+                },
+                "required": [
+                  "revision"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Existing OrgX action UUID in this workspace."
+                  }
+                },
+                "required": [
+                  "action_id"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Provide exactly one target. Use revision for OrgX release status or action_id for an existing action."
+          }
+        },
+        "required": [
+          "workspace_id",
+          "target"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "initiatives:read"
+          ]
+        }
+      ],
+      "_meta": {
+        "openai/toolInvocation/invoking": "Check OrgX Action...",
+        "openai/toolInvocation/invoked": "Check OrgX Action finished",
+        "openai/readOnlyHint": true,
+        "mcp/securitySchemes": [
+          {
+            "type": "oauth2",
+            "scopes": [
+              "initiatives:read"
+            ]
+          }
+        ],
+        "openai/visibility": "public",
+        "ui": {
+          "visibility": [
+            "model",
+            "app"
+          ]
+        }
+      }
+    },
+    {
       "name": "orgx_start_plan",
       "title": "Start OrgX Plan",
       "description": "Create a durable planning draft with a title and optional initial markdown. The required retry key replays the same unedited draft; conflicting content or a draft edited since creation returns a conflict. Does not create executable work or dispatch agents.",

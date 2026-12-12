@@ -193,7 +193,7 @@ describe('request tool-profile propagation', () => {
     expect(body.result.tools.map((tool) => tool.name)).toEqual([
       ...CLAUDE_DIRECTORY_SURFACE,
     ]);
-    expect(body.result.tools).toHaveLength(48);
+    expect(body.result.tools).toHaveLength(49);
     expect(body.result.tools.map((tool) => tool.name)).toContain('orgx_get_workspace_context');
     expect(body.result.tools.map((tool) => tool.name)).not.toContain('orgx_write');
     for (const tool of body.result.tools) {
