@@ -20,7 +20,28 @@ export interface ApiDiagnostics {
 
 type ApiBodyOutcome = 'completed' | 'body_timeout' | 'body_error' | 'cancelled';
 
-type Invocation = { traceparent: string; diagnostics: ApiDiagnostics };
+// Union of API intervals in one tool invocation. Unlike stage sums, overlapping
+// requests count once. A completed zero and an unobserved interval differ.
+class UpstreamWait {
+  private active = 0;
+  private startedAt = 0;
+  private total?: number;
+
+  begin(): () => void {
+    if (this.active++ === 0) this.startedAt = performance.now();
+    return () => {
+      if (--this.active === 0) {
+        this.total = (this.total ?? 0) + Math.max(0, performance.now() - this.startedAt);
+      }
+    };
+  }
+
+  performanceFields(): Record<string, number> {
+    return this.active || this.total === undefined ? {} : { api_upstream_wall_ms: Math.round(this.total) };
+  }
+}
+
+type Invocation = { traceparent: string; diagnostics: ApiDiagnostics; wait: UpstreamWait };
 const invocations = new AsyncLocalStorage<Invocation>();
 const requests = new AsyncLocalStorage<ApiRequestObservation>();
 const responses = new WeakMap<Response, ApiRequestObservation>();
@@ -48,6 +69,7 @@ export function withInvocationDiagnostics<T>(extra: unknown, fn: () => T): T {
   return invocations.run(
     {
       traceparent,
+      wait: new UpstreamWait(),
       diagnostics: {
         trace_id: traceparent.split('-')[1],
         last_request_id: '',
@@ -79,6 +101,10 @@ export class ApiRequestObservation {
   private failed = false;
   private lastError = 'request_failed';
   private readonly diagnostics = invocations.getStore()?.diagnostics;
+  private readonly wait = invocations.getStore()?.wait;
+  beginWait(): (() => void) | undefined {
+    return this.wait?.begin();
+  }
   constructor(headers: Headers, private readonly observeContextPack = false) {
     this.traceparent =
       invocations.getStore()?.traceparent ??
@@ -129,6 +155,7 @@ export class ApiRequestObservation {
       this.diagnostics.attempts++;
       if (fallback) this.diagnostics.fallbacks++;
     }
+    const finishWait = this.beginWait();
     try {
       const response = await fetchUntilAbort(url, init);
       if (this.diagnostics) {
@@ -154,6 +181,7 @@ export class ApiRequestObservation {
       }
       throw error;
     } finally {
+      finishWait?.();
       if (outcome !== 'succeeded') this.lastError = outcome;
       const duration = Math.max(0, Math.round(performance.now() - started));
       if (this.diagnostics) {
@@ -231,6 +259,10 @@ export function observedApiFetch(
     : fetchUntilAbort(url, init);
 }
 
+export function beginApiBodyWait(response: Response): (() => void) | undefined {
+  return (responses.get(response) ?? requests.getStore())?.beginWait();
+}
+
 export function recordApiBody(
   response: Response,
   duration: number,
@@ -290,6 +322,7 @@ export function attachDiagnosticReferences(value: unknown, executionMs?: number)
         api_timeouts: diagnostics.timeouts,
         api_headers_ms: diagnostics.headers_ms,
         api_body_ms: diagnostics.body_ms,
+        ...invocations.getStore()?.wait.performanceFields(),
         ...originTimingPerformance(diagnostics.origin_timings),
       },
     },

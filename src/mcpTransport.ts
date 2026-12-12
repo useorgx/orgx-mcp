@@ -1,6 +1,7 @@
 import { recoverSessionlessMcpRequest } from './sessionlessMcpBootstrap';
 export { SESSIONLESS_BOOTSTRAP_CLIENT } from './sessionlessMcpBootstrap';
 import { summarizeValidationIssues, type ValidationTelemetrySummary } from './mcpValidationTelemetry';
+import { McpResponseTiming } from './mcpResponseTiming';
 import { readToolPerformance } from './toolPerformance';
 import { workerTimingPerformance } from './workerRequestTiming';
 import {
@@ -102,6 +103,8 @@ type McpLogicalResult = ValidationTelemetrySummary & {
 
 type McpResponseObservation = McpLogicalResult & {
   firstByteMs?: number;
+  firstResults?: Map<string | number, number>;
+  connectionMs?: number;
   fullResponseMs: number;
   responseBytes?: number;
   responseSizeSource: 'body_clone' | 'content_length' | 'unavailable';
@@ -506,28 +509,6 @@ function logicalResultFromRecord(value: unknown): McpLogicalResult {
   };
 }
 
-function parseLogicalMcpResponseRecords(text: string): unknown[] {
-  const candidates: unknown[] = [];
-  const trimmed = text.trim();
-  if (!trimmed) return [];
-
-  try {
-    candidates.push(JSON.parse(trimmed));
-  } catch {
-    for (const event of trimmed.split(/\r?\n\r?\n/)) {
-      const data = event.split(/\r?\n/).filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trim()).join('\n');
-      if (!data || data === '[DONE]') continue;
-      try {
-        candidates.push(JSON.parse(data));
-      } catch {
-        // Ignore keepalives and non-JSON SSE data.
-      }
-    }
-  }
-  return candidates.flatMap((candidate) => Array.isArray(candidate) ? candidate : [candidate]);
-}
-
 function parseLogicalMcpResult(candidates: unknown[]): McpLogicalResult {
   for (const candidate of candidates) {
     const logical = logicalResultFromRecord(candidate);
@@ -576,7 +557,8 @@ async function observeMcpResponse(
   }
 
   const reader = clone.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const capture = new McpResponseTiming();
+  let connectionMs: number | undefined;
   let responseBytes = 0;
   let capturedBytes = 0;
   let firstByteMs: number | undefined;
@@ -607,16 +589,18 @@ async function observeMcpResponse(
         break;
       }
       const { done, value } = read;
-      if (done) break;
-      if (!value) continue;
-      if (firstByteMs === undefined) {
-        firstByteMs = Math.max(0, now() - requestStartedAt);
+      if (done) {
+        connectionMs = Math.max(0, now() - requestStartedAt);
+        break;
       }
+      if (!value?.byteLength) continue;
+      const elapsed = Math.max(0, now() - requestStartedAt);
+      firstByteMs ??= elapsed;
       responseBytes += value.byteLength;
       if (capturedBytes < MAX_TELEMETRY_RESPONSE_PARSE_BYTES) {
         const remaining = MAX_TELEMETRY_RESPONSE_PARSE_BYTES - capturedBytes;
         const captured = value.byteLength > remaining ? value.slice(0, remaining) : value;
-        chunks.push(captured);
+        capture.append(captured, elapsed);
         capturedBytes += captured.byteLength;
       }
     }
@@ -626,18 +610,16 @@ async function observeMcpResponse(
     reader.releaseLock();
   }
 
-  const parseBuffer = new Uint8Array(capturedBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    parseBuffer.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  const logicalResponseRecords = parseLogicalMcpResponseRecords(new TextDecoder().decode(parseBuffer));
+  const { logicalResponseRecords, firstResults } = capture.finish(
+    !responseReadError && responseBytes === capturedBytes
+  );
   const logical = parseLogicalMcpResult(logicalResponseRecords);
 
   return {
     ...logical,
     firstByteMs,
+    firstResults,
+    connectionMs,
     fullResponseMs: Math.max(0, now() - requestStartedAt),
     responseBytes: responseReadError && responseBytes === 0 ? headerBytes : responseBytes,
     responseSizeSource:
@@ -774,6 +756,14 @@ async function captureMcpToolCallVisibility<Env>(
   const rateLimitStrategy = response.headers.get(
     'x-orgx-rate-limit-strategy'
   );
+  const optOut = asRecord(ctx.props).telemetryOptOut === true;
+  const firstResultMs = optOut || toolCall.jsonrpcId === undefined
+    ? undefined : observation.firstResults?.get(toolCall.jsonrpcId);
+  const connectionMs = optOut ? undefined : observation.connectionMs;
+  const records = observation.logicalResponseRecords ?? [];
+  const performanceFields = readToolPerformance(records.length <= 1 ? records :
+    records.filter((value) => asRecord(value).id === toolCall.jsonrpcId && 'result' in asRecord(value)));
+  if (firstResultMs === undefined) delete performanceFields.api_upstream_wall_ms;
   const transportMetadata = {
     ...buildMcpCompatibilityMetadata({
       requestedToolId: toolCall.requestedToolName ?? toolCall.toolName,
@@ -795,15 +785,17 @@ async function captureMcpToolCallVisibility<Env>(
     session_ms: knownServerTimings.get('session'),
     request_normalization_ms: journey.normalizationMs,
     handler_ms: journey.handlerMs,
-    ...readToolPerformance(observation.logicalResponseRecords ?? []),
+    ...performanceFields,
     response_headers_ms: journey.responseHeadersMs,
     response_shaping_ms:
       knownServerTimings.get('response_shaping') ??
       knownServerTimings.get('response_build'),
     first_response_byte_ms: observation.firstByteMs,
+    first_result_ms: firstResultMs,
+    connection_ms: connectionMs,
     full_response_ms: observation.fullResponseMs,
     ...workerTimingPerformance(journey.requestStartedAt, journey.responseHeadersMs,
-      observation.fullResponseMs, observation.firstByteMs),
+      observation.fullResponseMs, observation.firstByteMs, firstResultMs, connectionMs),
     response_size_bytes: observation.responseBytes,
     response_size_source: observation.responseSizeSource,
     response_read_error: observation.responseReadError,
@@ -850,7 +842,7 @@ async function captureMcpToolCallVisibility<Env>(
     },
     event: 'mcp_tool_invocation',
     queueOwner: ctx,
-    optOut: asRecord(ctx.props).telemetryOptOut === true,
+    optOut,
     distinctId,
     workspaceId: pickString(asRecord(ctx.props).workspace_id),
     properties: {
