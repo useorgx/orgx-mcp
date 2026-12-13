@@ -1,3 +1,4 @@
+import { OrgXApiError } from './orgxApi';
 import { projectLedgerOverview } from './reportOverview';
 import { z } from 'zod';
 
@@ -249,7 +250,30 @@ export async function executeReceiptOperation(id: ReceiptOperationId, raw: Recor
   if (!tool) throw new Error(`Unknown receipt operation: ${id}`);
   // Strict top-level parsing means callers cannot add an operation selector.
   const args = z.object(tool.inputSchema).strict().parse(raw);
-  if (id === 'orgx_validate_work_receipt') return context.request('/api/v1/agent-work-receipts/validate', { method: 'POST', body: JSON.stringify(args.receipt) });
+  if (id === 'orgx_validate_work_receipt') {
+    try {
+      return await context.request('/api/v1/agent-work-receipts/validate', { method: 'POST', body: JSON.stringify(args.receipt) });
+    } catch (error) {
+      // A rejected document is a valid answer to a validation request.
+      // Keep authorization, import and transport errors on the error path.
+      if (!(error instanceof OrgXApiError) || error.statusCode !== 422 || error.backendDetails?.valid !== false) throw error;
+      const report = error.backendDetails;
+      const issues = array(report.issues).map(record).filter(issue => str(issue.message)).slice(0, 10)
+        .map(issue => ({
+          path: boundedString(issue.path, 256) ?? '/',
+          message: issue.path === '/verification/verifier' && issue.code === 'semantic.verified_without_verifier'
+            ? 'Identify the actual verifier with type and id. If nobody checked the work, mark verification unverified.'
+            : boundedString(issue.message, 512)!,
+        }));
+      if (!issues.length) throw error;
+      const total = typeof report.issue_count === 'number' ? report.issue_count : array(report.issues).length;
+      return {
+        ok: false, valid: false, issues, issue_count: total,
+        issues_truncated: report.issues_truncated === true || total > issues.length,
+        persistence: { stored: false, import_requires_authentication: true },
+      };
+    }
+  }
   const workspaceId = workspace.parse(args.workspace_id ?? context.workspaceId ?? undefined);
   if (!workspaceId) throw new Error('Select an authenticated workspace before using the receipt ledger.');
   if (id === 'orgx_submit_work_receipt') {

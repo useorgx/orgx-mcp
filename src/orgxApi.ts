@@ -594,23 +594,26 @@ async function callOrgxApiRawImplementation(
     }
 
     if (!response.ok) {
-      const text = truncateForErrorBody(
-        await readResponseTextWithTimeout(
-          response,
-          requestTimeoutMs - (performance.now() - attemptStarted),
-          url.toString(),
-          upstreamSignal
-        ).catch((error) => {
-          if (error instanceof OrgXApiError) throw error;
-          return 'Unable to read error body';
-        })
-      );
+      const body = await readResponseTextWithTimeout(
+        response,
+        requestTimeoutMs - (performance.now() - attemptStarted),
+        url.toString(),
+        upstreamSignal
+      ).catch((error) => {
+        if (error instanceof OrgXApiError) throw error;
+        return 'Unable to read error body';
+      });
+      const text = truncateForErrorBody(body);
       let parsedMessage: string | null = null;
       let structure: OrgXApiErrorStructure = {
         retryAfterSeconds: parseRetryAfterSeconds(response.headers.get('retry-after')),
       };
       try {
-        const parsed = JSON.parse(text) as {
+        // A validation report may exceed the log excerpt. Read the bounded
+        // JSON document before truncation so the field paths survive a 422.
+        const validationReport = response.status === 422 &&
+          url.pathname === '/api/v1/agent-work-receipts/validate' && body.length <= 262_144;
+        const parsed = JSON.parse(validationReport ? body : text) as {
           error?: string | { code?: string; message?: string };
           message?: string;
         };

@@ -1,0 +1,67 @@
+/** The first read should work with both the full and the lightweight API response. */
+function object(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+const flag = (value: unknown) => typeof value === 'boolean' ? value : null;
+
+function compactSystem(item: unknown) {
+  const system = object(item);
+  const authorized = object(system.authorized);
+  return {
+    id: system.id, name: system.name, kind: system.kind, readiness: system.readiness,
+    supported: flag(object(system.supported).value),
+    connected: flag(object(system.connected).value),
+    authorized: { value: flag(authorized.value), read: authorized.read, act: authorized.act },
+    working_now: flag(object(system.working_now).value),
+    unattended: flag(object(system.unattended).value),
+    verifiable: flag(object(system.verifiable).value),
+    summary: system.summary,
+  };
+}
+
+export function projectOnboardingContext(raw: Record<string, unknown>) {
+  const data = object(raw.data);
+  const workspace = object(data.workspace);
+  if (typeof workspace.id !== 'string' || !workspace.id) {
+    throw new Error('OrgX could not confirm the workspace. Check account access before continuing.');
+  }
+  const report = object(data.capability_report);
+  const systems = Array.isArray(report.systems) ? report.systems : null;
+  const canContinue = flag(report.can_continue_unattended);
+  const references = Array.isArray(data.references)
+    ? data.references.map(object)
+        .filter(ref => ref.type === 'workspace' && ref.id === workspace.id)
+        .map(({ type, id, uri, url }) => ({ type, id, uri, url }))
+    : [];
+  // Limit the model-facing inventory. Prioritize a usable runner, then other
+  // runners, so connector-heavy workspaces still show execution readiness.
+  const limit = 8;
+  const rank = (value: unknown) => {
+    const item = object(value);
+    return item.kind !== 'runner' ? 2 : object(item.working_now).value === true ? 0 : 1;
+  };
+  return {
+    data: {
+      projection: 'onboarding',
+      workspace: { id: workspace.id, name: workspace.name },
+      references,
+      capability_report: systems ? {
+        systems: [...systems].sort((a, b) => rank(a) - rank(b)).slice(0, limit).map(compactSystem),
+        systems_returned_by_api: systems.length,
+        truncated: systems.length > limit,
+        inventory: report.inventory,
+        can_continue_unattended: canContinue,
+        next_unlock: report.next_unlock,
+      } : null,
+      next_actions: [
+        'Confirm the workspace. Compare one draft with its approved source in chat. Quote the evidence and propose the smallest correction.',
+        ...(canContinue !== true || !systems ? ['Keep this review in chat. Unattended work is unavailable or unconfirmed.'] : []),
+        'Use full context only when needed. Confirm authority before saving a rule, submitting work or starting a run.',
+      ],
+    },
+    meta: raw.meta,
+  };
+}

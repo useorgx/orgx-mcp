@@ -26,6 +26,14 @@ npx -y @useorgx/wizard setup
 
 The repository's default `v2` implementation exposes explicit operations. MCP discovery is intersected with the authenticated account's permissions and granted scopes; a missing scope is not permission to widen access automatically. [Profile definitions](src/toolProfiles.ts) and the [shipped authorization policy](docs/generated/authorization-policy.json) describe the boundary. Verify authenticated `tools/list` for your actual connection; a repository manifest or cached public catalog does not prove which operations a deployment exposes to you.
 
+## Check a draft on your first connection
+
+Ask your assistant to “Check this draft against the brief, quote one unsupported promise, and suggest the smallest correction. Keep the review in this chat.” With an empty workspace, try an example. If the brief says “Setup is available” and the draft says “Free setup is available,” ask for a source for the price or drop “Free.”
+
+When discovery advertises `projection`, call `orgx_get_workspace_context` with `{"projection":"onboarding"}`. Include `workspace_id` only when needed. This compact read returns the workspace link, runner readiness, connector capabilities and read-only next steps. A registered runner may be offline. Unknown capability data stays unknown. At most eight systems are included, with runners first. For all systems, goals, responsibilities, or quality bars, omit `projection`. Use `{}` on earlier clients with no projection option.
+
+If a receipt fails validation, follow `issues[].path` and `issues[].message`. For a verification verdict, supply the actual verifier's type and ID, timestamp, checks and evidence. Validation does not store the receipt or approve the work.
+
 ## Example: recover a previous decision
 
 After connecting, ask your client:
