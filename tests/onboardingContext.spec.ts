@@ -28,14 +28,14 @@ describe('first workspace read', () => {
     const output = projectOnboardingContext(raw);
     const wire = JSON.stringify(output);
     expect(wire).not.toContain('private');
-    expect(output.data.references).toEqual([raw.data.references[0]]);
+    expect(output.data.references).toEqual([{ ...raw.data.references[0], uri: null }]);
     expect(output.data.capability_report?.systems).toHaveLength(8);
     expect(output.data.capability_report?.systems[0]).toMatchObject({
       id: 'stale', connected: true, working_now: false, unattended: false, authorized: { value: null },
     });
     expect(output.data.capability_report).toMatchObject({ truncated: true, systems_returned_by_api: 13, inventory: { bindings: 'partial' } });
     expect(output.data.next_actions.join(' ')).toContain('in chat');
-    expect(WORKFLOW_OUTPUT_SCHEMAS.orgx_get_workspace_context.parse(JSON.parse(wire))).toEqual(JSON.parse(wire));
+    expect(WORKFLOW_OUTPUT_SCHEMAS.orgx_get_workspace_context.parse(output)).toEqual(JSON.parse(wire));
   });
 
   it('keeps unknown inventory distinct from zero systems and refuses missing identity', () => {

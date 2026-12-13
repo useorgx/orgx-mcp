@@ -11,14 +11,14 @@ function compactSystem(item: unknown) {
   const system = object(item);
   const authorized = object(system.authorized);
   return {
-    id: system.id, name: system.name, kind: system.kind, readiness: system.readiness,
+    id: system.id ?? null, name: system.name ?? null, kind: system.kind ?? null, readiness: system.readiness ?? null,
     supported: flag(object(system.supported).value),
     connected: flag(object(system.connected).value),
-    authorized: { value: flag(authorized.value), read: authorized.read, act: authorized.act },
+    authorized: { value: flag(authorized.value), read: authorized.read ?? null, act: authorized.act ?? null },
     working_now: flag(object(system.working_now).value),
     unattended: flag(object(system.unattended).value),
     verifiable: flag(object(system.verifiable).value),
-    summary: system.summary,
+    summary: system.summary ?? null,
   };
 }
 
@@ -34,7 +34,7 @@ export function projectOnboardingContext(raw: Record<string, unknown>) {
   const references = Array.isArray(data.references)
     ? data.references.map(object)
         .filter(ref => ref.type === 'workspace' && ref.id === workspace.id)
-        .map(({ type, id, uri, url }) => ({ type, id, uri, url }))
+        .map(({ type, id, uri, url }) => ({ type, id, uri: uri ?? null, url: url ?? null }))
     : [];
   // Limit the model-facing inventory. Prioritize a usable runner, then other
   // runners, so connector-heavy workspaces still show execution readiness.
@@ -46,15 +46,15 @@ export function projectOnboardingContext(raw: Record<string, unknown>) {
   return {
     data: {
       projection: 'onboarding',
-      workspace: { id: workspace.id, name: workspace.name },
+      workspace: { id: workspace.id, name: workspace.name ?? null },
       references,
       capability_report: systems ? {
         systems: [...systems].sort((a, b) => rank(a) - rank(b)).slice(0, limit).map(compactSystem),
         systems_returned_by_api: systems.length,
         truncated: systems.length > limit,
-        inventory: report.inventory,
+        inventory: report.inventory ?? null,
         can_continue_unattended: canContinue,
-        next_unlock: report.next_unlock,
+        next_unlock: report.next_unlock ?? null,
       } : null,
       next_actions: [
         'Confirm the workspace. Compare one draft with its approved source in chat. Quote the evidence and propose the smallest correction.',
