@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-11T10:58:19.826Z",
-  "sourceHash": "d2ba86d01fa3a65f",
+  "generatedAt": "2026-12-13T18:02:54.143Z",
+  "sourceHash": "e541f04b372f5cb1",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -16945,6 +16945,14 @@
           "initiative_id": {
             "type": "string",
             "minLength": 1
+          },
+          "projection": {
+            "type": "string",
+            "enum": [
+              "onboarding",
+              "full"
+            ],
+            "description": "Use onboarding with workspace_id alone for a small first read with links, runner readiness and next actions. Omit for full context."
           },
           "bars": {
             "type": "string",

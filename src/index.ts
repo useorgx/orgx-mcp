@@ -1,3 +1,4 @@
+import { projectOnboardingContext } from './onboardingContext';
 import { projectChronicleOverview } from './reportOverview';
 import { projectExecutionReadiness } from './executionReadinessOutput';
 import { inspectRecommendedWork } from './recommendationContext';
@@ -8170,10 +8171,15 @@ export class OrgXMcp extends McpAgent<
         const effective = { ...args, ...(args.workspace_id === undefined && this.sessionContext?.workspaceId && 'workspace_id' in tool.inputSchema ? { workspace_id: this.sessionContext.workspaceId } : {}) };
         if (tool.backendRequest) return this.withOrgx(async () => {
           const request = tool.backendRequest!(effective);
-          return directResult(await this.requestPublicOperation(request.path, {
+          const onboarding = tool.id === 'orgx_get_workspace_context' && args.projection === 'onboarding';
+          if (onboarding && ['initiative_id', 'bars', 'responsibility_id', 'since'].some(key => args[key] !== undefined)) {
+            return this.toolError('For onboarding, supply only workspace_id if needed. Omit projection for detailed context.', { code: 'invalid_input', status: 400 });
+          }
+          const raw = await this.requestPublicOperation(request.path, {
             method: request.method, ...(request.body ? { body: JSON.stringify(request.body) } : {}), ...(request.headers ? { headers: request.headers } : {}),
             signal: (extra as { signal?: AbortSignal } | undefined)?.signal,
-          }));
+          });
+          return directResult(onboarding ? projectOnboardingContext(raw) : raw);
         }, tool.id, effective);
         const canonicalArgs = tool.toCanonicalArgs(effective);
         if (tool.id === 'orgx_update_work' && (canonicalArgs.type === 'quality_bar' || canonicalArgs.type === 'workspace')) return this.withOrgx(async () => {

@@ -71,3 +71,27 @@ describe('public operation read transport', () => {
     expect(api.json.mock.calls[0][3].timeoutMs).toBe(10_000);
   });
 });
+
+it('limits onboarding in both response channels even against a full-context API and leaves the default intact', async () => {
+  const worker = workerFixture();
+  const handlers = new Map<string, (...args: any[]) => Promise<any>>();
+  worker.server = { registerTool: (name: string, _config: unknown, handler: (...args: any[]) => Promise<unknown>) => handlers.set(name, handler) };
+  worker.usesLegacyDirectoryContracts = () => false;
+  worker.withClientContext = (schema: unknown) => schema;
+  worker.buildAuthRequiredResponse = () => null;
+  worker.withOrgx = (runner: () => unknown) => runner();
+  worker.registerPublicOperations(new Set(['orgx_get_workspace_context']), new Map());
+  const read = handlers.get('orgx_get_workspace_context')!;
+  const full = { data: { workspace: { id: 'ws' }, goals: ['sensitive'], quality_bars: ['sensitive'] }, meta: { apiVersion: '1', workspaceId: 'ws' } };
+  api.json.mockReset().mockImplementation(async () => Response.json(full));
+  const result = await read({ projection: 'onboarding' }, {});
+  expect(api.json.mock.calls[0][1]).toBe('/api/v1/workflows/workspace-context');
+  expect(api.json.mock.calls[0][2].headers).toEqual({ 'X-OrgX-Context-Projection': 'onboarding' });
+  expect(JSON.stringify(result)).not.toContain('sensitive');
+  expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+  expect(result.structuredContent.data.projection).toBe('onboarding');
+  expect((await read({}, {})).structuredContent).toEqual(full);
+  expect(api.json.mock.calls[1][2].headers).toBeUndefined();
+  expect((await read({ projection: 'onboarding', bars: 'all' }, {})).isError).toBe(true);
+  expect(api.json).toHaveBeenCalledTimes(2);
+});

@@ -191,3 +191,30 @@ describe('explicit receipt operations', () => {
     }
   });
 });
+
+it('returns safe actionable conformance findings for a large 422 validation report without retrying or echoing receipt content', async () => {
+  const { callOrgxApiJson } = await import('../src/orgxApi');
+  const issues = Array.from({ length: 30 }, () => ({
+    path: '/verification/verifier', code: 'semantic.verified_without_verifier', message: 'A verification verdict must identify its verifier.',
+    unexpected: 'private-field',
+  }));
+  const fetchMock = vi.fn(async () => Response.json({ ok: false, valid: false, issues, issue_count: 30 }, { status: 422 }));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const result = await executeReceiptOperation('orgx_validate_work_receipt', { receipt: receipt() }, {
+      workspaceId: null,
+      request: async (path, init) => (await callOrgxApiJson({
+        ORGX_API_URL: 'https://primary.example.test', ORGX_SERVICE_KEY: 'oxk-test-service-key',
+      }, path, init)).json() as Promise<Record<string, unknown>>,
+    });
+    expect(result).toMatchObject({ ok: false, valid: false, issue_count: 30, issues_truncated: true, persistence: { stored: false } });
+    expect(result.issues).toHaveLength(10);
+    expect(JSON.stringify(result)).toContain('/verification/verifier');
+    expect(JSON.stringify(result)).toContain('type and id');
+    expect(JSON.stringify(result)).not.toContain('private-field');
+    expect(RECEIPT_OPERATION_OUTPUT_SCHEMAS.orgx_validate_work_receipt.safeParse(result).success).toBe(true);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -308,12 +308,18 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
     'Read the authorized workspace, optional initiative context, typed references, open goals with the initiatives serving them, capture health, the responsibilities handed to OrgX (each as a readable operating agreement with the clauses still missing, and for active ones on a cadence whether the current cycle is due), a capability report (per connector and runner: supported, connected, authorized, working now, unattended, verifiable, each with a reason) and the quality bars in use. Start setup here. Does not select a workspace or create a session.',
     {
       workspace_id: workspaceId, initiative_id: id.optional(),
+      projection: z.enum(['onboarding', 'full']).optional().describe('Use onboarding with workspace_id alone for a small first read with links, runner readiness and next actions. Omit for full context.'),
       bars: z.enum(['in_use', 'all']).optional().describe('Quality bars to list: in_use (default) lists bars with recent work, waiting on the person first; all lists every bar.'),
       responsibility_id: z.string().uuid().optional().describe('A responsibility process_id from responsibilities: adds its responsibility_brief (next action and who it waits on, whether this cycle is due, dated history, rules in force, learned rules waiting for the person to confirm (tell them, never confirm for them), limits, the review_path where the person turns it on, and a checkpoint).'),
       since: z.string().datetime({ offset: true }).optional().describe('With responsibility_id: only history after this time, and how many changes there were. Pass the last brief\'s checkpoint to resume where any agent left off.'),
     }, {
       annotations: readOnly, securitySchemes: SECURITY_SCHEMES.entityReadRequiresAuth,
-      backendRequest: (args) => ({ method: 'GET', path: query('/api/v1/workflows/workspace-context', args) }),
+      // Old API deployments ignore the header. The Worker still projects the
+      // result locally, so rollout order cannot expand a first read.
+      backendRequest: ({ projection, ...args }) => ({
+        method: 'GET', path: query('/api/v1/workflows/workspace-context', args),
+        ...(projection === 'onboarding' ? { headers: { 'X-OrgX-Context-Projection': 'onboarding' } } : {}),
+      }),
     }),
   operation('orgx_search', 'orgx_search', 'Search OrgX',
     'Search authorized OrgX records. To list records, set type and omit query. Query is text, not a command: use status and created_from/created_to for filters. Typed search pages collections; mixed search covers a bounded memory relevance window. Request logs, source files, and external systems are not searched here. Mixed relevance searches record metered MCP allowance usage without changing work records. Follow next_call for pagination. Full context is available through orgx_inspect, priorities through orgx_get_next_actions, and receipt ledger searches through orgx_list_work_receipts.',
