@@ -44,4 +44,10 @@ describe('first workspace read', () => {
     expect(project({ systems: [] }).data.capability_report).toMatchObject({ systems: [], can_continue_unattended: null });
     expect(() => projectOnboardingContext({ data: {} })).toThrow(/workspace/);
   });
+
+  it('keeps a workspace without a display name valid for strict clients', () => {
+    const output = projectOnboardingContext({ data: { workspace: { id: 'ws' } }, meta: raw.meta });
+    expect(output.data.workspace).toEqual({ id: 'ws' });
+    expect(WORKFLOW_OUTPUT_SCHEMAS.orgx_get_workspace_context.parse(output)).toEqual(output);
+  });
 });

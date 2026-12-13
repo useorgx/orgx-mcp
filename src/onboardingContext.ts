@@ -46,7 +46,10 @@ export function projectOnboardingContext(raw: Record<string, unknown>) {
   return {
     data: {
       projection: 'onboarding',
-      workspace: { id: workspace.id, name: workspace.name ?? null },
+      workspace: {
+        id: workspace.id,
+        ...(typeof workspace.name === 'string' ? { name: workspace.name } : {}),
+      },
       references,
       capability_report: systems ? {
         systems: [...systems].sort((a, b) => rank(a) - rank(b)).slice(0, limit).map(compactSystem),
