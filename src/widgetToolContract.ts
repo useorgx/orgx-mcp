@@ -82,7 +82,7 @@ export const WIDGET_TOOL_CALLS: Readonly<Record<string, readonly string[]>> =
     // with its single-use approval token.
     'scaffolded-initiative': ['orgx_get_operation_status', 'orgx_launch_initiative', 'orgx_widget_decide'],
     'search-results': ['orgx_search'],
-    'task-spawned': ['orgx_get_operation_status'],
+    'task-spawned': ['orgx_get_operation_status', 'orgx_inspect'],
     'work-ledger': ['orgx_get_operator_brief'],
     'workspace-map': ['orgx_get_workspace_context'],
   });
