@@ -828,7 +828,7 @@
     function reviewArtifactId(output) {
       var id = output.work_artifact_id;
       return typeof output.id === 'string' && UUID_RE.test(output.id) && output.id === output.agent_run_artifact_id &&
-        typeof id === 'string' && UUID_RE.test(id) && output.artifact_url === 'https://useorgx.com/artifacts/' + id ? id : null;
+        typeof id === 'string' && UUID_RE.test(id) && output.artifact_url === window.OrgXLinks.artifact(id) ? id : null;
     }
 
     function chatSender() {
