@@ -36,15 +36,17 @@ afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 describe('real worker initiative proof enrichment', () => {
   it('overlaps status evidence reads, retaining scoped legacy proof and durable task reconciliation', async () => {
     const instance = await worker([]);
+    vi.useFakeTimers();
     type Rows = Record<string, unknown>[];
     const releases = new Map<string, (rows: Rows) => void>();
     instance.fetchEntityCollection.mockImplementation((query: { type: string; initiativeId?: string }) =>
       new Promise<Rows>((resolve) => releases.set(query.type === 'task' ? 'tasks' : query.initiativeId ? 'initiative' : 'legacy', resolve))
     );
     const data = { agents: [{ agent_id: 'engineering-agent', initiative_id: INIT, current_tasks: [{ task_id: TASK }] }] };
-    const pending = instance.maybeEnrichWithArtifactProof({ toolId: 'get_agent_status', args: {}, data, userId: 'authenticated-user' });
+    const pending = instance.maybeEnrichWithArtifactProof({ toolId: 'get_agent_status', args: { view: 'overview' }, data, userId: 'authenticated-user' });
     const artifact = { id: 'proof', title: 'Legacy proof', version: 9, entity_type: 'task', entity_id: TASK, status: 'in_review' };
     try {
+      await vi.advanceTimersByTimeAsync(800);
       expect([...releases.keys()].sort()).toEqual(['initiative', 'legacy', 'tasks']);
       expect(instance.fetchEntityCollection).toHaveBeenCalledWith({ type: 'task', userId: 'authenticated-user', workspaceId: WORKSTREAM, limit: 100, signal: expect.any(AbortSignal) });
     } finally {
