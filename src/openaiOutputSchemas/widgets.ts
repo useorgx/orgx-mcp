@@ -29,6 +29,12 @@ import {
   workspaceInfluenceSchema,
 } from './presentation';
 
+// Configuration checks have no task admission and cannot assert readiness.
+const taskReadinessSchema = z.object({
+  status: z.enum(['unverified', 'blocked']),
+  reason: nullableString,
+});
+
 const decideActionSchema = z.enum(['approve', 'reject']);
 const panelItemKindSchema = z.enum(['decision', 'approval', 'action', 'link']);
 const panelReceiptRowSchema = z
@@ -1029,7 +1035,10 @@ export const WIDGET_OUTPUT_SCHEMAS = {
         has_executable_subscription: z.boolean(),
         has_interactive_route: z.boolean(),
         has_cloud_route: z.boolean(),
-        accounts: z.array(resourceSchema.extend({ reason: nullableString.optional() })),
+        accounts: z.array(resourceSchema.extend({
+          reason: nullableString.optional(),
+          task_readiness: taskReadinessSchema.optional(),
+        })),
       }),
       capabilities: z.object({
         api_sdk: z.boolean(),
@@ -1041,8 +1050,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
         cursor_background_agents: z.boolean(),
       }),
       // Defined and filled by OrgX, passed through as-is: one entry per
-      // execution target (runtime, harness or sandbox) with whether it can run
-      // now and why not. Open by design, so OrgX can add targets and fields
+      // execution target with configuration availability and separate task evidence. Open by design, so OrgX can add targets and fields
       // without another MCP server change.
       execution_targets: z
         .array(
@@ -1050,6 +1058,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
             .object({
               runtime: z.string(),
               available: z.boolean(),
+              task_readiness: taskReadinessSchema.optional(),
               reason: nullableString.optional(),
             })
             .passthrough()
