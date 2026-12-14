@@ -1772,7 +1772,7 @@
         setFooterMode('sending', 'approve', evidence);
         if (feedback) {
           feedback.dataset.tone = '';
-          feedback.textContent = 'Recording approval and advancing the artifact…';
+          feedback.textContent = 'Recording approval for this version…';
         }
         try {
           const result = await callTool('orgx_widget_approve_artifact', artifactReviewArgs(artifact));
@@ -2024,7 +2024,7 @@
               ? 'This is evidence for other work. Nothing here needs your signature.'
               : evidence.canReview === false
                 ? 'Your role can read this evidence; the ruling is recorded in OrgX.'
-                : 'Approving releases this version to the next step. Requesting changes sends your note to ' + ((artifact.author && artifact.author.name) || 'the author') + '.';
+                : 'Your decision applies to this version. If you request changes, OrgX saves your note with it.';
         // A blocker with no score skips the quality check entirely: there is nothing to grade.
         const showQuality = !(mode === 'resolve' && evidence.score === null) && !(mode === 'inspect' && evidence.state === 'not_scored');
         // When the verdict below explains a hold, a summary that only restates it ("Quality is below

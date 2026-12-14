@@ -67,6 +67,9 @@ describe('artifact review actions in the kit footer', () => {
     expect(approve.getAttribute('slot')).toBe('primary');
     expect(changes.getAttribute('slot')).toBe('action');
     expect(changes.getAttribute('aria-controls')).toBe('artifact-change-composer');
+    expect(doc.querySelector('.review-consequence')!.textContent).toContain('OrgX saves your note');
+    (changes as HTMLButtonElement).click();
+    expect(footer.getAttribute('detail')).toBe('save your note with this version');
   });
 
   it('approves on a single click with the explicit human review call, once', async () => {
