@@ -9,7 +9,8 @@ import { McpAgent } from 'agents/mcp';
 import { applyRunTokenScopes } from './runTokenScopes';
 import { conformSpawnPayload } from './spawnOutput';
 import { fetchRunOutputs } from './runOutputs';
-import { withOptionalReadDeadline } from './optionalRead';
+import { currentReadInvocationBudget } from './readInvocationBudget';
+import { withOptionalReadDeadline, OPTIONAL_READ_TIMEOUT_MS } from './optionalRead';
 import {
   McpServer,
   ResourceTemplate,
@@ -3093,6 +3094,12 @@ export class OrgXMcp extends McpAgent<
     return body;
   }
 
+  // Leave time to serialize a successful primary read even on a slow origin.
+  private enrichmentBudget(args: Record<string, unknown>) {
+    const remaining = (currentReadInvocationBudget()?.deadline ?? Infinity) - performance.now() - 350;
+    return Math.min(remaining, args.view === 'full' ? OPTIONAL_READ_TIMEOUT_MS : 200);
+  }
+
   private async maybeEnrichWithArtifactProof(params: {
     toolId: string;
     args: Record<string, unknown>;
@@ -3107,6 +3114,8 @@ export class OrgXMcp extends McpAgent<
       return params.data;
     }
 
+    const budget = this.enrichmentBudget(params.args);
+    if (budget <= 0) return params.data;
     return (await withOptionalReadDeadline(async (signal) => {
       const scope = artifactProofScope({
         ...params,
@@ -3192,7 +3201,7 @@ export class OrgXMcp extends McpAgent<
         return enrichMorningBriefWithArtifacts(evidenceData, artifacts);
       }
       return evidenceData;
-    })) ?? params.data;
+    }, budget)) ?? params.data;
   }
 
   private async maybeNormalizeAgentDispatchData(params: {
@@ -3599,13 +3608,17 @@ export class OrgXMcp extends McpAgent<
       if (query) search.set('query', query);
       if (initiativeId) search.set('initiative_id', initiativeId);
 
-      const contextResponse = await callOrgxApiJson(
-        this.env,
-        `/api/cross-pollination/context?${search.toString()}`,
-        undefined,
-        { userId: params.userId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(params.userId) }
-      );
-      const relatedContext = (await contextResponse.json()) as RelatedContext;
+      const budget = this.enrichmentBudget(params.args);
+      const userId = params.userId;
+      const relatedContext = budget <= 0 ? null : await withOptionalReadDeadline(async (signal) => {
+        const response = await callOrgxApiJson(
+          this.env,
+          `/api/cross-pollination/context?${search.toString()}`,
+          { signal },
+          { userId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(userId) }
+        );
+        return await response.json() as RelatedContext;
+      }, budget);
 
       const wrapper = enrichResultWithContext(
         { ok: true, data: { ...params.data } },
@@ -4012,26 +4025,21 @@ export class OrgXMcp extends McpAgent<
             ? data.message
             : summarizeChatGPTToolResult(toolId, data);
 
-        const enrichment = await this.maybeEnrichWithRelatedContext({
-          toolId,
-          args: effectiveArgs,
-          userId: resolvedUserId ?? null,
-          data,
-          message,
-        });
-        data = enrichment.data;
+        // Context contributes only annotations. Keep proof authoritative and
+        // never serialize two optional origin waits after a successful read.
+        const input = { toolId, args: effectiveArgs, userId: resolvedUserId ?? null, data };
+        const [enrichment, proof] = await Promise.all([
+          this.maybeEnrichWithRelatedContext({ ...input, message }),
+          this.maybeEnrichWithArtifactProof(input),
+        ]);
         message = enrichment.message;
         data = await this.maybeNormalizeAgentDispatchData({
-          toolId,
-          args: effectiveArgs,
-          data,
-          userId: resolvedUserId ?? null,
-        });
-        data = await this.maybeEnrichWithArtifactProof({
-          toolId,
-          args: effectiveArgs,
-          data,
-          userId: resolvedUserId ?? null,
+          ...input,
+          data: {
+            ...proof,
+            ...(enrichment.data._relatedContext ? { _relatedContext: enrichment.data._relatedContext } : {}),
+            ...(enrichment.data._workspaceInfluence ? { _workspaceInfluence: enrichment.data._workspaceInfluence } : {}),
+          },
         });
         if (toolId === 'get_agent_status') {
           data = normalizeAgentStatusPayload(data);

@@ -95,3 +95,32 @@ it('limits onboarding in both response channels even against a full-context API 
   expect((await read({ projection: 'onboarding', bars: 'all' }, {})).isError).toBe(true);
   expect(api.json).toHaveBeenCalledTimes(2);
 });
+
+it('returns primary data within 200ms when overview context and proof both hang', async () => {
+  const worker = workerFixture();
+  const data = { initiative_id: 'current', progress_pct: 73 };
+  const input = { toolId: 'get_initiative_pulse', args: { view: 'overview' }, userId: 'reader', data, message: 'Current' };
+  const signals: AbortSignal[] = [];
+  api.json.mockImplementation((_env, _url, init) => {
+    signals.push(init.signal);
+    return new Promise(() => {});
+  });
+  worker.fetchEntityCollection = ({ signal }: { signal: AbortSignal }) => {
+    signals.push(signal);
+    return new Promise(() => {});
+  };
+  vi.useFakeTimers();
+  try {
+    const pending = Promise.all([
+      worker.maybeEnrichWithRelatedContext(input),
+      worker.maybeEnrichWithArtifactProof(input),
+    ]);
+    expect(signals).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(signals.every(signal => signal.aborted)).toBe(true);
+    await expect(pending).resolves.toEqual([{ data, message: 'Current' }, data]);
+  } finally {
+    api.json.mockReset();
+    vi.useRealTimers();
+  }
+});
