@@ -96,7 +96,7 @@ it('limits onboarding in both response channels even against a full-context API 
   expect(api.json).toHaveBeenCalledTimes(2);
 });
 
-it('returns primary data within 200ms when overview context and proof both hang', async () => {
+it('drops stalled suggestions at 200ms but preserves the reconciliation window', async () => {
   const worker = workerFixture();
   const data = { initiative_id: 'current', progress_pct: 73 };
   const input = { toolId: 'get_initiative_pulse', args: { view: 'overview' }, userId: 'reader', data, message: 'Current' };
@@ -117,6 +117,8 @@ it('returns primary data within 200ms when overview context and proof both hang'
     ]);
     expect(signals).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(200);
+    expect(signals.map(signal => signal.aborted)).toEqual([true, false]);
+    await vi.advanceTimersByTimeAsync(3800);
     expect(signals.every(signal => signal.aborted)).toBe(true);
     await expect(pending).resolves.toEqual([{ data, message: 'Current' }, data]);
   } finally {

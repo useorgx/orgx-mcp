@@ -3095,9 +3095,9 @@ export class OrgXMcp extends McpAgent<
   }
 
   // Leave time to serialize a successful primary read even on a slow origin.
-  private enrichmentBudget(args: Record<string, unknown>) {
+  private enrichmentBudget(maxMs: number) {
     const remaining = (currentReadInvocationBudget()?.deadline ?? Infinity) - performance.now() - 350;
-    return Math.min(remaining, args.view === 'full' ? OPTIONAL_READ_TIMEOUT_MS : 200);
+    return Math.min(remaining, maxMs);
   }
 
   private async maybeEnrichWithArtifactProof(params: {
@@ -3114,7 +3114,9 @@ export class OrgXMcp extends McpAgent<
       return params.data;
     }
 
-    const budget = this.enrichmentBudget(params.args);
+    // Task and artifact evidence can change an agent's state. Both views
+    // must reconcile it before compacting the resulting payload.
+    const budget = this.enrichmentBudget(OPTIONAL_READ_TIMEOUT_MS);
     if (budget <= 0) return params.data;
     return (await withOptionalReadDeadline(async (signal) => {
       const scope = artifactProofScope({
@@ -3608,7 +3610,7 @@ export class OrgXMcp extends McpAgent<
       if (query) search.set('query', query);
       if (initiativeId) search.set('initiative_id', initiativeId);
 
-      const budget = this.enrichmentBudget(params.args);
+      const budget = this.enrichmentBudget(params.args.view === 'full' ? OPTIONAL_READ_TIMEOUT_MS : 200);
       const userId = params.userId;
       const relatedContext = budget <= 0 ? null : await withOptionalReadDeadline(async (signal) => {
         const response = await callOrgxApiJson(
