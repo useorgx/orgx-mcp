@@ -1835,7 +1835,10 @@
           const updated = confirmedReviewArtifact(artifact, settled, 'changes_requested');
           // The ruling is durable even if the separate revision dispatch failed.
           // Never offer another submission with a spent review capability.
-          const dispatchFailed = settled.rework_state === 'failed' || Boolean(settled.rework_error);
+          const rework = asRecord(settled.rework);
+          const dispatchFailed = settled.rework_state === 'failed' || Boolean(settled.rework_error)
+            || asRecord(rework.dispatched).ok === false || asRecord(asRecord(settled.continuation).dispatched).ok === false
+            || ['task_not_found', 'workspace_unresolved'].includes(rework.skipped);
           resolveStage(function () {
             if (generation !== renderGeneration) return;
             activeReviewContract = null;

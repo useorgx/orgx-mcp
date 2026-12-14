@@ -183,6 +183,10 @@ describe('artifact review actions in the kit footer', () => {
 
   it.each([
     { rework_state: 'failed', rework: null },
+    { rework_state: 'processed', rework: { dispatched: { ok: false, status: 'error' } } },
+    { rework_state: 'processed', rework: { skipped: 'task_not_found' } },
+    { rework_state: 'processed', rework: { skipped: 'workspace_unresolved' } },
+    { continuation: { dispatched: { ok: false } } },
     { rework_error: { code: 'rework_dispatch_failed', message: 'raw backend detail' } },
   ])('keeps a saved ruling separate from failed revision dispatch %j', async (result) => {
     const callTool = vi.fn().mockResolvedValue({ structuredContent: {
@@ -208,7 +212,11 @@ describe('artifact review actions in the kit footer', () => {
     expect(callTool).toHaveBeenCalledTimes(1);
   });
 
-  it.each([{}, { rework_state: 'processed', rework: null }])('confirms only the saved request without proof of delivery %j', async (result) => {
+  it.each([
+    {},
+    { rework_state: 'processed', rework: null },
+    { rework_state: 'processed', rework: { skipped: 'recent_rework_already_dispatched' } },
+  ])('confirms only the saved request without proof of delivery %j', async (result) => {
     const { doc } = mount('state=urgent', vi.fn().mockResolvedValue({ structuredContent: {
       ok: true, artifact: { id: 'ART-DEMO', status: 'changes_requested' }, ...result,
     } }));
