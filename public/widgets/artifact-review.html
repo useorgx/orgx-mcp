@@ -1636,10 +1636,10 @@
           decide: held
             ? { variant: 'confirms-in-orgx', state: 'draft', heading: 'Held', detail: 'approval opens at the bar' }
             : { variant: 'finishes-here', state: 'needs-you', heading: 'Finishes here', detail: 'recorded in OrgX' },
-          compose: { variant: 'finishes-here', state: 'needs-you', heading: 'Request changes', detail: 'the author is notified' },
+          compose: { variant: 'finishes-here', state: 'needs-you', heading: 'Request changes', detail: 'save your note with this version' },
           sending: footerAction === 'changes'
             ? { variant: 'finishes-here', state: 'sending', heading: 'Filing change request', detail: 'linking guidance to the artifact' }
-            : { variant: 'finishes-here', state: 'sending', heading: 'Recording approval', detail: 'advancing the artifact' },
+            : { variant: 'finishes-here', state: 'sending', heading: 'Recording approval', detail: 'saving this decision in OrgX' },
           failed: footerAction === 'changes'
             ? { variant: 'finishes-here', state: 'failed', heading: 'Not sent', detail: 'your note is preserved' }
             : { variant: 'finishes-here', state: 'failed', heading: 'Not sent', detail: 'your review is still open' },
@@ -1850,10 +1850,13 @@
           const settled = await settleCommand(result);
           if (generation !== renderGeneration) return;
           const updated = confirmedReviewArtifact(artifact, settled, 'changes_requested');
+          // The ruling is durable even if the separate revision dispatch failed.
+          // Never offer another submission with a spent review capability.
+          const dispatchFailed = settled.rework_state === 'failed' || Boolean(settled.rework_error);
           resolveStage(function () {
             if (generation !== renderGeneration) return;
             activeReviewContract = null;
-            render(updated);
+            render(updated, { dispatchFailed, notes });
           });
         } catch (err) {
           if (generation !== renderGeneration) return;
@@ -1882,7 +1885,17 @@
         }
       }
 
-      function bindLinks(stage) {
+      function bindLinks(stage, artifact) {
+        const handoff = stage.querySelector('#handoffFooter');
+        if (handoff && artifact.id) {
+          const openArtifact = function () {
+            openWidgetLink(buildArtifactLink(artifact));
+            // Opening OrgX changes nothing here: hand the kit's pressed control back.
+            handoff.setAttribute('state', handoff.getAttribute('state') || '');
+          };
+          handoff.addEventListener('ox-primary', openArtifact);
+          handoff.addEventListener('ox-action', openArtifact);
+        }
         const deepLink = stage.querySelector('[data-deeplink]');
         if (deepLink) {
           deepLink.addEventListener('click', function (e) {
@@ -1899,7 +1912,7 @@
         }
       }
 
-      function render(artifact) {
+      function render(artifact, revision) {
         renderGeneration += 1;
         artifact = normalizeArtifact(artifact);
         const stage = document.querySelector('[data-stage]');
@@ -1961,18 +1974,26 @@
 
         if (isResolved) {
           const approved = artifact.status === 'approved';
+          const failed = !approved && revision && revision.dispatchFailed;
+          const tone = failed ? 'amber' : 'teal';
+          const message = failed
+            ? 'OrgX saved your note but couldn’t send the request to the author. Open the artifact to follow up.'
+            : approved ? 'OrgX recorded approval for this version.' : 'OrgX recorded the change request for this version.';
           stage.innerHTML = (
-            '<article class="wcard ox-surface" data-edge="teal">' +
-            renderHeader(artifact, 'teal', 'proactive', 'sign') +
-            '<div class="bd">' +
+            '<article class="wcard ox-surface" data-edge="' + tone + '">' +
+            renderHeader(artifact, tone, failed ? 'asking' : 'proactive', 'sign') +
+            '<div class="bd" role="status">' +
             frontDoorHtml +
-            '<h2 class="review-question">' + (approved ? 'Approval recorded' : 'Revision requested') + '</h2>' +
-            '<p class="review-summary">' + (approved ? 'Signed off. Execution can continue from this version.' : 'Guidance filed. The author owns the next revision.') + '</p>' +
+            '<h2 class="review-question">' + (approved ? 'Approval recorded' : failed ? 'Feedback saved' : 'Revision requested') + '</h2>' +
+            '<p class="review-summary">' + message + '</p>' +
+            (revision && revision.notes ? '<p class="ruling-note"><b>Reviewer note</b> · ' + escapeHtml(revision.notes) + '</p>' : '') +
             '</div>' +
-            '<ox-footer variant="finishes-here" state="done" heading="' + (approved ? 'Approved' : 'Changes requested') + '" detail="v' + escapeAttribute(String(artifact.version || 1)) + ' · ' + (approved ? 'artifact advanced' : 'author notified') + '" action-label=""></ox-footer>' +
+            (failed
+              ? '<ox-footer id="handoffFooter" variant="confirms-in-orgx" state="needs-you" heading="Revision not sent" detail="follow up in OrgX" primary-label="Open in OrgX ↗"></ox-footer>'
+              : '<ox-footer variant="finishes-here" state="done" heading="' + (approved ? 'Approved' : 'Changes requested') + '" detail="v' + escapeAttribute(String(artifact.version || 1)) + ' · review recorded" action-label=""></ox-footer>') +
             '</article>'
           );
-          bindLinks(stage);
+          bindLinks(stage, artifact);
           reportSize();
           return;
         }
@@ -2147,16 +2168,6 @@
             anatomyToggle.setAttribute('aria-expanded', String(anatomyOpen));
           });
         }
-        const handoff = stage.querySelector('#handoffFooter');
-        if (handoff && artifact.id) {
-          const openArtifact = function () {
-            openWidgetLink(buildArtifactLink(artifact));
-            // Opening OrgX changes nothing here: hand the kit's pressed control back.
-            handoff.setAttribute('state', handoff.getAttribute('state') || '');
-          };
-          handoff.addEventListener('ox-primary', openArtifact);
-          handoff.addEventListener('ox-action', openArtifact);
-        }
         const preview = stage.querySelector('[data-preview]');
         const previewToggle = stage.querySelector('[data-preview-toggle]');
         function togglePreview() {
@@ -2203,7 +2214,7 @@
           closeComposer();
         };
 
-        bindLinks(stage);
+        bindLinks(stage, artifact);
         reportSize();
       }
 
