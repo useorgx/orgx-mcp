@@ -15,7 +15,8 @@ describe("OrgX compact widget redesign", () => {
     expect(html).toContain('class="review-desk');
     expect(html).toContain("Is this version good enough to sign?");
     expect(html).toContain('aria-controls="artifact-change-composer"');
-    expect(html).toContain("Recording approval and advancing the artifact");
+    expect(html).toContain("Recording approval for this version");
+    expect(html).not.toContain("and advancing the artifact");
     expect(html).toContain("Your note is preserved; try again.");
     expect(html).toContain("event.key !== 'Escape'");
     expect(html).toContain("prefers-reduced-motion: reduce");
