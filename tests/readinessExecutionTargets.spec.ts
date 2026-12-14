@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { projectExecutionReadiness } from '../src/executionReadinessOutput';
 import { WIDGET_OUTPUT_SCHEMAS } from '../src/openaiOutputSchemas/widgets';
 
 const provider = { configured: true, available: true, source: 'byok', key_hint: null, updated_at: null };
@@ -29,6 +30,21 @@ const readiness = {
 
 describe('orgx_check_execution_readiness execution targets', () => {
   const schema = WIDGET_OUTPUT_SCHEMAS.check_execution_readiness;
+
+  it('keeps task evidence through projection and validation without granting dispatch', () => {
+    const task_readiness = { status: 'unverified', reason: 'authority_unknown' };
+    const payload = {
+      ...readiness,
+      subscription_execution: {
+        ...readiness.subscription_execution,
+        accounts: [{ status: 'connected', task_readiness }],
+      },
+      execution_targets: [{ runtime: 'local', available: true, task_readiness }],
+    };
+    expect(schema.parse(projectExecutionReadiness(payload))).toEqual(payload);
+    task_readiness.status = 'ready';
+    expect(schema.safeParse(projectExecutionReadiness(payload)).success).toBe(false);
+  });
 
   it('accepts the per-runtime availability the app reports', () => {
     const parsed = schema.safeParse({
