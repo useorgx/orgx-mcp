@@ -998,3 +998,43 @@ describe('initiative brief', () => {
     expect(snap.brief).toBeUndefined();
   });
 });
+
+describe('parallel panel sources', () => {
+  it.each([
+    ['goals', 'fetchGoalProgress'], ['history', 'fetchDecisionHistory'],
+    ['receipts', 'fetchLedgerReceipts'], ['receipt', 'fetchLedgerReceipt'],
+    ['workspaces', 'fetchWorkspaces'],
+  ])('starts %s before the queue completes', async (view, method) => {
+    let unblock!: () => void;
+    const gate = new Promise<void>(resolve => { unblock = resolve; });
+    const selected = vi.fn(async () => null);
+    const host = fakeHost({
+      fetchArtifacts: async () => { await gate; return []; },
+      [method]: selected,
+    });
+    const result = handlePanelSnapshot(host, { view, receipt_id: SESSION_WS });
+    try { expect(selected).toHaveBeenCalledTimes(1); } finally { unblock(); }
+    await result;
+  });
+
+  it('keeps signed evidence private and avoids a second collection fetch', async () => {
+    const { worker, client } = await createWorker();
+    worker.env.ORGX_INTERNAL_SECRET = 'unit-test';
+    const original = apiMocks.callOrgxApiJson.getMockImplementation()!;
+    apiMocks.callOrgxApiJson.mockImplementation(async (env: unknown, path: string, init?: RequestInit) =>
+      path === '/api/tools/execute/readout' ? Response.json({
+        ok: true, data: { agents: [{ agent_id: 'product-agent', status: 'idle' }] },
+        readout: {
+          ['type=task&limit=100&workspace_id=' + SESSION_WS]: [],
+          'type=artifact&limit=100': [{ id: 'do-not-emit-unrelated-legacy-row' }],
+        },
+      }) : original(env, path, init));
+    worker.fetchEntityCollection.mockClear();
+    const result = await client.callTool({ name: 'orgx_panel_snapshot', arguments: { view: 'work' } });
+    expect(result.isError).not.toBe(true);
+    expect(apiMocks.callOrgxApiJson.mock.calls.some(call => call[1] === '/api/tools/execute/readout')).toBe(true);
+    expect(worker.fetchEntityCollection.mock.calls.every(([q]: any[]) => q.limit !== 100)).toBe(true);
+    expect(JSON.stringify(result)).not.toContain('do-not-emit-unrelated-legacy-row');
+    await client.close();
+  });
+});

@@ -1995,6 +1995,32 @@ export async function handlePanelSnapshot(
       }
     }
 
+    // Arm only the selected tab. Attach rejection handlers immediately so a
+    // quick tab failure cannot escape while the primary queue is pending.
+    const overlap = <T>(read: Promise<T>) => {
+      const settled = read.then(value => ({ value }), error => ({ error }));
+      return async () => {
+        const result = await settled;
+        if ('error' in result) throw result.error;
+        return result.value;
+      };
+    };
+    const ws = workspace?.id;
+    const ledgerQuery = args?.view === 'receipts'
+      ? (typeof args.query === 'string' && args.query.trim() ? args.query.trim() : receiptRangeQuery(range, host.now?.()))
+      : '';
+    const receiptId = args?.view === 'receipt' && typeof args.receipt_id === 'string' ? args.receipt_id.trim() : '';
+    const goals = ws && args?.view === 'goals' && host.fetchGoalProgress
+      ? overlap(timedSource(observation, 'goals', () => host.fetchGoalProgress!({ workspaceId: ws }))) : null;
+    const history = ws && wantsHistory && host.fetchDecisionHistory
+      ? overlap(timedSource(observation, 'history', () => host.fetchDecisionHistory!({ workspaceId: ws }))) : null;
+    const ledger = ws && args?.view === 'receipts' && host.fetchLedgerReceipts
+      ? overlap(timedSource(observation, 'ledger', () => host.fetchLedgerReceipts!({ workspaceId: ws, query: ledgerQuery, limit: PANEL_RECEIPT_LIMIT }))) : null;
+    const receipt = ws && receiptId && host.fetchLedgerReceipt
+      ? overlap(timedSource(observation, 'receipt', () => host.fetchLedgerReceipt!({ workspaceId: ws, id: receiptId }))) : null;
+    const switcher = wantsWorkspaces && host.fetchWorkspaces
+      ? overlap(timedSource(observation, 'workspaces', () => host.fetchWorkspaces!())) : null;
+
     let decisions: unknown[] | null = null;
     let artifacts: unknown[] | null = null;
     let approvalMeta: Record<string, unknown> | null = null;
@@ -2059,7 +2085,7 @@ export async function handlePanelSnapshot(
     }
     if (args?.view === 'goals' && workspace) {
       try {
-        const payload = host.fetchGoalProgress ? await timedSource(observation, 'goals', () => host.fetchGoalProgress!({ workspaceId: workspace!.id })) : null;
+        const payload = goals ? await goals() : null;
         const built = buildPanelGoalsWithReasons(payload);
         snapshot.goals = built.goals;
         goalReasons = built.reasons;
@@ -2082,7 +2108,7 @@ export async function handlePanelSnapshot(
       let records: unknown[] | null = null;
       let reason: string | null = null;
       try {
-        records = host.fetchDecisionHistory ? await timedSource(observation, 'history', () => host.fetchDecisionHistory!({ workspaceId: workspace.id })) : null;
+        records = history ? await history() : null;
       } catch (error) {
         records = null;
         reason = historyFailure(error);
@@ -2091,9 +2117,9 @@ export async function handlePanelSnapshot(
       if (snapshot.history.status === 'unavailable') snapshot.history.reason = reason ?? 'OrgX did not return settled decisions.';
     }
     if (args?.view === 'receipts' && workspace) {
-      const query = typeof args.query === 'string' && args.query.trim() ? args.query.trim() : receiptRangeQuery(range, host.now?.());
+      const query = ledgerQuery;
       try {
-        const payload = host.fetchLedgerReceipts ? await timedSource(observation, 'ledger', () => host.fetchLedgerReceipts!({ workspaceId: workspace.id, query, limit: PANEL_RECEIPT_LIMIT })) : null;
+        const payload = ledger ? await ledger() : null;
         const raw = asRecord(payload);
         const split = splitWidgetApprovalMeta(asRecord(raw?.data) ?? raw ?? {});
         receiptApprovalMeta = split.meta;
@@ -2103,21 +2129,20 @@ export async function handlePanelSnapshot(
       }
     }
     if (args?.view === 'receipt' && workspace && typeof args.receipt_id === 'string' && args.receipt_id.trim()) {
-      const id = args.receipt_id.trim();
       try {
-        const payload = host.fetchLedgerReceipt ? await timedSource(observation, 'receipt', () => host.fetchLedgerReceipt!({ workspaceId: workspace.id, id })) : null;
+        const payload = receipt ? await receipt() : null;
         const raw = asRecord(payload);
         const split = splitWidgetApprovalMeta(asRecord(raw?.data) ?? raw ?? {});
         receiptApprovalMeta = split.meta;
-        snapshot.receipt = buildPanelReceiptDetail(raw ? { ...raw, data: split.data } : null, id);
+        snapshot.receipt = buildPanelReceiptDetail(raw ? { ...raw, data: split.data } : null, receiptId);
       } catch (error) {
-        snapshot.receipt = buildPanelReceiptDetail(null, id, ledgerFailure(error));
+        snapshot.receipt = buildPanelReceiptDetail(null, receiptId, ledgerFailure(error));
       }
     }
     if (wantsWorkspaces) {
       let records: unknown[] | null = null;
       try {
-        records = host.fetchWorkspaces ? await timedSource(observation, 'workspaces', () => host.fetchWorkspaces!()) : null;
+        records = switcher ? await switcher() : null;
       } catch {
         records = null;
       }

@@ -2294,13 +2294,16 @@ export class OrgXMcp extends McpAgent<
   private async fetchOrgxJsonOrNull<T extends Record<string, unknown>>(
     path: string,
     userId?: string | null,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    workspaceOnly = false
   ): Promise<T | null> {
     try {
       const response = await callOrgxApiJson(
         this.env,
         path,
-        signal ? { signal } : undefined,
+        workspaceOnly
+          ? { signal, headers: { 'X-OrgX-Bootstrap-Projection': 'workspace' } }
+          : signal ? { signal } : undefined,
         { userId: userId ?? undefined, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(userId ?? undefined) }
       );
       if (!response.ok) return null;
@@ -2326,7 +2329,7 @@ export class OrgXMcp extends McpAgent<
           name?: unknown;
         };
       };
-    }>('/api/client/bootstrap?source_client=mcp', userId);
+    }>('/api/client/bootstrap?source_client=mcp', userId, undefined, true);
     const workspace = payload?.data?.workspace;
     const id = typeof workspace?.id === 'string' ? workspace.id.trim() : '';
     if (!id) return null;
@@ -3128,8 +3131,28 @@ export class OrgXMcp extends McpAgent<
     };
   }
 
+  private useSignedReadout(toolId: string, userId?: string | null) {
+    return Boolean((toolId === 'get_agent_status' || toolId === 'get_initiative_pulse') &&
+      userId && this.env?.ORGX_INTERNAL_SECRET && !this.delegationClaims().runId);
+  }
+
+  private async callReadout(batched: boolean, endpoint: string, init: RequestInit,
+    actor: Parameters<typeof callOrgxApiJson>[3]) {
+    if (batched) {
+      try {
+        return await callOrgxApiJson(this.env, '/api/tools/execute/readout', init, actor);
+      } catch (error) {
+        // A previous API release may not have this route. Never retry a
+        // permission failure, rate limit or ambiguous timeout here.
+        if (!(error instanceof OrgXApiError) || error.statusCode !== 404) throw error;
+      }
+    }
+    return callOrgxApiJson(this.env, endpoint, init, actor);
+  }
+
   private async maybeEnrichWithArtifactProof(params: {
     started?: ReturnType<OrgXMcp['startProofReads']>;
+    readout?: Record<string, unknown>;
     toolId: string;
     args: Record<string, unknown>;
     data: Record<string, unknown>;
@@ -3160,6 +3183,11 @@ export class OrgXMcp extends McpAgent<
       // A failed speculative read can still use the normal post-response budget.
       const reuse = async (pending: Promise<Record<string, unknown>[] | null> | undefined,
         query: Parameters<OrgXMcp['fetchEntityCollection']>[0]) => {
+        const key = buildEntityCollectionSearchParams(query).toString();
+        const bundled = params.readout?.[key];
+        if (Array.isArray(bundled) && bundled.every(row => row && typeof row === 'object' && !Array.isArray(row))) {
+          return bundled as Record<string, unknown>[];
+        }
         const rows = pending && await pending;
         if (signal.aborted) return [];
         return rows ?? this.fetchEntityCollection(query);
@@ -3420,8 +3448,8 @@ export class OrgXMcp extends McpAgent<
       fetchAgentStatus: async ({ workspaceId }) => {
         const id = userId();
         try {
-          const response = await callOrgxApiJson(
-            this.env,
+          const response = await this.callReadout(
+            this.useSignedReadout('get_agent_status', id),
             '/api/tools/execute',
             {
               method: 'POST',
@@ -3434,7 +3462,7 @@ export class OrgXMcp extends McpAgent<
             },
             actor(id)
           );
-          const body = (await response.json()) as { ok?: boolean; data?: Record<string, unknown> };
+          const body = (await response.json()) as { readout?: Record<string, unknown>; ok?: boolean; data?: Record<string, unknown> };
           if (body?.ok === false || !body?.data || typeof body.data !== 'object') return null;
           // Same projection get_agent_status returns: reconcile with durable
           // tasks and artifacts, then normalize, so In progress and the agent
@@ -3443,6 +3471,7 @@ export class OrgXMcp extends McpAgent<
             toolId: 'get_agent_status',
             args: { workspace_id: workspaceId },
             data: body.data,
+            readout: body.readout,
             userId: id,
           });
           return normalizeAgentStatusPayload(enriched);
@@ -3937,9 +3966,10 @@ export class OrgXMcp extends McpAgent<
             this.resolveOrgxUserId(resolvedUserId) ?? resolvedUserId;
         }
 
-        started = this.startProofReads(toolId, effectiveArgs, resolvedUserId ?? null);
-        const response = await callOrgxApiJson(
-          this.env,
+        const batched = this.useSignedReadout(resolvedToolId, resolvedUserId);
+        if (!batched) started = this.startProofReads(toolId, effectiveArgs, resolvedUserId ?? null);
+        const response = await this.callReadout(
+          batched,
           endpoint,
           {
             method: 'POST',
@@ -3959,6 +3989,7 @@ export class OrgXMcp extends McpAgent<
 
         const result = (await response.json()) as {
           ok: boolean;
+          readout?: Record<string, unknown>;
           data?: Record<string, unknown>;
           error?: string;
           execution_time_ms?: number;
@@ -4072,7 +4103,7 @@ export class OrgXMcp extends McpAgent<
         const input = { toolId, args: effectiveArgs, userId: resolvedUserId ?? null, data };
         const [enrichment, proof] = await Promise.all([
           this.maybeEnrichWithRelatedContext({ ...input, message }),
-          this.maybeEnrichWithArtifactProof({ ...input, started }),
+          this.maybeEnrichWithArtifactProof({ ...input, started, readout: result.readout }),
         ]);
         message = enrichment.message;
         data = await this.maybeNormalizeAgentDispatchData({
