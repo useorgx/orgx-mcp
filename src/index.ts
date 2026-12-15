@@ -3100,7 +3100,36 @@ export class OrgXMcp extends McpAgent<
     return Math.min(remaining, maxMs);
   }
 
+  // Per invocation only. Start independent, authenticated reads while the
+  // primary request runs. Only consume exact matches after scope resolution.
+  private startProofReads(toolId: string, args: Record<string, unknown>, userId: string | null) {
+    if (!userId || (toolId !== 'get_agent_status' && toolId !== 'get_initiative_pulse')) return;
+    const budget = this.enrichmentBudget(OPTIONAL_READ_TIMEOUT_MS);
+    if (budget <= 0) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const scope = artifactProofScope({ toolId, args, data: {}, sessionWorkspaceId: this.sessionContext?.workspaceId });
+    const { workspaceId } = scope;
+    const initiativeId = scope.initiativeIds[0];
+    const status = toolId === 'get_agent_status';
+    const read = (query: Parameters<OrgXMcp['fetchEntityCollection']>[0]) =>
+      withOptionalReadDeadline(deadline => this.fetchEntityCollection({
+        ...query, signal: AbortSignal.any([signal, deadline]),
+      }), budget);
+    return {
+      cancel: () => controller.abort(),
+      workspaceId, initiativeId,
+      tasks: status && workspaceId ? read({ type: 'task', workspaceId, limit: 100, userId }) : undefined,
+      legacy: status && workspaceId ? read({ type: 'artifact', limit: 100, userId }) : undefined,
+      direct: initiativeId ? read({
+        type: 'artifact', initiativeId, userId, limit: status ? 24 : 8,
+        ...(!status ? { orderBy: 'updated_at', orderDirection: 'desc' as const } : {}),
+      }) : undefined,
+    };
+  }
+
   private async maybeEnrichWithArtifactProof(params: {
+    started?: ReturnType<OrgXMcp['startProofReads']>;
     toolId: string;
     args: Record<string, unknown>;
     data: Record<string, unknown>;
@@ -3126,6 +3155,15 @@ export class OrgXMcp extends McpAgent<
       });
       const { workspaceId } = scope;
       const initiativeIds = new Set(scope.initiativeIds);
+      const started = params.started;
+      const workspace = started?.workspaceId === workspaceId ? started : undefined;
+      // A failed speculative read can still use the normal post-response budget.
+      const reuse = async (pending: Promise<Record<string, unknown>[] | null> | undefined,
+        query: Parameters<OrgXMcp['fetchEntityCollection']>[0]) => {
+        const rows = pending && await pending;
+        if (signal.aborted) return [];
+        return rows ?? this.fetchEntityCollection(query);
+      };
 
       const [initiativeRecords, workspaceRecords, tasks] = await Promise.all([
         (async () => {
@@ -3136,7 +3174,7 @@ export class OrgXMcp extends McpAgent<
               if (signal.aborted) return records;
               const groups = await Promise.all(
                 initiativeIdList.slice(offset, offset + 8).map((initiativeId) =>
-                  this.fetchEntityCollection({
+                  reuse(started?.initiativeId === initiativeId ? started.direct : undefined, {
                     type: 'artifact', userId: params.userId, initiativeId, signal,
                     limit: params.toolId === 'get_agent_status' ? 24 : 8,
                     ...(params.toolId === 'get_initiative_pulse'
@@ -3154,7 +3192,7 @@ export class OrgXMcp extends McpAgent<
             // Legacy artifacts can lack workspace/initiative columns. Keep the
             // authenticated bounded head and exact visible-scope filter.
             return filterAgentStatusArtifactsByVisibleScope(params.data,
-              await this.fetchEntityCollection({
+              await reuse(workspace?.legacy, {
                 type: 'artifact', userId: params.userId, limit: 100, signal,
               })
             );
@@ -3166,7 +3204,7 @@ export class OrgXMcp extends McpAgent<
           return [];
         })(),
         workspaceId && params.toolId === 'get_agent_status'
-          ? this.fetchEntityCollection({ type: 'task', userId: params.userId, workspaceId, limit: 100, signal })
+          ? reuse(workspace?.tasks, { type: 'task', userId: params.userId, workspaceId, limit: 100, signal })
           : Promise.resolve([]),
       ]);
       // Preserve deterministic precedence regardless of completion order:
@@ -3845,6 +3883,7 @@ export class OrgXMcp extends McpAgent<
       : resolvedArgs;
 
     return this.withOrgx(async () => {
+      let started: ReturnType<OrgXMcp['startProofReads']>;
       try {
         let budgetPreflight: SpawnBudgetPreflight | null = null;
         if (
@@ -3898,6 +3937,7 @@ export class OrgXMcp extends McpAgent<
             this.resolveOrgxUserId(resolvedUserId) ?? resolvedUserId;
         }
 
+        started = this.startProofReads(toolId, effectiveArgs, resolvedUserId ?? null);
         const response = await callOrgxApiJson(
           this.env,
           endpoint,
@@ -4032,7 +4072,7 @@ export class OrgXMcp extends McpAgent<
         const input = { toolId, args: effectiveArgs, userId: resolvedUserId ?? null, data };
         const [enrichment, proof] = await Promise.all([
           this.maybeEnrichWithRelatedContext({ ...input, message }),
-          this.maybeEnrichWithArtifactProof(input),
+          this.maybeEnrichWithArtifactProof({ ...input, started }),
         ]);
         message = enrichment.message;
         data = await this.maybeNormalizeAgentDispatchData({
@@ -4203,6 +4243,8 @@ export class OrgXMcp extends McpAgent<
           );
         }
         throw error;
+      } finally {
+        started?.cancel();
       }
     }, toolId);
   }
