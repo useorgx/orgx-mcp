@@ -975,18 +975,14 @@
   // The command and its one-use token are a pair in widget-only metadata.
   // Never recover a missing command from a title, a summary or a cached token.
   function commandReview(meta, id) {
-    var review = meta && meta.command_reviews && meta.command_reviews[id];
+    var review = meta?.command_reviews?.[id];
     return review && typeof review.command === 'string' && review.command.trim() &&
       review.command.length <= 4096 && typeof review.token === 'string' && review.token ? review : null;
   }
 
   function getToolResponseMetadata(key) {
-    var meta = null;
-    if (getProtocol() === 'chatgpt') {
-      meta = global.openai && global.openai.toolResponseMetadata;
-    } else {
-      meta = receivedResultMeta ? lastResultMeta : (global.openai && global.openai.toolResponseMetadata);
-    }
+    var meta = getProtocol() !== 'chatgpt' && receivedResultMeta
+      ? lastResultMeta : global.openai?.toolResponseMetadata;
     if (!meta || typeof meta !== 'object') return null;
     return key ? (meta[key] === undefined ? null : meta[key]) : meta;
   }
