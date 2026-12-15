@@ -137,7 +137,7 @@ type ListedTool = {
   description?: string;
   annotations?: Record<string, unknown>;
   outputSchema?: unknown;
-  inputSchema?: { properties?: Record<string, unknown> };
+  inputSchema?: { properties?: Record<string, unknown>; required?: string[] };
   _meta?: Record<string, unknown>;
 };
 
@@ -585,6 +585,14 @@ describe('one public contract per profile', () => {
       expect.soft(tool.description, tool.name).not.toMatch(/NEXT:|DO NOT USE|USE WHEN:|\borgx_\w+|\bfollow (?:validated )?next_calls?\b/i);
     }
   }, 30000);
+
+  it('claude-directory: exposes the optional update session ID as a string without resolving references', async () => {
+    const update = (await listProfile('claude-directory')).find(tool => tool.name === 'orgx_update_work');
+    expect(update?.inputSchema?.properties).toMatchObject({
+      session_id: { type: 'string', minLength: 1 },
+    });
+    expect(update?.inputSchema?.required ?? []).not.toContain('session_id');
+  });
 
   it('claude-directory: a read grant follows operation scope contracts and excludes work mutations', async () => {
     const { client, worker } = await connectProfile(
