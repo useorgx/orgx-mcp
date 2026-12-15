@@ -2494,6 +2494,12 @@
       observeRead('work', ui.tab === 'work' ? 'tab' : 'warm', R.callToolResult('orgx_panel_snapshot', args)).then(function onWork(result) {
         if (gen !== ui.generation) return;
         var data = result && result.data;
+        // A tab read cannot switch workspaces or replace the host's packet.
+        if (isSnapshot(data) && (data.workspace && data.workspace.id) !== workspaceId()) {
+          ui.workPhase = 'failed';
+          render();
+          return;
+        }
         if (isSnapshot(data)) accept(data, result.meta || null, 'refresh');
         ui.work = data && data.work ? data.work : { status: 'unavailable', items: [], total: 0 };
         ui.workPhase = 'ready';
@@ -4202,10 +4208,14 @@
     function warmTabs() {
       if (warmed || isGallery || ui.auth || !ui.snapshot) return;
       warmed = true;
+      // The idle callback can run after a different host workspace has
+      // replaced the snapshot. Never start the old warm-up in its scope.
+      var generation = ui.generation;
       var idle = typeof window.requestIdleCallback === 'function'
         ? function (fn) { window.requestIdleCallback(fn, { timeout: 1500 }); }
         : function (fn) { window.setTimeout(fn, 300); };
       idle(function warm() {
+        if (generation !== ui.generation) return;
         if (ui.auth || !ui.snapshot || ui.offline || document.hidden || (navigator.connection && navigator.connection.saveData)) return;
         if (ui.tab !== 'work' && !ui.work && ui.workPhase === 'idle') fetchWork();
         if (Receipts && !ui.receipts['7d'] && receiptsInflight !== '7d') fetchReceipts('7d');
