@@ -219,14 +219,16 @@ it('returns safe actionable conformance findings for a large 422 validation repo
   }
 });
 
-it('binds the implicit receipt page to its admitted workspace in one call', async () => {
+it.each(['overview', 'full'])('binds the implicit %s receipt page in one call', async (detail) => {
   const request = vi.fn(async () => ({ ok: true, data: { workspace_id: workspaceId, total: 0, results: [] } }));
   const resolveDefaultList = vi.fn();
-  const page = await executeReceiptOperation('orgx_list_work_receipts', { limit: 5 }, {
+  const page = await executeReceiptOperation('orgx_list_work_receipts', { limit: 5, detail }, {
     request, workspaceId: undefined, resolveDefaultList,
   });
   expect(request).toHaveBeenCalledOnce();
   expect(resolveDefaultList).not.toHaveBeenCalled();
+  expect(page).not.toHaveProperty('workspace_id');
+  RECEIPT_OPERATION_OUTPUT_SCHEMAS.orgx_list_work_receipts.parse(page);
   expect(page.next_calls).toContainEqual(expect.objectContaining({ args: expect.objectContaining({ workspace_id: workspaceId }) }));
 });
 
