@@ -157,3 +157,40 @@ describe('real worker initiative proof enrichment', () => {
     expect(get).toHaveBeenCalledTimes(7);
   });
 });
+
+describe('invocation-local proof reads', () => {
+  async function setup() {
+    const instance = await worker([]);
+    return instance as typeof instance & {
+      startProofReads(tool: string, args: Record<string, string>, user: string | null): { cancel(): void };
+    };
+  }
+  it.each(['get_initiative_pulse', 'get_agent_status'])('starts %s reads before primary data and consumes each once', async toolId => {
+    const instance = await setup();
+    const args = { initiative_id: INIT };
+    const started = instance.startProofReads(toolId, args, 'actor');
+    const expected = toolId === 'get_agent_status' ? 3 : 1;
+    expect(instance.fetchEntityCollection).toHaveBeenCalledTimes(expected);
+    const input = { toolId, args, data: toolId === 'get_agent_status' ? { agents: [] } : source(), userId: 'actor', started };
+    await instance.maybeEnrichWithArtifactProof(input);
+    expect(instance.fetchEntityCollection).toHaveBeenCalledTimes(expected);
+    started.cancel();
+  });
+  it('discards mismatched scope and cancels unused reads', async () => {
+    const instance = await setup();
+    const args = { initiative_id: TASK };
+    const toolId = 'get_initiative_pulse';
+    const started = instance.startProofReads(toolId, args, 'actor');
+    const input = { toolId, args, data: source(), userId: 'actor', started };
+    await instance.maybeEnrichWithArtifactProof(input);
+    expect(instance.fetchEntityCollection.mock.calls.map(([q]) => q.initiativeId)).toEqual([TASK, INIT]);
+    started.cancel();
+    expect(instance.fetchEntityCollection.mock.calls[0][0].signal.aborted).toBe(true);
+  });
+  it('skips anonymous reads and commands', async () => {
+    const instance = await setup();
+    instance.startProofReads('get_agent_status', {}, null);
+    instance.startProofReads('spawn_agent_task', { initiative_id: INIT }, 'actor');
+    expect(instance.fetchEntityCollection).not.toHaveBeenCalled();
+  });
+});
