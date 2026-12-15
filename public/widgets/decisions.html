@@ -719,6 +719,13 @@
     var fieldErrors = {};
     // Approval tokens from a refresh this widget ran (the host's metadata keeps the first result's).
     var refreshedTokens = null;
+    var refreshedReviews = null;
+    var reviewFor = (id) => {
+      const runtime = window.OrgXWidgetRuntime;
+      if (!runtime || !runtime.commandReview) return null;
+      const meta = refreshedTokens ? { command_reviews: refreshedReviews } : runtime.getToolResponseMetadata('orgx/widgetApproval');
+      return runtime.commandReview(meta, id);
+    };
     // Set when the host says the decide tool is not there (tool_unavailable): this chat can't
     // settle anything, so every card hands off to OrgX instead of offering Retry again.
     var chatCannotDecide = false;
@@ -858,6 +865,11 @@
     // one is decided in OrgX: the widget never pretends it can settle it.
     var getApprovalToken = (decisionId) => {
       if (chatCannotDecide) return null;
+      const review = reviewFor(decisionId);
+      if (review) return review.token;
+      const item = getDecisionById(decisionId);
+      const labels = item && item.widget_actions && item.widget_actions.labels;
+      if (labels && labels.approve === 'Allow once') return null;
       if (refreshedTokens) {
         const fresh = refreshedTokens[decisionId];
         return typeof fresh === 'string' && fresh ? fresh : null;
@@ -880,6 +892,7 @@
       artifact_reference_invalid: 'The artifact under review could not be opened here. Review it in OrgX.',
       specialized_lifecycle: 'This type runs its own review in OrgX.',
       requester_cannot_approve: 'You requested this action, so another approver decides it.',
+      action_review_incomplete: 'The full action could not be verified here. Review it in OrgX or request a shorter, complete command.',
       widget_approvals_disabled: 'Deciding from chat is off for this workspace.',
       action_authority_denied: 'Your role can’t approve this from chat. OrgX shows who can.',
       token_mismatch: 'This view belongs to another account or workspace. Open it in OrgX.',
@@ -1134,7 +1147,7 @@
       const facts = parts.facts.length
         ? `<dl class="dq-facts">${parts.facts.map((f) => `<dt>${escapeHtml(f.k)}</dt><dd>${inlineHtml(f.v)}</dd>`).join('')}</dl>`
         : '';
-      const commands = parts.commands.map((c) => `<div class="dq-cmd"><span class="k">Command</span><pre><code>${escapeHtml(c)}</code></pre></div>`).join('');
+      const commands = parts.commands.map((c) => `<div class="dq-cmd"><span class="k">${parts.reviewId ? 'Full command · runs once' : 'Command'}</span><pre><code data-command-for="${escapeHtml(parts.reviewId || '')}">${escapeHtml(c)}</code></pre></div>`).join('');
       return lede + facts + commands;
     };
 
@@ -2033,6 +2046,7 @@
         return false;
       }
       const approval = result.meta && result.meta['orgx/widgetApproval'];
+      refreshedReviews = approval && approval.command_reviews;
       refreshedTokens = approval && approval.approval_tokens && typeof approval.approval_tokens === 'object' ? { ...approval.approval_tokens } : {};
       const previous = data && Array.isArray(data.decisions) ? data.decisions : [];
       const kept = previous.filter((d) => isSettled(d));
@@ -2059,6 +2073,11 @@
       if (pendingDecisionId) return;
       const decision = getDecisionById(id);
       if (!decision) return;
+      const review = reviewFor(id);
+      if (review) {
+        const shown = document.querySelector('code[data-command-for="' + CSS.escape(id) + '"]');
+        if (!shown || shown.textContent !== review.command) return;
+      }
       const draft = draftFor(decision, action);
       if (draft.missing.length) { syncFooter(id); return; }
       pendingDecisionId = id;
@@ -2069,7 +2088,7 @@
       setPhase(id, { phase: 'sending', action });
 
       try {
-        const approvalToken = getApprovalToken(id);
+        const approvalToken = review ? review.token : getApprovalToken(id);
         if (!approvalToken) throw Object.assign(new Error('This decision has to be made in OrgX.'), { code: 'decide_in_orgx' });
         await callTool('orgx_widget_decide', { decision_id: id, action, ...draft.args, approval_token: approvalToken });
         lastResolution = {
@@ -2388,7 +2407,7 @@
       };
     }
     var batchEligible = (d) => {
-      if (!d || isSettled(d) || actionStates[d.id] || !getApprovalToken(d.id)) return false;
+      if (!d || isSettled(d) || actionStates[d.id] || reviewFor(d.id) || !getApprovalToken(d.id)) return false;
       // Agreeing on done means reading the bar: never part of a batch.
       if (d.expectations || (window.OrgXExpectations && window.OrgXExpectations.isAgreement(d))) return false;
       const c = choicesFor(d);
@@ -2646,6 +2665,8 @@
       // The body, sorted: lede, facts and commands here; what approving does and a stated
       // recommendation go to their own places on the card.
       const parts = structureBody(d.headline_body);
+      const review = reviewFor(d.id);
+      if (review) { parts.commands = [review.command]; parts.reviewId = d.id; }
       const recommendation = d.recommendation || parts.recommendation;
       const ifApproved = d.if_approved || parts.ifApproved;
       const hasCons = Boolean(ifApproved || d.if_rejected);

@@ -1786,11 +1786,20 @@ export function selectPanelApprovalMeta(
   const visible = new Set<string>(snapshot.queue.map((item) => item.id));
   if (snapshot.focus) visible.add(snapshot.focus.id);
   const kept: Record<string, string> = {};
+  const reviews: Record<string, { command: string; token: string }> = {};
+  for (const [id, value] of Object.entries(asRecord(meta?.command_reviews) ?? {})) {
+    const review = asRecord(value);
+    if (visible.has(id) && typeof review?.command === 'string' && review.command.trim() &&
+        review.command.length <= 4096 && typeof review.token === 'string' && review.token) {
+      reviews[id] = { command: review.command, token: review.token };
+    }
+  }
   for (const [id, token] of Object.entries(tokens)) {
-    if (visible.has(id) && typeof token === 'string' && token) kept[id] = token;
+    if (visible.has(id) && !reviews[id] && typeof token === 'string' && token) kept[id] = token;
   }
   return {
     approval_tokens: kept,
+    ...(Object.keys(reviews).length ? { command_reviews: reviews } : {}),
     ...(typeof meta?.token_ttl_seconds === 'number'
       ? { token_ttl_seconds: meta.token_ttl_seconds }
       : {}),
