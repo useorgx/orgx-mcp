@@ -1,5 +1,6 @@
+import { WIDGET_BUILD_VERSION } from './generated/widgetBuildInfo';
 import {
-  MCP_APPS_SHARED_COMPONENT_PATHS,
+  MCP_APPS_SHARED_COMPONENT_PATHS, resolveWidgetBaseUrl,
   mcpAppsInlineAssetPath,
 } from './widgetConfig';
 
@@ -141,8 +142,27 @@ export function createWidgetAssetReader(
     return result;
   }
 
+  // Only use the deployment's static binding and exact current production
+  // version. Legacy, preview and missing documents use normal assembly.
+  async function readDocument(file: string, query: string) {
+    if (!assets || baseUrl !== resolveWidgetBaseUrl({}) ||
+        query !== `?v=${WIDGET_BUILD_VERSION}` || !/^[a-z0-9-]+\.html$/.test(file)) return null;
+    try {
+      const result = await readAsset('inline/documents/' + file + '.json', 'application/json');
+      if (result.status !== 200) return null;
+      const doc = JSON.parse(result.text);
+      if (doc?.version !== WIDGET_BUILD_VERSION || doc.file !== file || doc.base !== baseUrl ||
+          typeof doc.text !== 'string' || !doc.text) return null;
+      return { text: doc.text as string, rewritten: doc.rewritten === true,
+        kit: doc.kit === true, faviconStripped: doc.faviconStripped === true };
+    } catch {
+      return null;
+    }
+  }
+
   return {
     readAsset,
+    readDocument,
     readResponse,
     readInlineAssets,
     dispose: () => clearTimeout(timer),

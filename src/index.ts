@@ -15343,6 +15343,18 @@ export class OrgXMcp extends McpAgent<
     });
 
     try {
+      const document = mimeType === RESOURCE_MIME_TYPE
+        ? await assets.readDocument(widgetFile, query)
+        : null;
+      if (document) {
+        this.appendWidgetDebugEvent({
+          phase: 'resource_read_complete', resourceUri: responseUri, mimeType,
+          details: { source, assetStatus: 200, apiStatus, assetFetchError, prebuilt: true,
+            assetUrlsRewritten: document.rewritten, interactionKitInlined: document.kit,
+            faviconStripped: document.faviconStripped, htmlBytes: document.text.length },
+        });
+        return { contents: [{ uri: responseUri, mimeType, text: document.text, _meta: meta }] };
+      }
       let html: string | null = null;
       try {
         const assetResponse = await assets.readAsset(
