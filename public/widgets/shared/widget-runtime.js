@@ -972,13 +972,17 @@
     lastObservedToolSurface = lastResultMeta && lastResultMeta['orgx/toolSurface'] || null;
   }
 
+  // The command and its one-use token are a pair in widget-only metadata.
+  // Never recover a missing command from a title, a summary or a cached token.
+  function commandReview(meta, id) {
+    var review = meta?.command_reviews?.[id];
+    return review && typeof review.command === 'string' && review.command.trim() &&
+      review.command.length <= 4096 && typeof review.token === 'string' && review.token ? review : null;
+  }
+
   function getToolResponseMetadata(key) {
-    var meta = null;
-    if (getProtocol() === 'chatgpt') {
-      meta = global.openai && global.openai.toolResponseMetadata;
-    } else {
-      meta = receivedResultMeta ? lastResultMeta : (global.openai && global.openai.toolResponseMetadata);
-    }
+    var meta = getProtocol() !== 'chatgpt' && receivedResultMeta
+      ? lastResultMeta : global.openai?.toolResponseMetadata;
     if (!meta || typeof meta !== 'object') return null;
     return key ? (meta[key] === undefined ? null : meta[key]) : meta;
   }
@@ -1272,11 +1276,12 @@
 
   function requestDisplayMode(mode) {
     var activeProtocol = getProtocol();
-    if (activeProtocol === 'chatgpt') {
-      if (global.openai && global.openai.requestDisplayMode) {
-        return Promise.resolve(global.openai.requestDisplayMode({ mode: mode }));
-      }
-      return Promise.resolve(null);
+    // In a hybrid ChatGPT iframe the MCP bridge may still be connecting.
+    // Invoke the host method synchronously within the user's tap.
+    if ((activeProtocol === 'chatgpt' || chatGptActionsFallback) &&
+        global.openai && typeof global.openai.requestDisplayMode === 'function') {
+      try { return Promise.resolve(global.openai.requestDisplayMode({ mode: mode })); }
+      catch (error) { return Promise.reject(error); }
     }
     if (activeProtocol === 'mcp-apps-sdk' || activeProtocol === 'mcp-apps') {
       return getBridge(activeProtocol === 'mcp-apps-sdk').requestDisplayMode(mode);
@@ -1973,6 +1978,7 @@
     TOOL_ERROR_CODES: TOOL_ERROR_CODES.slice(),
     TOOL_ALIASES: TOOL_ALIASES,
     getTheme: getTheme,
+    commandReview: commandReview,
     getToolResponseMetadata: getToolResponseMetadata,
     getToolSurface: getToolSurface,
     getWidgetToolName: getWidgetToolName,

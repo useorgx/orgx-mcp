@@ -52,6 +52,7 @@
       auth: null,
       syncedAt: null,
       tokens: {},
+      commandReviews: {},
       mode: params.get('mode') === 'thread' ? 'thread' : 'global',
       // True once the panel has bound itself to the conversation it was opened
       // beside; an explicit ?mode= in the URL always wins over the binding.
@@ -316,6 +317,7 @@
       artifact_reference_invalid: 'The artifact under review could not be opened here. Review it in OrgX.',
       specialized_lifecycle: 'This type runs its own review in OrgX.',
       requester_cannot_approve: 'You requested this action, so another approver decides it.',
+      action_review_incomplete: 'The full action could not be verified here. Review it in OrgX or request a shorter, complete command.',
       widget_approvals_disabled: 'Deciding from chat is off for this workspace.',
       action_authority_denied: 'Your role can’t approve this from chat. OrgX shows who can.',
       token_mismatch: 'This view belongs to another account or workspace. Open it in OrgX.',
@@ -694,6 +696,7 @@
       return '';
     }
     function quickDecide(item) {
+      if (ui.commandReviews[item.id]) return false;
       // Agreeing on done means reading the bar first: the row opens it.
       if (isAgreementItem(item)) return false;
       var c = choicesFor(item);
@@ -701,6 +704,9 @@
     }
     function tokenFor(id) {
       if (ui.chatCannotDecide) return null;
+      var item = findItem(id);
+      var labels = item && item.widget_actions && item.widget_actions.labels;
+      if (labels && labels.approve === 'Allow once' && !ui.commandReviews[id]) return null;
       var t = ui.tokens[id];
       return typeof t === 'string' && t ? t : null;
     }
@@ -708,6 +714,13 @@
       var approval = meta && meta[APPROVAL_META_KEY];
       var tokens = approval && approval.approval_tokens;
       ui.tokens = tokens && typeof tokens === 'object' ? Object.assign({}, tokens) : {};
+      ui.commandReviews = {};
+      Object.keys(approval && approval.command_reviews || {}).forEach(function adopt(id) {
+        var review = R.commandReview && R.commandReview(approval, id);
+        if (!review) { delete ui.tokens[id]; return; }
+        ui.commandReviews[id] = review.command;
+        ui.tokens[id] = review.token;
+      });
     }
     function adoptReceiptTokens(meta, receiptId) {
       if (receiptId) delete ui.receiptTokens[receiptId];
@@ -1345,6 +1358,8 @@
       var head = splitHeadline(f.question);
       // The asker's own summary (why, the command) follows what the title left over.
       var body = structureBody([head.body, f.detail].filter(Boolean).join('\n'));
+      var command = ui.commandReviews[f.id];
+      if (command) body.commands = [command];
       body.facts.forEach(function fact(x) {
         facts.push('<div class="fact"><dt>' + esc(x.k) + '</dt><dd>' + inline(x.v) + '</dd></div>');
       });
@@ -1382,7 +1397,7 @@
         '<button type="button" class="q-more" data-action="whole-q" data-id="' + esc(f.id) + '" hidden>Show the whole question</button>' +
         (Packet ? Packet.crumbsHtml(f, { open: Boolean(ui.ladderOpen[f.id]), goalOf: goalOf, linkStatus: f.initiative_id ? ui.goalLinks[f.initiative_id] : null }) : '') +
         (body.lede.length ? '<p class="q-body">' + inline(body.lede.join(' ')) + '</p>' : '') +
-        body.commands.map(function cmd(c) { return '<div class="q-cmd"><span>Command</span><pre><code>' + esc(c) + '</code></pre></div>'; }).join('') +
+        body.commands.map(function cmd(c) { return '<div class="q-cmd"><span>' + (command ? 'Full command · runs once' : 'Command') + '</span><pre><code>' + esc(c) + '</code></pre></div>'; }).join('') +
         (facts.length ? '<dl class="facts">' + facts.join('') + '</dl>' : '') + (bar ? '' : outs) +
         (evidenceSlot || evidenceHtml(f)) + whyHtml(f) +
         // The work this decision would let through, read before deciding, not after.
@@ -2479,6 +2494,12 @@
       observeRead('work', ui.tab === 'work' ? 'tab' : 'warm', R.callToolResult('orgx_panel_snapshot', args)).then(function onWork(result) {
         if (gen !== ui.generation) return;
         var data = result && result.data;
+        // A tab read cannot switch workspaces or replace the host's packet.
+        if (isSnapshot(data) && (data.workspace && data.workspace.id) !== workspaceId()) {
+          ui.workPhase = 'failed';
+          render();
+          return;
+        }
         if (isSnapshot(data)) accept(data, result.meta || null, 'refresh');
         ui.work = data && data.work ? data.work : { status: 'unavailable', items: [], total: 0 };
         ui.workPhase = 'ready';
@@ -2925,6 +2946,11 @@
       if (ui.rulings[id] || ui.readState.phase !== 'idle') return;
       var token = tokenFor(id);
       var item = findItem(id);
+      if (ui.commandReviews[id]) {
+        var shown = root.querySelector('.packet .q-cmd code');
+        if (!ui.snapshot.focus || ui.snapshot.focus.id !== id || !shown ||
+            shown.textContent !== ui.commandReviews[id]) return;
+      }
       if (!token || !item) {
         ui.actionError = { id: id, message: 'This one has to be decided in OrgX.' };
         render();
@@ -3835,7 +3861,7 @@
       ui.live = 'off'; ui.liveWork = null; ui.renderPending = false;
       inflight = null; pendingFocus = undefined; lastFocusRequest = null;
       ui.readState = { phase: 'idle' };
-      ui.tokens = {}; ui.receiptTokens = {}; ui.rulings = {}; ui.lastRuling = null; ui.composer = null;
+      ui.tokens = {}; ui.commandReviews = {}; ui.receiptTokens = {}; ui.rulings = {}; ui.lastRuling = null; ui.composer = null;
       ui.selections = {}; ui.rejectPicks = {}; ui.answers = {}; ui.notes = {}; ui.fieldErrors = {};
       ui.forms = {}; ui.reviews = {}; ui.limitHits = {}; ui.remember = {};
       ui.actionError = null; ui.changedSince = null; ui.chatCannotDecide = false;
@@ -4182,10 +4208,14 @@
     function warmTabs() {
       if (warmed || isGallery || ui.auth || !ui.snapshot) return;
       warmed = true;
+      // The idle callback can run after a different host workspace has
+      // replaced the snapshot. Never start the old warm-up in its scope.
+      var generation = ui.generation;
       var idle = typeof window.requestIdleCallback === 'function'
         ? function (fn) { window.requestIdleCallback(fn, { timeout: 1500 }); }
         : function (fn) { window.setTimeout(fn, 300); };
       idle(function warm() {
+        if (generation !== ui.generation) return;
         if (ui.auth || !ui.snapshot || ui.offline || document.hidden || (navigator.connection && navigator.connection.saveData)) return;
         if (ui.tab !== 'work' && !ui.work && ui.workPhase === 'idle') fetchWork();
         if (Receipts && !ui.receipts['7d'] && receiptsInflight !== '7d') fetchReceipts('7d');
