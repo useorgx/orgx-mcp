@@ -172,6 +172,7 @@ async function normalizeRequestBody(request: Request, profile: string, selectedT
   toolCalls?: McpToolCallTelemetry[];
   isBatch?: boolean;
   initializeClientInfo?: McpHandshakeClientInfo;
+  setup?: 'initialize' | 'tools/list' | 'notifications/initialized';
 }> {
   // Only process POST requests with JSON body
   if (request.method !== 'POST') return { request };
@@ -187,9 +188,13 @@ async function normalizeRequestBody(request: Request, profile: string, selectedT
     // Surface clientInfo so the transport can persist it per session.
     const initializeClientInfo = isBatch ? undefined : parseInitializeClientInfo(body) ?? undefined;
     if (initializeClientInfo) {
-      return { request, initializeClientInfo };
+      return { request, initializeClientInfo, setup: 'initialize' };
     }
 
+    const method = isBatch ? undefined : asRecord(body).method;
+    if (method === 'tools/list' || method === 'notifications/initialized' || method === 'initialize') {
+      return { request, setup: method };
+    }
     const toolCalls: McpToolCallTelemetry[] = [];
     const warnings: DeprecatedToolWarning[] = [];
     let changed = false;
@@ -1091,7 +1096,7 @@ export async function handleMcpRequest<Env, Props>(
 
   // Normalize tool names in the request body (strips server prefixes like "Orgx:")
   const normalizationStartedAt = Date.now();
-  const { request: normalizedRequest, warnings = [], toolCalls = [], isBatch = false, initializeClientInfo } =
+  const { request: normalizedRequest, warnings = [], toolCalls = [], isBatch = false, initializeClientInfo, setup } =
     await normalizeRequestBody(request, connectionProfile);
   const normalizationMs = Math.max(0, Date.now() - normalizationStartedAt);
   for (const warning of warnings) captureDeprecatedToolTelemetry(env, ctx as ExecutionContextWithProps<unknown>, auth, warning);
@@ -1100,7 +1105,7 @@ export async function handleMcpRequest<Env, Props>(
   // A session-less tool call (ChatGPT scheduled tasks send one first every
   // day) is refused by the agent transport. Keep a copy so it can be replayed
   // on a session this server opens for the same authenticated identity.
-  const sessionlessReplay = !requestSessionId && normalizedRequest.method === 'POST'
+  const sessionlessReplay = !requestSessionId && setup !== 'initialize' && setup !== 'notifications/initialized' && normalizedRequest.method === 'POST'
     ? (normalizedRequest.clone() as Request) : null;
   const startedAt = Date.now();
   let response: Response;
@@ -1137,6 +1142,16 @@ export async function handleMcpRequest<Env, Props>(
     throw error;
   }
   const handlerMs = Math.max(0, Date.now() - startedAt);
+
+  // Separate host setup from the subsequent tool invocation. Fixed phase
+  // labels only. Never log a body, client identifier or session key.
+  if (setup && !nextProps.telemetryOptOut) {
+    console.info('[mcp:setup]', {
+      phase: setup, auth_ms: authMs, session_contract_ms: sessionContractMs,
+      handler_ms: handlerMs, headers_ms: Math.max(0, Date.now() - requestStartedAt),
+      status: response.status,
+    });
+  }
 
   // Persist the handshake identity per MCP session. The server assigns the
   // session id on the initialize response, so prefer the response header.

@@ -1,7 +1,7 @@
 /** Fixed origin stages only. Never retain arbitrary header names or descriptions. */
 export const ORIGIN_TIMING_STAGES = [
   'identity', 'run_binding', 'rate_limit', 'metering', 'allowance',
-  'envelope', 'execution', 'delegation', 'total',
+  'envelope', 'execution', 'delegation', 'total', 'readout', 'evidence_tail',
 ] as const;
 type OriginTimingStage = typeof ORIGIN_TIMING_STAGES[number];
 export type OriginTimings = Partial<Record<OriginTimingStage, { sum_ms: number; count: number }>>;

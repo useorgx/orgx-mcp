@@ -154,6 +154,7 @@ export const RECEIPT_OPERATION_TOOLS: readonly ReceiptOperationTool[] = [
 ];
 
 export interface ReceiptOperationContext {
+  resolveDefaultList?: () => Promise<string | undefined>;
   workspaceId: string | null | undefined;
   request: (path: string, init: { method: 'GET' | 'POST'; body?: string }) => Promise<Record<string, unknown>>;
 }
@@ -274,7 +275,27 @@ export async function executeReceiptOperation(id: ReceiptOperationId, raw: Recor
       };
     }
   }
-  const workspaceId = workspace.parse(args.workspace_id ?? context.workspaceId ?? undefined);
+  let workspaceId = workspace.parse(args.workspace_id ?? context.workspaceId ?? undefined);
+  let defaultPage: Record<string, unknown> | undefined;
+  if (!workspaceId && context.resolveDefaultList && id === 'orgx_list_work_receipts' &&
+      args.view === 'receipts' && !args.kind) {
+    // Let the ledger's own authorization middleware choose its unique default.
+    // Older deployments and accounts without a default use explicit discovery.
+    const query = new URLSearchParams({ limit: String(args.limit), q: String(args.query) });
+    try {
+      const page = await context.request(`/api/v1/work-ledger/receipts?${query}`, { method: 'GET' });
+      if (page.ok === false || page.error) return page;
+      const admitted = workspace.safeParse(record(page.data).workspace_id);
+      if (admitted.success && admitted.data) {
+        workspaceId = admitted.data;
+        defaultPage = page;
+      }
+    } catch (error) {
+      if (!(error instanceof OrgXApiError) || error.statusCode !== 400 ||
+          !/no unique default workspace/i.test(error.internalDetails + ' ' + error.message)) throw error;
+    }
+    if (!workspaceId) workspaceId = workspace.parse(await context.resolveDefaultList());
+  }
   if (!workspaceId) throw new Error('Select an authenticated workspace before using the receipt ledger.');
   if (id === 'orgx_submit_work_receipt') {
     const result = await context.request('/api/v1/agent-work-receipts', { method: 'POST', body: JSON.stringify({ workspace_id: workspaceId, receipt: args.receipt, idempotency_key: args.idempotency_key }) });
@@ -290,7 +311,7 @@ export async function executeReceiptOperation(id: ReceiptOperationId, raw: Recor
     query.set('limit', String(args.limit));
     if (view !== 'review') query.set('q', String(args.query));
     if (args.kind) query.set('kind', String(args.kind));
-    const result = await context.request(`/api/v1/work-ledger/${view}?${query}`, { method: 'GET' });
+    const result = defaultPage ?? await context.request(`/api/v1/work-ledger/${view}?${query}`, { method: 'GET' });
     if (result.ok === false || result.error) return result;
     const data = record(result.data ?? result);
     const first = record(array(data.results)[0]);

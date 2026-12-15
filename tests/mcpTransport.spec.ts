@@ -1398,3 +1398,19 @@ describe('mcpTransport', () => {
     expect(body.error.data.next_steps.join(' ')).not.toContain('Retry the tool call once');
   });
 });
+
+it.each(['0','1'])('restricts setup timings to fixed labels and honors DNT %s', async (dnt) => {
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    await handleMcpRequest(new Request('http://localhost/mcp', {
+      method: 'POST', headers: { 'content-type': 'application/json', dnt },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized', params: { private: 'secret' } }),
+    }), env, createCtx(), { fetch: async () => new Response(null, { status: 202 }) },
+    async () => ({ userId: 'owner', scope: 'initiatives:read' }));
+    const setup = info.mock.calls.filter(([label]) => label === '[mcp:setup]');
+    expect(setup).toEqual(dnt === '1' ? [] : [['[mcp:setup]', {
+      phase: 'notifications/initialized', auth_ms: expect.any(Number), handler_ms: expect.any(Number),
+      session_contract_ms: expect.any(Number), headers_ms: expect.any(Number), status: 202,
+    }]]);
+  } finally { info.mockRestore(); }
+});

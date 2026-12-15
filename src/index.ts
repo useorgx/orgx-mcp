@@ -820,6 +820,7 @@ export class OrgXMcp extends McpAgent<
   // Set to true when a user authenticates for the first time in this session.
   // Used to prepend a welcome message to the first tool call response.
   private _isNewSession = false;
+  private welcomePending?: Promise<boolean>;
 
   // Guard against concurrent init() calls.
   // When two requests arrive simultaneously, both may call init() before
@@ -1783,9 +1784,10 @@ export class OrgXMcp extends McpAgent<
         gainedOrgxUserId ||
         scopeChanged
       ) {
-        this._isNewSession = await this.shouldShowNewSessionWelcome(
-          this.props.userId
-        );
+        // Start welcome I/O during initialization. It is consumed only when
+        // presenting the first eligible result, never to establish a grant.
+        this.welcomePending = this.shouldShowNewSessionWelcome(this.props.userId);
+        this.ctx.waitUntil(this.welcomePending);
         this.sessionAuth = {
           userId: this.props.userId,
           // Prefer the fresh props UUID, preserve an existing one otherwise.
@@ -2595,6 +2597,15 @@ export class OrgXMcp extends McpAgent<
           this.mcpSessionReentryState,
           now
         );
+      }
+
+      const welcome = this.welcomePending;
+      if (welcome) {
+        const show = await welcome;
+        if (welcome === this.welcomePending) {
+          this.welcomePending = undefined;
+          this._isNewSession = show;
+        }
       }
 
       // On the very first tool call after a new authentication, prepend a
@@ -8352,13 +8363,17 @@ export class OrgXMcp extends McpAgent<
           // them instead of refusing ("Select an authenticated workspace").
           // Validation takes a document, not a workspace: no inference, no read.
           const needsWorkspace = tool.id !== 'orgx_validate_work_receipt';
+          const actor = this.props?.userId ?? this.sessionAuth?.userId ?? null;
+          const infer = async () => (await this.inferSessionWorkspace(actor, tool.id === 'orgx_list_work_receipts'))?.id;
+          const implicitList = tool.id === 'orgx_list_work_receipts' && !input.kind && (!input.view || input.view === 'receipts')
+            && actor && this.env?.ORGX_INTERNAL_SECRET && !this.delegationClaims().runId;
           const workspaceId =
             (typeof input.workspace_id === 'string' && input.workspace_id) ||
             this.sessionContext?.workspaceId ||
-            (needsWorkspace ? (await this.inferSessionWorkspace(this.props?.userId ?? this.sessionAuth?.userId ?? null, tool.id === 'orgx_list_work_receipts'))?.id : undefined) ||
-            undefined;
+            (needsWorkspace && !implicitList ? await infer() : undefined);
           const raw = await executeReceiptOperation(tool.id, input, {
             workspaceId,
+            resolveDefaultList: implicitList ? infer : undefined,
             request: (path, init) => this.requestPublicOperation(
               tool.id === 'orgx_get_work_receipt' || tool.id === 'orgx_list_work_receipts' ? `${path}${path.includes('?') ? '&' : '?'}widget_meta=1` : path, init),
           });

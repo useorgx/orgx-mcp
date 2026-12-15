@@ -218,3 +218,26 @@ it('returns safe actionable conformance findings for a large 422 validation repo
     vi.unstubAllGlobals();
   }
 });
+
+it('binds the implicit receipt page to its admitted workspace in one call', async () => {
+  const request = vi.fn(async () => ({ ok: true, data: { workspace_id: workspaceId, total: 0, results: [] } }));
+  const resolveDefaultList = vi.fn();
+  const page = await executeReceiptOperation('orgx_list_work_receipts', { limit: 5 }, {
+    request, workspaceId: undefined, resolveDefaultList,
+  });
+  expect(request).toHaveBeenCalledOnce();
+  expect(resolveDefaultList).not.toHaveBeenCalled();
+  expect(page.next_calls).toContainEqual(expect.objectContaining({ args: expect.objectContaining({ workspace_id: workspaceId }) }));
+});
+
+it('discards an unbound legacy response and never retries a refusal', async () => {
+  const resolveDefaultList = vi.fn(async () => workspaceId);
+  const request = vi.fn().mockResolvedValueOnce({ ok: true, data: { total: 123 } })
+    .mockResolvedValueOnce({ ok: true, data: { total: 0, results: [] } });
+  const ctx = { request, workspaceId: undefined, resolveDefaultList };
+  expect(await executeReceiptOperation('orgx_list_work_receipts', {}, ctx)).toMatchObject({ total: 0 });
+  expect(request.mock.calls[1][0]).toContain('workspace_id=' + workspaceId);
+  request.mockRejectedValueOnce(new Error('denied'));
+  await expect(executeReceiptOperation('orgx_list_work_receipts', {}, ctx)).rejects.toThrow('denied');
+  expect(resolveDefaultList).toHaveBeenCalledOnce();
+});
