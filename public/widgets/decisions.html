@@ -61,11 +61,6 @@
     })();
   </script>
   <style>
-    /* Canvas: Main (needs you), Q3 (one card, one send), Q8 (after you act), F2 (calm).
-       Surface, text and status colors come from the kit tokens and the widget theme;
-       this sheet only lays the card out. */
-    /* Primaries (Approve, Confirm, Retry, Decide in OrgX) are the kit's action lime.
-       Amber is only "needs you": the attention line, the status line and the card edge. */
     :root { --ox-primary-rgb: 191, 255, 0; }
     .ox-icon { display: block; flex: none; }
 
@@ -93,7 +88,6 @@
     .decision-shell[data-page-direction="backward"] .decision-card { animation: dqIn var(--ox-dur-medium, 220ms) var(--ox-ease-out, ease-out) both; }
     .skeleton-wrapper { transition: opacity 200ms ease; }
 
-    /* One card: attention line, the decision, the footer. */
     .ox-card {
       position: relative;
       background: var(--ox-panel);
@@ -116,7 +110,6 @@
     .ox-card[data-edge="mute"] { --edge-rgb: var(--ox-edge-mute-rgb); }
 
     .dq-head { border-bottom: 1px solid var(--ox-border); --ox-attention-padding: 0 8px 0 20px; }
-    /* OrgX links are the shared .ox-open (44px, text colour, open-external icon). */
     .dq-head-link { margin-right: 8px; }
     .dq-head-link .short, .dq-narrow { display: none; }
     .dq-head [slot="meta"] { font: 500 12px/1.3 var(--ox-font); font-variant-numeric: tabular-nums; }
@@ -139,9 +132,6 @@
     }
     .dq-status .urg-critical { color: var(--ox-danger-text, var(--ox-danger)); background: rgba(var(--ox-edge-red-rgb, 244, 63, 94), .12); }
 
-    /* The headline is the decision's title (or its first sentence), whole. A headline that
-       would run past three lines is clamped by CSS (never cut mid-sentence in the text);
-       "Show the whole request" lifts the clamp in place. */
     .dq-q {
       font-size: 24px; line-height: 1.2; font-weight: 700; letter-spacing: -0.022em; text-wrap: balance; overflow-wrap: anywhere;
       display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
@@ -153,7 +143,6 @@
     }
     .dq-q-more[hidden] { display: none; }
     .dq-q-more:hover { color: var(--ox-text); text-decoration: underline; text-underline-offset: 3px; }
-    /* The body, structured: a short lede, labelled facts, commands set as code. */
     .dq-detail { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--ox-text-2); overflow-wrap: anywhere; }
     .dq-lede { margin: 0; text-wrap: pretty; }
     .dq-facts { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 13.5px; }
@@ -179,7 +168,6 @@
     .dq-rec.is-quiet { font-size: 13px; font-weight: 500; color: var(--ox-text-muted); }
 
     .agent-avatar { display: inline-flex; flex: none; line-height: 0; }
-    /* OrgX's own items carry the OrgX mark, drawn inline so a host that blocks images never shows an empty circle. */
 
     .dq-evidence { display: flex; flex-direction: column; gap: 8px; }
     .dq-evidence > [role="list"] { display: flex; flex-direction: column; }
@@ -192,8 +180,6 @@
     .dq-cons .k[data-tone="approve"] .ox-icon { color: var(--ox-teal); }
     .dq-cons .v { font-size: 13.5px; line-height: 1.45; color: var(--ox-text-2); }
 
-    /* Context and details: a disclosure that opens in place (.ox-collapse: no measured
-       height, nothing below it jumps; reduced motion switches instantly). */
     .decision-evidence { border-top: 1px solid var(--ox-border); }
     .decision-evidence__toggle {
       display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0;
@@ -220,7 +206,6 @@
     .param-chip strong { font-weight: 600; color: var(--ox-text-2); overflow-wrap: anywhere; }
     .param-chip code { font: 500 12px/1.4 var(--ox-font-code); }
 
-    /* Decide in OrgX: the fallback when this widget holds no approval token. */
     .decide-in-orgx {
       display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px;
       padding: 14px 16px; border-radius: 14px; text-decoration: none;
@@ -234,7 +219,6 @@
     .decide-in-orgx .t { display: block; font-size: 15px; font-weight: 700; }
     .decide-in-orgx .d { display: block; font-size: 12.5px; line-height: 1.35; opacity: 0.74; margin-top: 2px; }
 
-    /* Options the server sent: one click records the choice; several are toggles plus Confirm. */
     .dq-options { display: flex; flex-direction: column; gap: 8px; }
     .dq-options-label { font-size: 12.5px; color: var(--ox-text-muted); }
     .dq-opt {
@@ -259,7 +243,6 @@
     .dq-opt[aria-pressed="true"] .dq-opt-box { background: var(--ox-action); border-color: var(--ox-action-border); color: var(--ox-action-fg); }
     .dq-opt-box svg { width: 12px; height: 12px; }
 
-    /* Send back: the note travels with the rejection. */
     .reject-composer { display: flex; flex-direction: column; gap: 8px; }
     .reject-composer label { font-size: 12.5px; color: var(--ox-text-muted); }
     .reject-textarea {
@@ -274,7 +257,6 @@
     .reject-textarea[readonly] { opacity: 0.7; }
     .reject-composer .dq-options { margin-bottom: 4px; }
 
-    /* Typed answers and reasons the server asks for; one inline line when a click was refused. */
     .dq-field { display: flex; flex-direction: column; gap: 8px; }
     .dq-field label { font-size: 12.5px; color: var(--ox-text-muted); }
     .dq-counter { font-size: 12px; line-height: 1.2; color: var(--ox-text-muted); align-self: flex-end; min-height: 0; font-variant-numeric: tabular-nums; }
@@ -285,7 +267,6 @@
     }
     .dq-options .dq-field-error { margin-top: 2px; }
 
-    /* Slotted footer text action (Reject / Cancel) styled like the kit's text action. */
     .dq-text-btn {
       position: relative; min-height: 44px; padding: 0 12px; border-radius: 9px;
       display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
@@ -299,7 +280,6 @@
       outline: 2px solid var(--ox-focus); outline-offset: 2px;
     }
 
-    /* The rest of the queue: one quiet row each, opened in place. */
     .dq-queue { display: flex; flex-direction: column; }
     .dq-row {
       display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px;
@@ -313,10 +293,8 @@
     .dq-row .meta, .dq-meta { font-size: 12.5px; line-height: 1.3; color: var(--ox-text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .dq-row .chev { width: 14px; height: 14px; color: var(--ox-text-muted); flex: none; }
     .dq-more { margin: 6px 0 0 14px; }
-    /* Long counts ("About 24 more across the workspace in OrgX") wrap instead of widening the page. */
     .dq-queue .dq-more { align-self: flex-start; max-width: calc(100% - 14px); white-space: normal; }
 
-    /* Keep the review in flow so long names and consequences can wrap. */
     .dq-batch {
       display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; min-height: 56px;
       padding: 6px 6px 6px 16px; border-radius: 14px; border: 1px solid var(--ox-border);
@@ -346,13 +324,11 @@
     .dq-last svg { width: 12px; height: 12px; margin-left: auto; flex: none; }
     .dq-last:hover .t2 { color: var(--ox-text); }
 
-    /* Calm and error */
     .dq-calm { padding: 18px 24px 20px; display: flex; flex-direction: column; gap: 4px; }
     .dq-calm-title { font-size: 17px; font-weight: 650; letter-spacing: -0.015em; }
     .dq-calm-copy { font-size: 13.5px; line-height: 1.5; color: var(--ox-text-2); }
     .dq-calm-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
-    /* Loading: the card's own footprint */
     .sk { display: block; border-radius: 6px; background: var(--ox-skeleton, rgba(127, 127, 127, 0.12)); }
     .sk-head { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 20px; border-bottom: 1px solid var(--ox-border); }
 
@@ -369,8 +345,6 @@
       .dq-head { --ox-attention-padding: 0 4px 0 16px; }
       .dq-status .ctx-wrap { display: none; }
       .dq-row .long, .dq-head-link .long, .dq-wide { display: none; }
-      /* Phone: the header link keeps a short visible label, "OrgX ↗" (44px target),
-         and the scope phrase shortens so the line stays one line at 375. */
       .dq-head-link .short, .dq-narrow { display: inline; }
       .dq-head-link { min-width: 44px; justify-content: center; }
       .dq-row { padding: 10px 12px; }
@@ -380,7 +354,6 @@
       .animate-in, .decision-shell[data-page-direction] .decision-card { animation: none; }
     }
 
-    /* Social preview: one decision, no queue. */
     :root[data-embed="og-decision"] body { padding: 14px; }
     :root[data-embed="og-decision"] .container { max-width: 600px; }
     :root[data-embed="og-decision"] .dq-q { font-size: 22px; }
@@ -388,7 +361,6 @@
     :root[data-embed="og-decision"] .dq-queue,
     :root[data-embed="og-decision"] .dq-history,
     :root[data-embed="og-decision"] .dq-last { display: none; }
-      /* Agree on done: the bar is the packet (shared/expectations.css draws the rows). */
     .dq-bar { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
     .dq-bar-sum { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ox-text-2); text-wrap: pretty; }
     .dq-bar-acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
@@ -1090,7 +1062,6 @@
       return { headline: head, body: rest };
     };
 
-    /* ------------------------------------------------------------- body -- */
     // Decision text arrives as one paragraph holding a reason, a command, a URL and what approving
     // does. Sentences are sorted into a short lede, labelled facts ("Agent’s reason: …"),
     // commands (set as code), and the approve consequence and recommendation (shown where those
@@ -1188,7 +1159,6 @@
       window.OrgXElements.avatarConfig.baseUrl = resolveWidgetAsset('avatars');
     }
 
-    /* ------------------------------------------------------------- choices -- */
     // What the person can do here comes from the server, never from the decision's type.
     // widget_actions is the app's per-item contract: the two buttons and their labels, the
     // options (one or several, each maybe implying approve or reject, maybe needing a reason),
@@ -1623,9 +1593,6 @@
       return { label, name, role, isSystem: false };
     };
 
-    /* The owner's avatar: an agent's headshot inside the hover card (name, role,
-       state, the decision it is waiting on, Open in OrgX); the OrgX mark for
-       system owners; initials for a person. Never an empty circle. */
     var renderAvatar = (name, sizePx, isSystem, decision) => {
       const identity = window.OrgXAgentIdentity;
       if (isSystem) return `<span class="agent-avatar agent-avatar--system">${identity.avatar({ agent: 'system', size: sizePx })}</span>`;
@@ -1655,7 +1622,6 @@
     };
     var timeAgo = d => { const a = shortAge(d); return !a ? '' : a === 'now' ? 'just now' : a + ' ago'; };
 
-    /* ---------------------------------------------------------------- footer -- */
     // SM3 finishes-here: one click approves (or picks an option), the outcome lands in the same row.
     // There is no server-side hold for decisions yet, so the footer never offers Undo.
     // Past tense for the server's labels: "Grant access" lands as "Access granted".
@@ -1844,7 +1810,6 @@
       return `<span class="need">${oxIcon('decision', 16)}Needs you${age && age !== 'now' ? ' · ' + age + ' waiting' : ''}</span>${ctxHtml}${urgency}`;
     };
 
-    /* --------------------------------------------------------------- actions -- */
     var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     var STATUS_POLL_LIMIT_MS = 120000;
     var sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -1931,7 +1896,6 @@
       settleFromStatus(id, action, status);
     };
 
-    /* ----------------------------------------------------------- refusals -- */
     // Every refusal code orgx_widget_decide can return, and what this card says for it.
     var VALIDATION_CODES = ['reason_required', 'answer_required', 'answer_not_accepted', 'option_required', 'options_not_accepted',
       'option_unavailable', 'option_action_mismatch', 'selection_out_of_range', 'invalid_decision_option_material'];
@@ -2068,7 +2032,6 @@
       return true;
     };
 
-    /* ------------------------------------------------------------ deciding -- */
     var runDecision = async (id, action) => {
       if (pendingDecisionId) return;
       const decision = getDecisionById(id);
@@ -2369,7 +2332,6 @@
     });
 
 
-    /* -------------------------------------------------------------- batch -- */
     // Q7: finish what can, in one move. Items that are a plain approve (a token, no options,
     // no typed answer) can be approved together: one call per item, in order, each with its
     // own token and kind. Every item reports its own result; the batch never claims more.
@@ -2598,7 +2560,6 @@
       }
     });
 
-    /* ---------------------------------------------------------------- render -- */
     var linkAttrs = (url) => window.OrgXLinks.attrs(url);
 
     // orgx_decide / approve_agent_work approve|reject from a model: nothing was settled and
@@ -2973,13 +2934,6 @@
 
       if (!all.length) {
         var calmCopy = (function emptyQueueCopy() {
-          /* The card renders the tool payload; the panel above renders the
-             live feed. Both read the same queue, but the payload is a
-             snapshot from when the tool ran — a decision raised seconds
-             later shows up live while this card still says the queue is
-             clear. "All caught up" over a list of pending approvals is
-             true of the payload and wrong on the screen, so defer to what
-             the reader can already see. */
           var liveRows = window.OrgXLiveStore && window.OrgXLiveStore.liveRowCount
             ? window.OrgXLiveStore.liveRowCount()
             : 0;
