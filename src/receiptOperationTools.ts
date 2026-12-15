@@ -313,7 +313,9 @@ export async function executeReceiptOperation(id: ReceiptOperationId, raw: Recor
     if (args.kind) query.set('kind', String(args.kind));
     const result = defaultPage ?? await context.request(`/api/v1/work-ledger/${view}?${query}`, { method: 'GET' });
     if (result.ok === false || result.error) return result;
-    const data = record(result.data ?? result);
+    // Workspace binding is internal to routing and next_calls.
+    const data = { ...record(result.data ?? result) };
+    delete data.workspace_id;
     const first = record(array(data.results)[0]);
     const next_calls: { tool: string; args: Record<string, unknown> }[] = view === 'receipts' ? [
       ...(str(first.receipt_id) ? [{ tool: 'orgx_get_work_receipt', args: { workspace_id: workspaceId, receipt_id: first.receipt_id } }] : []),
