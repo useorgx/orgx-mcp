@@ -582,7 +582,7 @@ describe('one public contract per profile', () => {
       expect(tool.title?.trim(), tool.name).toBeTruthy();
       expect(tool.annotations?.title, tool.name).toBe(tool.title);
       expect(tool.description?.length, tool.name).toBeGreaterThan(0);
-      expect(tool.description, tool.name).not.toMatch(/NEXT:|DO NOT USE|USE WHEN:|use `?orgx_/i);
+      expect.soft(tool.description, tool.name).not.toMatch(/NEXT:|DO NOT USE|USE WHEN:|\borgx_\w+|\bfollow (?:validated )?next_calls?\b/i);
     }
   }, 30000);
 
