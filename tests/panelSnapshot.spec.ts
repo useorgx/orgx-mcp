@@ -1038,3 +1038,29 @@ describe('parallel panel sources', () => {
     await client.close();
   });
 });
+
+it('keeps panel p95 below two seconds with independent one-second origin reads', async () => {
+  vi.useFakeTimers();
+  try {
+    const samples: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const delay = () => new Promise<void>(resolve => setTimeout(resolve, 1050 + i * 10));
+      const host = fakeHost({
+        fetchArtifacts: async () => { await delay(); return []; },
+        fetchPendingDecisions: async () => { await delay(); return { ok: true, data: { decisions: [] } }; },
+        fetchWorkspaces: vi.fn(async () => { await delay(); return []; }),
+      });
+      const start = Date.now();
+      const pending = handlePanelSnapshot(host, { view: 'workspaces' }).then(result => {
+        expect(result.isError).not.toBe(true);
+        samples.push(Date.now() - start);
+      });
+      await vi.runAllTimersAsync();
+      await pending;
+      expect(host.fetchWorkspaces).toHaveBeenCalledOnce();
+    }
+    expect(samples).toHaveLength(20);
+    expect(Math.min(...samples)).toBeGreaterThanOrEqual(1050);
+    expect(samples.sort((a, b) => a - b)[18]).toBeLessThan(2000);
+  } finally { vi.useRealTimers(); }
+});

@@ -2356,9 +2356,13 @@ export class OrgXMcp extends McpAgent<
    * silently guess and scaffold into the wrong place.
    */
   private async inferSessionWorkspace(
-    userId?: string | null
+    userId?: string | null,
+    receiptList = false
   ): Promise<{ id: string; name: string | null } | null> {
-    const appWorkspace = await this.fetchClientBootstrapWorkspace(userId);
+    // The personal API-key bootstrap cannot bind a signed service reader.
+    // For receipt lists use the same scoped, unambiguous collection fallback.
+    const appWorkspace = receiptList && this.env?.ORGX_INTERNAL_SECRET && userId && !this.delegationClaims().runId
+      ? null : await this.fetchClientBootstrapWorkspace(userId);
     if (appWorkspace) return appWorkspace;
 
     try {
@@ -3654,7 +3658,9 @@ export class OrgXMcp extends McpAgent<
     message: string;
   }): Promise<{ data: Record<string, unknown>; message: string }> {
     const trigger = INJECTION_TRIGGERS[params.toolId];
-    if (!trigger || !params.userId) {
+    // Suggested cross-workspace links are full-view annotations. Evidence
+    // reconciliation runs independently and keeps its normal deadline.
+    if (!trigger || !params.userId || (params.toolId === 'get_initiative_pulse' && params.args.view === 'overview')) {
       return { data: params.data, message: params.message };
     }
 
@@ -8349,7 +8355,7 @@ export class OrgXMcp extends McpAgent<
           const workspaceId =
             (typeof input.workspace_id === 'string' && input.workspace_id) ||
             this.sessionContext?.workspaceId ||
-            (needsWorkspace ? (await this.inferSessionWorkspace(this.props?.userId ?? this.sessionAuth?.userId ?? null))?.id : undefined) ||
+            (needsWorkspace ? (await this.inferSessionWorkspace(this.props?.userId ?? this.sessionAuth?.userId ?? null, tool.id === 'orgx_list_work_receipts'))?.id : undefined) ||
             undefined;
           const raw = await executeReceiptOperation(tool.id, input, {
             workspaceId,

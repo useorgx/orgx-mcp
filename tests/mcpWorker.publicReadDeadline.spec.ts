@@ -96,7 +96,7 @@ it('limits onboarding in both response channels even against a full-context API 
   expect(api.json).toHaveBeenCalledTimes(2);
 });
 
-it('drops stalled suggestions at 200ms but preserves the reconciliation window', async () => {
+it('skips overview suggestions but preserves the reconciliation window', async () => {
   const worker = workerFixture();
   const data = { initiative_id: 'current', progress_pct: 73 };
   const input = { toolId: 'get_initiative_pulse', args: { view: 'overview' }, userId: 'reader', data, message: 'Current' };
@@ -115,9 +115,9 @@ it('drops stalled suggestions at 200ms but preserves the reconciliation window',
       worker.maybeEnrichWithRelatedContext(input),
       worker.maybeEnrichWithArtifactProof(input),
     ]);
-    expect(signals).toHaveLength(2);
+    expect(signals).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(200);
-    expect(signals.map(signal => signal.aborted)).toEqual([true, false]);
+    expect(signals.map(signal => signal.aborted)).toEqual([false]);
     await vi.advanceTimersByTimeAsync(3800);
     expect(signals.every(signal => signal.aborted)).toBe(true);
     await expect(pending).resolves.toEqual([{ data, message: 'Current' }, data]);
@@ -125,4 +125,16 @@ it('drops stalled suggestions at 200ms but preserves the reconciliation window',
     api.json.mockReset();
     vi.useRealTimers();
   }
+});
+
+it('uses only the scoped workspace list on signed interactive receipt reads', async () => {
+  const worker = workerFixture();
+  worker.env.ORGX_INTERNAL_SECRET = 'test';
+  worker.delegationClaims = () => ({});
+  worker.fetchClientBootstrapWorkspace = vi.fn(async () => null);
+  worker.fetchEntityCollection = vi.fn(async () => [{ id: 'first' }, { id: 'second' }]);
+  expect(await worker.inferSessionWorkspace('reader', true)).toBeNull();
+  expect(worker.fetchClientBootstrapWorkspace).not.toHaveBeenCalled();
+  await worker.inferSessionWorkspace('reader');
+  expect(worker.fetchClientBootstrapWorkspace).toHaveBeenCalledOnce();
 });
