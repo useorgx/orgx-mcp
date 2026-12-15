@@ -164,6 +164,36 @@ describe('inside ChatGPT on a phone', () => {
     };
   }
 
+  it('uses the ChatGPT display API when the host also exposes an SDK but omits its mode list', async () => {
+    const requests: string[] = [];
+    const m = await open({}, snapshot(), (win) => {
+      const host = {
+        userAgent: { device: { type: 'mobile' } }, displayMode: 'inline',
+        async requestDisplayMode({ mode }: { mode: string }) {
+          requests.push(mode);
+          host.displayMode = mode;
+          return { mode };
+        },
+      };
+      Object.assign(win, { openai: host });
+    });
+    expect(doc(m).querySelector('.pn-display')?.getAttribute('data-mode')).toBe('fullscreen');
+    click(m, '.pn-display');
+    await m.flush();
+    expect(requests).toEqual(['fullscreen']);
+    expect(html(m).getAttribute('data-display-mode')).toBe('fullscreen');
+    expect(doc(m).querySelector('.pn-display')).toBeNull();
+  });
+
+  it('respects an explicit inline-only mode list in ChatGPT', async () => {
+    const m = await open({ availableDisplayModes: ['inline'] }, snapshot(), (win) => {
+      Object.assign(win, { openai: {
+        userAgent: { device: { type: 'mobile' } }, displayMode: 'inline', requestDisplayMode() {},
+      } });
+    });
+    expect(doc(m).querySelector('.pn-display')).toBeNull();
+  });
+
   it('keeps the panel out from under the title bar and the composer, from window.openai', async () => {
     const m = await mountPanel({}, {}, (win) => chatgpt(win));
     mounted.push(m);

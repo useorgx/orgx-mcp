@@ -1280,11 +1280,12 @@
 
   function requestDisplayMode(mode) {
     var activeProtocol = getProtocol();
-    if (activeProtocol === 'chatgpt') {
-      if (global.openai && global.openai.requestDisplayMode) {
-        return Promise.resolve(global.openai.requestDisplayMode({ mode: mode }));
-      }
-      return Promise.resolve(null);
+    // In a hybrid ChatGPT iframe the MCP bridge may still be connecting.
+    // Invoke the host method synchronously within the user's tap.
+    if ((activeProtocol === 'chatgpt' || chatGptActionsFallback) &&
+        global.openai && typeof global.openai.requestDisplayMode === 'function') {
+      try { return Promise.resolve(global.openai.requestDisplayMode({ mode: mode })); }
+      catch (error) { return Promise.reject(error); }
     }
     if (activeProtocol === 'mcp-apps-sdk' || activeProtocol === 'mcp-apps') {
       return getBridge(activeProtocol === 'mcp-apps-sdk').requestDisplayMode(mode);
