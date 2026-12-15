@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-15T15:58:34.484Z",
-  "sourceHash": "048ec843ac8cc4ac",
+  "generatedAt": "2026-12-15T19:18:51.496Z",
+  "sourceHash": "376eed9f3b9e37d3",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -19876,7 +19876,9 @@
             "description": "Required idempotency key for this write. Generate one stable value per intended change (for example \"<client>:<operation>:<uuid>\") and resend the same key with identical input when retrying after a timeout or unknown outcome; OrgX applies the write at most once and replays the original result. Use a new key for a different change; reusing a key with different input is rejected."
           },
           "session_id": {
-            "$ref": "#/properties/id"
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional OrgX conversation-session context."
           }
         },
         "required": [
