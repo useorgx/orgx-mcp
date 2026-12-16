@@ -65,3 +65,19 @@ export function withRequestToolProfile<Environment, Context>(
     },
   };
 }
+
+/** Claude's directory requires a query-free URL. Pin the profile after OAuth
+ * validates /claude, then reuse the existing Streamable HTTP transport. */
+export function claudeDirectoryHandler<Environment, Context>(
+  handler: RequestHandler<Environment, Context>
+): RequestHandler<Environment, Context> {
+  return {
+    async fetch(request, env, ctx) {
+      const url = new URL(request.url);
+      if (url.pathname !== '/claude') return new Response(null, { status: 404 });
+      url.pathname = '/mcp';
+      url.searchParams.set('profile', 'claude-directory');
+      return handler.fetch(new Request(url, request), env, ctx);
+    },
+  };
+}
