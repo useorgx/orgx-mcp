@@ -731,13 +731,31 @@ export class OrgXMcp extends McpAgent<
   Record<string, never>,
   OrgXMcpProps
 > {
+  private _cachedSessionContract?: SessionToolContract;
+  private _cachedStoredProps?: OrgXMcpProps;
+
+  private async loadSessionBindingState(): Promise<{
+    stored: SessionToolContract | undefined;
+    initialized: unknown;
+    previous: OrgXMcpProps | undefined;
+  }> {
+    const [stored, initialized, previous] = await Promise.all([
+      this._cachedSessionContract !== undefined
+        ? Promise.resolve(this._cachedSessionContract)
+        : this.ctx.storage.get<SessionToolContract>(SESSION_TOOL_CONTRACT_KEY),
+      this.getInitializeRequest(),
+      this._cachedStoredProps !== undefined
+        ? Promise.resolve(this._cachedStoredProps)
+        : this.ctx.storage.get<OrgXMcpProps>('props'),
+    ]);
+    if (stored) this._cachedSessionContract = stored;
+    if (previous) this._cachedStoredProps = previous;
+    return { stored, initialized, previous };
+  }
+
   /** The SDK persists props on every transport reconnect; keep discovery stable. */
   async updateProps(props?: OrgXMcpProps) {
-    const [stored, initialized, previous] = await Promise.all([
-      this.ctx.storage.get<SessionToolContract>(SESSION_TOOL_CONTRACT_KEY),
-      this.getInitializeRequest(),
-      this.ctx.storage.get<OrgXMcpProps>('props'),
-    ]);
+    const { stored, initialized, previous } = await this.loadSessionBindingState();
     if (previous?.userId) assertMcpSessionIdentity(previous.userId, props?.userId);
     if ((initialized || stored) && previous?.userId) assertMcpSessionGrant(previous, props ?? {});
     const binding = selectSessionToolContract({
@@ -747,15 +765,33 @@ export class OrgXMcp extends McpAgent<
     if (props?.toolProfileExplicit && stored && props.profile !== binding.profile) {
       throw new McpSessionProfileConflictError();
     }
-    if (!stored) await this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, binding);
-    await super.updateProps({ ...props, profile: binding.profile, operationContractVersion: binding.contract_version });
+    const nextProps: OrgXMcpProps = {
+      ...props,
+      profile: binding.profile,
+      operationContractVersion: binding.contract_version,
+    };
+    const contractWrite = !stored
+      ? this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, binding).then(() => {
+          this._cachedSessionContract = binding;
+        })
+      : undefined;
+    const propsChanged =
+      !previous || JSON.stringify(previous) !== JSON.stringify(nextProps);
+    if (propsChanged) {
+      await Promise.all([
+        contractWrite,
+        super.updateProps(nextProps).then(() => {
+          this._cachedStoredProps = nextProps;
+        }),
+      ]);
+    } else {
+      if (contractWrite) await contractWrite;
+      this.props = nextProps;
+    }
   }
   /** Trusted transport lookup; clients cannot choose another session's identity or profile. */
   async getSessionToolContract(authenticatedGrant: SessionAuthenticatedGrant): Promise<SessionToolContract | null> {
-    const [initialized, previous, stored] = await Promise.all([
-      this.getInitializeRequest(), this.ctx.storage.get<OrgXMcpProps>('props'),
-      this.ctx.storage.get<SessionToolContract>(SESSION_TOOL_CONTRACT_KEY),
-    ]);
+    const { initialized, previous, stored } = await this.loadSessionBindingState();
     // Native SSE never persists the SDK initializeRequest. Its existing actor
     // props still bind the session before any message can reach its warm registry.
     if (!initialized && !previous?.userId) return null;
@@ -767,9 +803,9 @@ export class OrgXMcp extends McpAgent<
       internalRun: previous.authSource === 'run_token',
     });
   }
-  // Initial McpServer — recreated in init() on each DO wake cycle
-  // because MCP SDK 1.26+ prevents reconnecting an already-connected instance.
-  server = createInstrumentedMcpServer();
+  // Initialized in init() on each DO wake cycle (MCP SDK 1.26+ prevents
+  // reconnecting an already-connected server instance).
+  server!: McpServer;
 
   // SQLite storage for persistent session auth (survives DO resets/deployments)
   // Note: Named sessionSql to avoid shadowing the base class's sql() tagged template method
@@ -1659,10 +1695,8 @@ export class OrgXMcp extends McpAgent<
   private async _doInit() {
     // RPC wake paths can load SDK props without onStart. Fresh initialization
     // is pure here; the real SDK updateProps path owns initial persistence.
-    const [storedContract, initializeRequest, previousProps] = await Promise.all([
-      this.ctx.storage.get<SessionToolContract>(SESSION_TOOL_CONTRACT_KEY),
-      this.getInitializeRequest(), this.ctx.storage.get<OrgXMcpProps>('props'),
-    ]);
+    const { stored: storedContract, initialized: initializeRequest, previous: previousProps } =
+      await this.loadSessionBindingState();
     if (previousProps?.userId) assertMcpSessionIdentity(previousProps.userId, this.props?.userId);
     if ((initializeRequest || storedContract) && previousProps?.userId) assertMcpSessionGrant(previousProps, this.props ?? {});
     const contract = selectSessionToolContract({
@@ -1675,7 +1709,11 @@ export class OrgXMcp extends McpAgent<
 
     // Restore authenticated scope before constructing the wake's SDK server.
     await Promise.all([
-      !storedContract && initializeRequest ? this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, contract) : undefined,
+      !storedContract && initializeRequest
+        ? this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, contract).then(() => {
+            this._cachedSessionContract = contract;
+          })
+        : undefined,
       this.loadSessionAuth(),
       this.loadSessionContext(),
       this.loadMcpActivationState(),
@@ -1743,6 +1781,7 @@ export class OrgXMcp extends McpAgent<
         ? this.props.initiative_id
         : undefined;
 
+    const initWrites: Promise<unknown>[] = [];
     if ((propsWorkspaceId && propsWorkspaceId !== this.sessionContext.workspaceId) ||
         (propsInitiativeId && propsInitiativeId !== this.sessionContext.initiativeId)) {
       this.sessionContext = {
@@ -1750,7 +1789,7 @@ export class OrgXMcp extends McpAgent<
         ...(propsWorkspaceId ? { workspaceId: propsWorkspaceId } : {}),
         ...(propsInitiativeId ? { initiativeId: propsInitiativeId } : {}),
       };
-      await this.saveSessionContext();
+      initWrites.push(this.saveSessionContext());
     }
 
     // Then, update from props if user authenticated with a new token
@@ -1788,7 +1827,7 @@ export class OrgXMcp extends McpAgent<
           email: this.props.email ?? this.sessionAuth.email, // prefer props email, preserve existing
           authenticatedAt: Date.now(),
         };
-        await this.saveSessionAuth();
+        initWrites.push(this.saveSessionAuth());
         if (!this.isDirectoryReviewProfile()) {
           console.info('[mcp:session] User authenticated, stored in session', {
             userId: this.props.userId,
@@ -1799,12 +1838,16 @@ export class OrgXMcp extends McpAgent<
       }
     }
 
+    // Overlap synchronous tool/resource/prompt registration with DO storage writes.
     this.registerTools();
     // A scoped run token (oxrun2) is granted tools by name and nothing else:
     // resources and prompts would read OrgX data outside that grant.
     if (!this.hasScopedRunToken()) {
       this.registerResources();
       this.registerPrompts();
+    }
+    if (initWrites.length > 0) {
+      await Promise.all(initWrites);
     }
   }
 
@@ -2563,19 +2606,26 @@ export class OrgXMcp extends McpAgent<
     args?: Record<string, unknown>
   ): Promise<CallToolResult> {
     try {
-      const result = await runner();
-      if (
+      const skipDecorations =
         this.isDirectoryReviewProfile() ||
-        this.isSubmittedInformationalToolExecution(toolId)
-      ) {
+        this.isSubmittedInformationalToolExecution(toolId);
+      const now = new Date().toISOString();
+      const shouldShowReentry =
+        !skipDecorations &&
+        shouldShowWelcomeBack({
+          state: this.mcpSessionReentryState,
+          now,
+        });
+      // Overlap the returning-session welcome-back pulse fetch with the tool
+      // call itself so returning sessions do not pay a serial HTTP hop.
+      const reentryBlockPromise = shouldShowReentry
+        ? this.buildWelcomeBackBlock(this.resolveUserId()).catch(() => null)
+        : null;
+      const result = await runner();
+      if (skipDecorations) {
         return result;
       }
 
-      const now = new Date().toISOString();
-      const shouldShowReentry = shouldShowWelcomeBack({
-        state: this.mcpSessionReentryState,
-        now,
-      });
       let leadingBlock:
         | {
             type: 'text';
@@ -2583,8 +2633,8 @@ export class OrgXMcp extends McpAgent<
           }
         | null = null;
 
-      if (shouldShowReentry) {
-        leadingBlock = await this.buildWelcomeBackBlock(this.resolveUserId());
+      if (reentryBlockPromise) {
+        leadingBlock = await reentryBlockPromise;
         this.mcpSessionReentryState = recordWelcomeBackShown(
           this.mcpSessionReentryState,
           now
@@ -8356,7 +8406,14 @@ export class OrgXMcp extends McpAgent<
           // Validation takes a document, not a workspace: no inference, no read.
           const needsWorkspace = tool.id !== 'orgx_validate_work_receipt';
           const actor = this.props?.userId ?? this.sessionAuth?.userId ?? null;
-          const infer = async () => (await this.inferSessionWorkspace(actor, tool.id === 'orgx_list_work_receipts'))?.id;
+          const infer = async () => {
+            const inferred = (await this.inferSessionWorkspace(actor, tool.id === 'orgx_list_work_receipts'))?.id;
+            if (inferred && !this.sessionContext?.workspaceId) {
+              this.sessionContext = { ...this.sessionContext, workspaceId: inferred };
+              this.ctx?.waitUntil?.(this.saveSessionContext().catch(() => undefined));
+            }
+            return inferred;
+          };
           const implicitList = tool.id === 'orgx_list_work_receipts' && !input.kind && (!input.view || input.view === 'receipts')
             && actor && this.env?.ORGX_INTERNAL_SECRET && !this.delegationClaims().runId;
           const workspaceId =
@@ -8369,6 +8426,15 @@ export class OrgXMcp extends McpAgent<
             request: (path, init) => this.requestPublicOperation(
               tool.id === 'orgx_get_work_receipt' || tool.id === 'orgx_list_work_receipts' ? `${path}${path.includes('?') ? '&' : '?'}widget_meta=1` : path, init),
           });
+          if (
+            raw.ok === true &&
+            typeof raw.workspace_id === 'string' &&
+            raw.workspace_id &&
+            !this.sessionContext?.workspaceId
+          ) {
+            this.sessionContext = { ...this.sessionContext, workspaceId: raw.workspace_id };
+            this.ctx?.waitUntil?.(this.saveSessionContext().catch(() => undefined));
+          }
           const result = directResult(raw);
           if (tool.id !== 'orgx_list_work_receipts' || input.detail === 'full' || raw.ok !== true) return result;
           const rows = Array.isArray(raw.results) ? raw.results : Array.isArray(raw.items) ? raw.items : null;
@@ -15775,6 +15841,11 @@ function attachRequestSourceClient(
   context.props = { ...(context.props ?? {}), sourceClient };
 }
 
+const prefetchedEdgeRateLimits = new WeakMap<
+  ExecutionContext,
+  Promise<ReturnType<typeof checkEdgeRateLimit> extends Promise<infer T> ? T : never>
+>();
+
 const rateLimitedHttpHandler = {
   async fetch(
     request: Request,
@@ -15782,7 +15853,11 @@ const rateLimitedHttpHandler = {
     ctx: ExecutionContext
   ): Promise<Response> {
     attachRequestSourceClient(request, ctx);
-    const rateLimit = await checkEdgeRateLimit(request, env);
+    const props = (ctx as unknown as { props?: OrgXMcpProps }).props;
+    const prefetched = prefetchedEdgeRateLimits.get(ctx);
+    prefetchedEdgeRateLimits.delete(ctx);
+    const rateLimit = await (prefetched ??
+      checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
     if (!rateLimit.allowed) {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
     }
@@ -15855,7 +15930,11 @@ const rateLimitedSseHandler = {
     ctx: ExecutionContext
   ): Promise<Response> {
     attachRequestSourceClient(request, ctx);
-    const rateLimit = await checkEdgeRateLimit(request, env);
+    const props = (ctx as unknown as { props?: OrgXMcpProps }).props;
+    const prefetched = prefetchedEdgeRateLimits.get(ctx);
+    prefetchedEdgeRateLimits.delete(ctx);
+    const rateLimit = await (prefetched ??
+      checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
     if (!rateLimit.allowed) {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
     }
@@ -15905,6 +15984,16 @@ function observeVerifiedMcpTransport(handler: typeof profileAwareHttpHandler) {
   return {
     fetch(request: Request, env: Env, ctx: ExecutionContext) {
       const props = (ctx as ExecutionContext & { props?: OrgXMcpProps }).props;
+      // Overlap Upstash edge rate-limit check with the DO session contract
+      // preflight inside handleMcpRequest so they don't serialize on every call.
+      if (request.method !== 'OPTIONS') {
+        const limitPromise = checkEdgeRateLimit(request, env, {
+          verifiedUserId: props?.userId,
+        });
+        // Prevent unhandled rejection if handleMcpRequest exits early (e.g. 403/409).
+        limitPromise.catch(() => undefined);
+        prefetchedEdgeRateLimits.set(ctx, limitPromise);
+      }
       return handleMcpRequest(request, env, ctx, handler, async () => ({
         userId: props?.userId, orgxUserId: props?.orgxUserId,
         pairingAttemptId: props?.pairingAttemptId, telemetryOptOut: props?.telemetryOptOut,

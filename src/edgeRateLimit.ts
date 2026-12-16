@@ -322,7 +322,8 @@ async function checkLimitBucket(params: {
 
 export async function checkEdgeRateLimit(
   request: Request,
-  env: RateLimitEnv
+  env: RateLimitEnv,
+  options?: { verifiedUserId?: string | null }
 ): Promise<RateLimitDecision> {
   const startedAt = performance.now();
   if (request.method === 'OPTIONS') {
@@ -381,7 +382,9 @@ export async function checkEdgeRateLimit(
   }
 
   const identityStartedAt = performance.now();
-  const userId = await resolveUserIdFromToken(token, env);
+  const preVerifiedUserId = options?.verifiedUserId?.trim() || null;
+  const userId =
+    preVerifiedUserId ?? (await resolveUserIdFromToken(token, env));
   const identityMs = durationMs(identityStartedAt);
   const billingStartedAt = performance.now();
   const { tier } = await resolveBillingPlanContext(env, userId);
