@@ -1202,13 +1202,14 @@ export function withSseKeepAlive(
 
   const encoder = new TextEncoder();
   const reader = response.body.getReader();
+  let timer: ReturnType<typeof setInterval> | undefined;
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       // Send an initial comment so clients see data immediately.
       controller.enqueue(encoder.encode(':\n\n'));
 
-      const timer = setInterval(() => {
+      timer = setInterval(() => {
         try {
           controller.enqueue(encoder.encode(':\n\n'));
         } catch {
@@ -1226,7 +1227,7 @@ export function withSseKeepAlive(
         } catch {
           // ignore stream errors (client disconnects, etc.)
         } finally {
-          clearInterval(timer);
+          if (timer !== undefined) clearInterval(timer);
           try {
             controller.close();
           } catch {
@@ -1236,6 +1237,10 @@ export function withSseKeepAlive(
       };
 
       void pump();
+    },
+    cancel() {
+      if (timer !== undefined) clearInterval(timer);
+      void reader.cancel().catch(() => undefined);
     },
   });
 
