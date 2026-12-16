@@ -111,8 +111,8 @@
     },
     "artifact-review": {
       "file": "public/widgets/artifact-review.html",
-      "bytes": 122693,
-      "hash": "a7b01579edf6",
+      "bytes": 122727,
+      "hash": "6d42eb97e3f5",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -151,8 +151,8 @@
     },
     "decisions": {
       "file": "public/widgets/decisions.html",
-      "bytes": 177589,
-      "hash": "9a2bb716771e",
+      "bytes": 175332,
+      "hash": "590ec890ce37",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -523,8 +523,8 @@
     },
     "task-spawned": {
       "file": "public/widgets/task-spawned.html",
-      "bytes": 57223,
-      "hash": "0b4c9ce9ab6c",
+      "bytes": 61607,
+      "hash": "1fa54e615cf5",
       "primaryRgb": "99,102,241",
       "sharedRefs": [
         "shared/agent-identity.js",
