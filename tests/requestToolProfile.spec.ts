@@ -8,6 +8,7 @@ import serverManifest from '../server.json';
 import { getPublicOperationContract, getPublicOperationContracts } from '../src/publicOperationContracts';
 import { getClaudeDirectoryToolContract } from '../src/claudeDirectoryTools';
 import {
+  claudeDirectoryHandler,
   ORGX_TOOL_PROFILE_HEADER,
   withRequestToolProfile,
 } from '../src/requestToolProfile';
@@ -278,5 +279,23 @@ describe('request tool-profile propagation', () => {
     );
     expect(body.result.tools.map((tool) => tool.name)).toContain('orgx_write');
     expect(body.result.tools.map((tool) => tool.name)).toContain('orgx_create_task');
+  });
+});
+
+describe('Claude directory endpoint', () => {
+  it.each(['', '?profile=full'])('pins the profile and keeps the verified context %s', async (suffix) => {
+    const handler = claudeDirectoryHandler(withRequestToolProfile<undefined, TestContext>({
+      async fetch(request, _env, ctx) {
+        expect(request.url).toBe('https://mcp.useorgx.com/mcp?profile=claude-directory');
+        expect(request.headers.get('mcp-session-id')).toBe('example');
+        expect(ctx.props).toMatchObject({ profile: 'claude-directory', scope: ['read'] });
+        return new Response(await request.text());
+      },
+    }));
+    const response = await handler.fetch(new Request('https://mcp.useorgx.com/claude' + suffix, {
+      method: 'POST', body: 'payload',
+      headers: { 'mcp-session-id': 'example', [ORGX_TOOL_PROFILE_HEADER]: 'extended' },
+    }), undefined, { props: { scope: ['read'] } });
+    expect(await response.text()).toBe('payload');
   });
 });

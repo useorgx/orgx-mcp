@@ -114,7 +114,7 @@ import {
 import { buildSearchDiagnosticsContext, handleSearchWidgetDiagnostics } from './searchWidgetDiagnostics';
 import { buildWidgetTelemetryContext, handleWidgetTelemetry, type WidgetTelemetryReport } from './widgetTelemetry';
 import type { PanelSnapshotObservation } from './panelSurface';
-import { withRequestToolProfile } from './requestToolProfile';
+import { claudeDirectoryHandler, withRequestToolProfile } from './requestToolProfile';
 import {
   buildMcpTransportExceptionResponse,
   handleMcpRequest,
@@ -15938,6 +15938,7 @@ const oauthProvider = createSmokeRegistrationProvider<Env>({
   apiHandlers: {
     '/mcp': observedHttpHandler,
     '/sse': observedSseHandler,
+    '/claude': claudeDirectoryHandler(observedHttpHandler),
   },
   defaultHandler: authHandler,
   authorizeEndpoint: '/authorize',
@@ -16103,6 +16104,7 @@ const worker = {
 
     const isMcpTransportRoute =
       requestUrl.pathname === '/mcp' ||
+      requestUrl.pathname === '/claude' ||
       requestUrl.pathname === '/sse' ||
       requestUrl.pathname === '/sse/message' ||
       /^\/v1\/[^/]+\/servers\/[^/]+\/?$/.test(requestUrl.pathname) ||
