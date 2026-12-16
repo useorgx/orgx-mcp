@@ -2412,15 +2412,36 @@ export class OrgXMcp extends McpAgent<
    * caller should then surface a clear "pick a workspace" error rather than
    * silently guess and scaffold into the wrong place.
    */
+  private _inferredWorkspaceCache?: {
+    cacheKey: string;
+    workspace: { id: string; name: string | null };
+    expiresAt: number;
+  };
+
   private async inferSessionWorkspace(
     userId?: string | null,
     receiptList = false
   ): Promise<{ id: string; name: string | null } | null> {
+    const cacheKey = `${userId ?? ''}:${receiptList ? '1' : '0'}`;
+    if (
+      this._inferredWorkspaceCache &&
+      this._inferredWorkspaceCache.cacheKey === cacheKey &&
+      this._inferredWorkspaceCache.expiresAt > Date.now()
+    ) {
+      return this._inferredWorkspaceCache.workspace;
+    }
     // The personal API-key bootstrap cannot bind a signed service reader.
     // For receipt lists use the same scoped, unambiguous collection fallback.
     const appWorkspace = receiptList && this.env?.ORGX_INTERNAL_SECRET && userId && !this.delegationClaims().runId
       ? null : await this.fetchClientBootstrapWorkspace(userId);
-    if (appWorkspace) return appWorkspace;
+    if (appWorkspace) {
+      this._inferredWorkspaceCache = {
+        cacheKey,
+        workspace: appWorkspace,
+        expiresAt: Date.now() + 60_000,
+      };
+      return appWorkspace;
+    }
 
     try {
       const workspaces = await this.fetchEntityCollection({
@@ -2430,10 +2451,16 @@ export class OrgXMcp extends McpAgent<
       });
       const fallback = pickBootstrapWorkspaceFallback(workspaces);
       if (fallback?.workspaceId) {
-        return {
+        const resolved = {
           id: fallback.workspaceId,
           name: fallback.workspaceName ?? null,
         };
+        this._inferredWorkspaceCache = {
+          cacheKey,
+          workspace: resolved,
+          expiresAt: Date.now() + 60_000,
+        };
+        return resolved;
       }
     } catch (error) {
       console.warn('[mcp:workspace] inference fallback skipped', {
@@ -3495,14 +3522,7 @@ export class OrgXMcp extends McpAgent<
           { briefSources: true, relations: 0 },
           actor(userId())
         ),
-      inferWorkspace: async () => {
-        const inferred = await this.inferSessionWorkspace(userId(), true);
-        if (inferred?.id && !this.sessionContext?.workspaceId) {
-          this.sessionContext = { ...this.sessionContext, workspaceId: inferred.id };
-          this.ctx?.waitUntil?.(this.saveSessionContext().catch(() => undefined));
-        }
-        return inferred;
-      },
+      inferWorkspace: () => this.inferSessionWorkspace(userId(), true),
       fetchPendingDecisions: async ({ workspaceId, limit }) => {
         const id = userId();
         const response = await callOrgxApiJson(
