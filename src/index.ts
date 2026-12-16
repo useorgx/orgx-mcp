@@ -1670,11 +1670,12 @@ export class OrgXMcp extends McpAgent<
       requestedProfile: this.props?.profile,
       internalRun: this.props?.authSource === 'run_token',
     });
-    if (!storedContract && initializeRequest) await this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, contract);
+
     this.props = { ...this.props, profile: contract.profile, operationContractVersion: contract.contract_version };
 
     // Restore authenticated scope before constructing the wake's SDK server.
     await Promise.all([
+      !storedContract && initializeRequest ? this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, contract) : undefined,
       this.loadSessionAuth(),
       this.loadSessionContext(),
       this.loadMcpActivationState(),
@@ -1742,21 +1743,12 @@ export class OrgXMcp extends McpAgent<
         ? this.props.initiative_id
         : undefined;
 
-    if (propsWorkspaceId && propsWorkspaceId !== this.sessionContext.workspaceId) {
+    if ((propsWorkspaceId && propsWorkspaceId !== this.sessionContext.workspaceId) ||
+        (propsInitiativeId && propsInitiativeId !== this.sessionContext.initiativeId)) {
       this.sessionContext = {
         ...this.sessionContext,
-        workspaceId: propsWorkspaceId,
-      };
-      await this.saveSessionContext();
-    }
-
-    if (
-      propsInitiativeId &&
-      propsInitiativeId !== this.sessionContext.initiativeId
-    ) {
-      this.sessionContext = {
-        ...this.sessionContext,
-        initiativeId: propsInitiativeId,
+        ...(propsWorkspaceId ? { workspaceId: propsWorkspaceId } : {}),
+        ...(propsInitiativeId ? { initiativeId: propsInitiativeId } : {}),
       };
       await this.saveSessionContext();
     }

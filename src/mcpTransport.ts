@@ -172,7 +172,7 @@ async function normalizeRequestBody(request: Request, profile: string, selectedT
   toolCalls?: McpToolCallTelemetry[];
   isBatch?: boolean;
   initializeClientInfo?: McpHandshakeClientInfo;
-  setup?: 'initialize' | 'tools/list' | 'notifications/initialized';
+  setup?: 'resources/read' | 'initialize' | 'tools/list' | 'notifications/initialized';
 }> {
   // Only process POST requests with JSON body
   if (request.method !== 'POST') return { request };
@@ -192,7 +192,7 @@ async function normalizeRequestBody(request: Request, profile: string, selectedT
     }
 
     const method = isBatch ? undefined : asRecord(body).method;
-    if (method === 'tools/list' || method === 'notifications/initialized' || method === 'initialize') {
+    if (method === 'resources/read' || method === 'tools/list' || method === 'notifications/initialized' || method === 'initialize') {
       return { request, setup: method };
     }
     const toolCalls: McpToolCallTelemetry[] = [];
