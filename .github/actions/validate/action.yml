@@ -47,6 +47,10 @@ runs:
       shell: bash
       run: pnpm install --frozen-lockfile
 
+    - name: Check latency budgets and read-only operator tools
+      shell: bash
+      run: node --test scripts/latency/latency.test.mjs
+
     - name: Refresh widget build version
       # `pnpm exec tsc` skips the package pretype-check hook. Regenerate the
       # asset hash here so validation and deployment use the widget we ship.

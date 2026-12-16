@@ -1742,21 +1742,14 @@ export class OrgXMcp extends McpAgent<
         ? this.props.initiative_id
         : undefined;
 
-    if (propsWorkspaceId && propsWorkspaceId !== this.sessionContext.workspaceId) {
+    // Persist the final scope once. Never publish an intermediate workspace
+    // paired with the previous initiative during a dual-scope initialization.
+    if ((propsWorkspaceId && propsWorkspaceId !== this.sessionContext.workspaceId) ||
+        (propsInitiativeId && propsInitiativeId !== this.sessionContext.initiativeId)) {
       this.sessionContext = {
         ...this.sessionContext,
-        workspaceId: propsWorkspaceId,
-      };
-      await this.saveSessionContext();
-    }
-
-    if (
-      propsInitiativeId &&
-      propsInitiativeId !== this.sessionContext.initiativeId
-    ) {
-      this.sessionContext = {
-        ...this.sessionContext,
-        initiativeId: propsInitiativeId,
+        ...(propsWorkspaceId ? { workspaceId: propsWorkspaceId } : {}),
+        ...(propsInitiativeId ? { initiativeId: propsInitiativeId } : {}),
       };
       await this.saveSessionContext();
     }
