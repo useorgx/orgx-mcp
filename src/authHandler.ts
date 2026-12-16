@@ -878,7 +878,10 @@ export const authHandler = {
     // so directory reviewers can validate the live metadata directly.
     // =========================================================================
     if (request.method === 'GET' && url.pathname === '/server.json') {
-      const cache = (caches as unknown as { default?: Cache }).default;
+      const cache =
+        typeof caches !== 'undefined'
+          ? (caches as unknown as { default?: Cache }).default
+          : undefined;
       const cacheKey = new Request(url.toString(), { method: 'GET' });
       if (cache) {
         const hit = await cache.match(cacheKey);
@@ -893,7 +896,7 @@ export const authHandler = {
         })
       );
       if (cache) {
-        ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => undefined));
+        ctx?.waitUntil?.(cache.put(cacheKey, response.clone()).catch(() => undefined));
       }
       return response;
     }
