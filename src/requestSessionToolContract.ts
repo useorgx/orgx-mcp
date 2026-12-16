@@ -21,7 +21,7 @@ export async function resolveRequestSessionToolContract(
     // initializing a registry before the authenticated grant has been checked.
     // Leave naming, props persistence, and transport initialization to the SDK.
     const objects = namespace as Pick<DurableObjectNamespace, 'idFromName' | 'get'>;
-    return objects.get(objects.idFromName(name)) as unknown as SessionContractStub;
+    return objects.get(objects.idFromName(name), { locationHint: 'weur' }) as unknown as SessionContractStub;
   }
 ): Promise<SessionToolContract | null> {
   const url = new URL(request.url);
