@@ -3495,7 +3495,14 @@ export class OrgXMcp extends McpAgent<
           { briefSources: true, relations: 0 },
           actor(userId())
         ),
-      inferWorkspace: () => this.inferSessionWorkspace(userId()),
+      inferWorkspace: async () => {
+        const inferred = await this.inferSessionWorkspace(userId(), true);
+        if (inferred?.id && !this.sessionContext?.workspaceId) {
+          this.sessionContext = { ...this.sessionContext, workspaceId: inferred.id };
+          this.ctx?.waitUntil?.(this.saveSessionContext().catch(() => undefined));
+        }
+        return inferred;
+      },
       fetchPendingDecisions: async ({ workspaceId, limit }) => {
         const id = userId();
         const response = await callOrgxApiJson(
@@ -8467,7 +8474,7 @@ export class OrgXMcp extends McpAgent<
           const needsWorkspace = tool.id !== 'orgx_validate_work_receipt';
           const actor = this.props?.userId ?? this.sessionAuth?.userId ?? null;
           const infer = async () => {
-            const inferred = (await this.inferSessionWorkspace(actor, tool.id === 'orgx_list_work_receipts'))?.id;
+            const inferred = (await this.inferSessionWorkspace(actor, tool.id !== 'orgx_submit_work_receipt'))?.id;
             if (inferred && !this.sessionContext?.workspaceId) {
               this.sessionContext = { ...this.sessionContext, workspaceId: inferred };
               this.ctx?.waitUntil?.(this.saveSessionContext().catch(() => undefined));
@@ -15935,6 +15942,29 @@ Steps:
 const sseHandler = OrgXMcp.serveSSE('/sse');
 const httpHandler = OrgXMcp.serve('/mcp');
 
+/**
+ * Hint newly created OrgXMcp Durable Objects into Western Europe (`weur`)
+ * next to the European OrgX API origin (`useorgx.com`), cutting ~600ms of
+ * transatlantic RTT from every tool API call without changing DO IDs.
+ */
+function withWeurMcpObject(env: Env): Env {
+  const ns = (env as Env & { MCP_OBJECT?: DurableObjectNamespace })?.MCP_OBJECT;
+  if (!ns || typeof ns !== 'object') return env;
+  const hinted = new Proxy(ns, {
+    get(target, prop, receiver) {
+      if (prop === 'get') {
+        return (
+          id: DurableObjectId,
+          options?: DurableObjectNamespaceGetDurableObjectOptions
+        ) => target.get(id, { locationHint: 'weur', ...options });
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  return { ...env, MCP_OBJECT: hinted } as Env;
+}
+
 function attachRequestSourceClient(
   request: Request,
   ctx: ExecutionContext
@@ -15968,14 +15998,15 @@ const rateLimitedHttpHandler = {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
     }
 
+    const hintedEnv = withWeurMcpObject(env);
     try {
-      const response = await httpHandler.fetch(request, env, ctx);
+      const response = await httpHandler.fetch(request, hintedEnv, ctx);
       return withCorsAndHeaders(response, rateLimit.headers, request);
     } catch (error) {
       const recovery = await recoverDurableObjectTransportRequest(
         request,
         error,
-        (retryRequest) => httpHandler.fetch(retryRequest, env, ctx)
+        (retryRequest) => httpHandler.fetch(retryRequest, hintedEnv, ctx)
       );
       if (recovery.response) {
         console.warn(
@@ -16056,8 +16087,9 @@ const rateLimitedSseHandler = {
         headers: cloned.headers,
         body: cloned.body,
       });
+      const hintedEnv = withWeurMcpObject(env);
       try {
-        const response = await httpHandler.fetch(httpReq, env, ctx);
+        const response = await httpHandler.fetch(httpReq, hintedEnv, ctx);
         return withCorsAndHeaders(response, rateLimit.headers, httpReq);
       } catch (error) {
         Sentry.captureException(error, {
@@ -16074,7 +16106,7 @@ const rateLimitedSseHandler = {
     }
 
     // GET /sse → SSE transport (default behavior)
-    const resp = await sseHandler.fetch(request, env, ctx);
+    const resp = await sseHandler.fetch(request, withWeurMcpObject(env), ctx);
     return withCorsAndHeaders(
       withSseKeepAlive(resp),
       rateLimit.headers,
