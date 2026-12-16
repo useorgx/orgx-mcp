@@ -51,6 +51,16 @@ jobs:
             https://mcp.useorgx.com/healthz >/dev/null
           echo "MCP server healthy"
 
+      - name: Measure warm production latency and flag budget misses
+        env:
+          MCP_BENCHMARK_AUTH_TOKEN: ${{ secrets.MCP_BENCHMARK_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          mode=public
+          if [[ -n "$MCP_BENCHMARK_AUTH_TOKEN" ]]; then mode=all; fi
+          node scripts/latency/run.mjs "$mode" 20 > "$RUNNER_TEMP/orgx-latency.json"
+          node scripts/latency/run.mjs report "$RUNNER_TEMP/orgx-latency.json"
+
       - name: Verify OAuth discovery
         run: |
           set -euo pipefail
