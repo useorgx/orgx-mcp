@@ -32,6 +32,16 @@ import {
 } from './toolDefinitions';
 import { toSkybridgeResourceUri } from './widgetConfig';
 import serverManifest from '../server.json';
+
+let cachedPublishedServerManifestJson: string | null = null;
+function getPublishedServerManifestJson(): string {
+  if (cachedPublishedServerManifestJson === null) {
+    cachedPublishedServerManifestJson = JSON.stringify(
+      buildPublishedManifest(serverManifest)
+    );
+  }
+  return cachedPublishedServerManifestJson;
+}
 import glamaConnectorManifest from '../glama.json';
 import { signSessionToken } from './sessionToken';
 import {
@@ -868,13 +878,24 @@ export const authHandler = {
     // so directory reviewers can validate the live metadata directly.
     // =========================================================================
     if (request.method === 'GET' && url.pathname === '/server.json') {
-      return withCors(
-        Response.json(buildPublishedManifest(serverManifest), {
+      const cache = (caches as unknown as { default?: Cache }).default;
+      const cacheKey = new Request(url.toString(), { method: 'GET' });
+      if (cache) {
+        const hit = await cache.match(cacheKey);
+        if (hit) return hit;
+      }
+      const response = withCors(
+        new Response(getPublishedServerManifestJson(), {
           headers: {
-            'Cache-Control': 'public, max-age=300',
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=300, s-maxage=300',
           },
         })
       );
+      if (cache) {
+        ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => undefined));
+      }
+      return response;
     }
 
     if (request.method === 'GET' && url.pathname === '/.well-known/glama.json') {
