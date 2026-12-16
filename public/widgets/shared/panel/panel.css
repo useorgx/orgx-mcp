@@ -411,18 +411,18 @@
 .pn-list { grid-area: list; min-width: 0; }
 .queue-n { margin-left: 4px; font-weight: 600; color: var(--ox-text-muted); font-variant-numeric: tabular-nums; }
 @container pn (min-width: 700px) {
-  /* Views without the split keep a readable measure. */
-  .panel > :not(.top):not(.pn-split):not(.notice):not(.pn-boot):not(.pn-work):not(.pn-outputs):not(.pn-goals):not(.pn-done):not(.pn-start):not(.ws-menu):not(.pn-skel):not(.pn-calm) { max-width: 760px; }
+  /* Views without the split keep a generous readable measure. */
+  .panel > :not(.top):not(.pn-split):not(.notice):not(.pn-boot):not(.pn-work):not(.pn-outputs):not(.pn-goals):not(.pn-done):not(.pn-start):not(.ws-menu):not(.pn-skel):not(.pn-calm) { max-width: 1080px; }
   .pn-split {
-    grid-template-columns: 320px minmax(0, 1fr); grid-template-rows: auto 1fr;
+    grid-template-columns: clamp(340px, 34%, 480px) minmax(0, 1fr); grid-template-rows: auto 1fr;
     grid-template-areas: "att att" "list detail"; margin: 0 calc(-1 * var(--pn-gutter));
   }
   .pn-att { padding: 0 var(--pn-gutter); border-bottom: 1px solid var(--ox-border); }
   .pn-list { border-right: 1px solid var(--ox-border); padding: 0 var(--pn-gutter); }
   .pn-detail { padding-top: 8px; }
   .pn-att ox-attention-line { margin: 0 calc(-1 * var(--pn-gutter)); }
-  .pn-detail { padding: 0 28px 16px; }
-  .pn-detail > * { max-width: 680px; }
+  .pn-detail { padding: 0 32px 24px; }
+  .pn-detail > * { max-width: 920px; }
   .pn-list .queue-head { margin-top: 12px; }
   /* In the 320px queue the quick actions get their own line under the meta,
      aligned with the text, so nothing overlaps at any title length. */
@@ -719,10 +719,9 @@
 
 /* ── Polish pass: layout, states and motion ─────────────────────────────── */
 
-/* A wide panel (ChatGPT's expanded sidebar) keeps one measure, centred, so the
-   tabs sit over the content they switch rather than a screen-width away. */
+/* Wide panels use the full available width up to a comfortable desktop ceiling. */
 @media (min-width: 1240px) {
-  .panel { max-width: 1200px; margin-inline: auto; }
+  .panel { max-width: 1600px; margin-inline: auto; }
 }
 
 /* Rows that share a title: the line that tells them apart. */
@@ -1341,8 +1340,9 @@ html[data-platform="mobile"] .panel .top::after {
 }
 html[data-platform="mobile"] .panel .top.has-tabs .pn-tabs { border-top-color: color-mix(in srgb, var(--ox-border) 60%, transparent); }
 /* The tour's dim layer covers the whole view; its card never goes under the host's bars (panel-tour.js). */
-/* Full screen on a tablet: one readable measure, centred. */
-html[data-display-mode="fullscreen"] .panel { max-width: 820px; margin-inline: auto; }
+/* Full screen uses the full available viewport width and height instead of clamping to a narrow column. */
+html[data-display-mode="fullscreen"] .panel { max-width: 100%; min-height: 100dvh; margin-inline: auto; }
+html[data-display-mode="fullscreen"] .pn-split { min-height: calc(100dvh - 56px); }
 .pn-display { display: inline-grid; place-items: center; min-width: 44px; padding: 0; }
 .pn-display .pn-ic { width: 18px; height: 18px; }
 /* A finger has no hover: rows show their actions without waiting for one. */

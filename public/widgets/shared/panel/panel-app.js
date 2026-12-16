@@ -1441,6 +1441,13 @@
         acts = '<div class="row-acts">' +
           (c.reject ? '<button type="button" class="mini" data-action="sendback" data-id="' + esc(item.id) + '" aria-label="' + esc(c.reject.label + ': ' + item.title) + '">' + esc(c.reject.label) + '</button>' : '') +
           '<button type="button" class="mini approve" data-action="approve" data-id="' + esc(item.id) + '" aria-label="' + esc(c.approve.label + ': ' + item.title) + '">' + esc(c.approve.label) + '</button></div>';
+      } else if (!tokenFor(item.id) && !(ui.composer && ui.composer.id === item.id)) {
+        // Never leave a queue row with vanished actions when a token is absent or spent:
+        // offer a direct OrgX handoff or open-in-detail recovery button.
+        var handoffLabel = item.decide_in_orgx_reason === 'requester_cannot_approve' ? 'Open in OrgX ↗' : 'Decide in OrgX ↗';
+        acts = item.url
+          ? '<div class="row-acts"><button type="button" class="mini ghost" data-action="open" data-url="' + esc(item.url) + '" aria-label="' + esc(handoffLabel + ': ' + item.title) + '">' + handoffLabel + '</button></div>'
+          : '<div class="row-acts"><button type="button" class="mini ghost" data-action="select" data-id="' + esc(item.id) + '">Review</button></div>';
       }
       var error = ui.actionError && ui.actionError.id === item.id ? actionErrorHtml('flex:1 1 100%') : '';
       // The open decision's send-back note is written in the focus card above;
@@ -3072,7 +3079,10 @@
         }
         if (Object.prototype.hasOwnProperty.call(IN_ORGX_CODES, code)) {
           var reason = code === 'widget_approval_ineligible' ? String(details.reason || '') : IN_ORGX_CODES[code];
+          var resolvedReason = reason || 'lifecycle_required';
           eachCopy(id, function mark(copy) { copy.decide_in_orgx_reason = reason || copy.decide_in_orgx_reason || 'lifecycle_required'; });
+          ui.actionError = { id: id, message: decideInOrgxDetail(resolvedReason), refresh: false };
+          announce('Decide in OrgX: ' + decideInOrgxDetail(resolvedReason));
           render();
           return;
         }
