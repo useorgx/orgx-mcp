@@ -600,6 +600,9 @@ async function callOrgxApiRawImplementation(
         url.toString(),
         upstreamSignal
       ).catch((error) => {
+        if (error instanceof OrgXApiError && error.statusCode === undefined) {
+          throw createApiError(error.message, error.internalDetails, response.status);
+        }
         if (error instanceof OrgXApiError) throw error;
         return 'Unable to read error body';
       });
