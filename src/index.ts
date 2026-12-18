@@ -419,6 +419,7 @@ import {
   expandConsolidatedTool,
 } from './toolDefinitions';
 import { buildToolExecuteBody } from './toolExecuteBody';
+import { projectAgentSignals } from './agentSignals';
 import { createWidgetAssetReader } from './widgetAssetReader';
 import { VERIFIABLE_COMPLETION_ENTITY_TYPES } from './shared/entity';
 import { FLYWHEEL_TOOL_DEFINITIONS } from './flywheelTools';
@@ -4220,8 +4221,9 @@ export class OrgXMcp extends McpAgent<
         // Context contributes only annotations. Keep proof authoritative and
         // never serialize two optional origin waits after a successful read.
         const input = { toolId, args: effectiveArgs, userId: resolvedUserId ?? null, data };
+        const signalsOnly = toolId === 'get_agent_status' && effectiveArgs.view === 'signals';
         const [enrichment, proof] = await Promise.all([
-          this.maybeEnrichWithRelatedContext({ ...input, message }),
+          signalsOnly ? { message, data } : this.maybeEnrichWithRelatedContext({ ...input, message }),
           this.maybeEnrichWithArtifactProof({ ...input, started, readout: result.readout }),
         ]);
         message = enrichment.message;
@@ -4299,6 +4301,13 @@ export class OrgXMcp extends McpAgent<
               : {};
           })(),
         });
+
+        // Signals are for machine readers. Do not construct widget blocks or
+        // issue a live grant. Authorization, metering and evidence ran above.
+        if (signalsOnly) {
+          const status = projectAgentSignals(data, effectiveArgs.workspace_id);
+          return { content: [{ type: 'text', text: status.message }], structuredContent: status };
+        }
 
         // A stream URL is a credential. Deliver it only in widget metadata.
         let liveGrant: Awaited<ReturnType<typeof buildStreamGrant>> = null;
