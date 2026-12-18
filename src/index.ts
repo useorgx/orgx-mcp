@@ -436,6 +436,7 @@ import {
   toWidgetHtmlResourceUri,
 } from './widgetConfig';
 import { checkEdgeRateLimit } from './edgeRateLimit';
+import { createRequestAdmission, type RequestAdmission } from './requestAdmission';
 import { DEFAULT_SKILL_CATALOG } from './skillCatalog';
 import {
   SKILL_PROMPT_TEMPLATE_SAFETY_DESCRIPTION,
@@ -15997,22 +15998,16 @@ function attachRequestSourceClient(
   context.props = { ...(context.props ?? {}), sourceClient };
 }
 
-const prefetchedEdgeRateLimits = new WeakMap<
-  ExecutionContext,
-  Promise<ReturnType<typeof checkEdgeRateLimit> extends Promise<infer T> ? T : never>
->();
-
 const rateLimitedHttpHandler = {
   async fetch(
     request: Request,
     env: Env,
-    ctx: ExecutionContext
+    ctx: ExecutionContext,
+    admission: RequestAdmission = createRequestAdmission()
   ): Promise<Response> {
     attachRequestSourceClient(request, ctx);
     const props = (ctx as unknown as { props?: OrgXMcpProps }).props;
-    const prefetched = prefetchedEdgeRateLimits.get(ctx);
-    prefetchedEdgeRateLimits.delete(ctx);
-    const rateLimit = await (prefetched ??
+    const rateLimit = await admission(() =>
       checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
     if (!rateLimit.allowed) {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
@@ -16084,13 +16079,12 @@ const rateLimitedSseHandler = {
   async fetch(
     request: Request,
     env: Env,
-    ctx: ExecutionContext
+    ctx: ExecutionContext,
+    admission: RequestAdmission = createRequestAdmission()
   ): Promise<Response> {
     attachRequestSourceClient(request, ctx);
     const props = (ctx as unknown as { props?: OrgXMcpProps }).props;
-    const prefetched = prefetchedEdgeRateLimits.get(ctx);
-    prefetchedEdgeRateLimits.delete(ctx);
-    const rateLimit = await (prefetched ??
+    const rateLimit = await admission(() =>
       checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
     if (!rateLimit.allowed) {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
@@ -16144,19 +16138,13 @@ function observeVerifiedMcpTransport(handler: typeof profileAwareHttpHandler) {
       const props = (ctx as ExecutionContext & { props?: OrgXMcpProps }).props;
       // Overlap Upstash edge rate-limit check with the DO session contract
       // preflight inside handleMcpRequest so they don't serialize on every call.
-      if (request.method !== 'OPTIONS') {
-        const limitPromise = checkEdgeRateLimit(request, env, {
-          verifiedUserId: props?.userId,
-        });
-        // Prevent unhandled rejection if handleMcpRequest exits early (e.g. 403/409).
-        limitPromise.catch(() => undefined);
-        prefetchedEdgeRateLimits.set(ctx, limitPromise);
-      }
+      const admission = createRequestAdmission(request.method === 'OPTIONS' ? undefined :
+        checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
       return handleMcpRequest(request, env, ctx, handler, async () => ({
         userId: props?.userId, orgxUserId: props?.orgxUserId,
         pairingAttemptId: props?.pairingAttemptId, telemetryOptOut: props?.telemetryOptOut,
         scope: props?.scope, email: props?.email,
-      }));
+      }), admission);
     },
   };
 }
