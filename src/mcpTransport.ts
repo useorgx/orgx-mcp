@@ -1,3 +1,4 @@
+import { createRequestAdmission, type RequestAdmission } from './requestAdmission';
 import { recoverSessionlessMcpRequest } from './sessionlessMcpBootstrap';
 export { SESSIONLESS_BOOTSTRAP_CLIENT } from './sessionlessMcpBootstrap';
 import { summarizeValidationIssues, type ValidationTelemetrySummary } from './mcpValidationTelemetry';
@@ -43,7 +44,8 @@ export type AgentHandler<Env, Props> = {
   fetch(
     request: Request,
     env: Env,
-    ctx: ExecutionContextWithProps<Props>
+    ctx: ExecutionContextWithProps<Props>,
+    admission?: RequestAdmission
   ): Promise<Response>;
 };
 
@@ -696,7 +698,8 @@ async function captureMcpToolCallVisibility<Env>(
   journey: McpJourneyTimings,
   errorCode?: string | null,
   sessionId?: string | null,
-  observedResponse?: McpResponseObservation
+  observedResponse?: McpResponseObservation,
+  readHandshake?: () => Promise<McpHandshakeClientInfo | null>
 ): Promise<void> {
   if (!toolCall) return;
 
@@ -728,10 +731,7 @@ async function captureMcpToolCallVisibility<Env>(
   // agent-supplied context always wins.
   let handshakeClientInfo: McpHandshakeClientInfo | null = null;
   if ((!sourceClient || !metadata.client_name) && sessionId) {
-    const kv = resolveSessionClientInfoKv(env);
-    if (kv) {
-      handshakeClientInfo = await getSessionClientInfo(kv, sessionId);
-    }
+    handshakeClientInfo = await readHandshake?.() ?? null;
   }
   const handshakeSourceClient = handshakeClientInfo
     ? normalizeTelemetrySourceClient(handshakeClientInfo.name)
@@ -899,9 +899,16 @@ async function captureMcpToolCallsVisibility<Env>(
   // Read one bounded clone per response, then correlate each result by the original
   // JSON-RPC id. One failing sibling must not turn successful siblings into errors.
   const observation = await observeMcpResponse(response, journey.requestStartedAt);
+  // One handshake per response. Preserve per-call context, outcomes and metering.
+  let handshake: Promise<McpHandshakeClientInfo | null> | undefined;
+  const readHandshake = () => {
+    const kv = sessionId && resolveSessionClientInfoKv(env);
+    return handshake ??= kv && sessionId ? getSessionClientInfo(kv, sessionId) : Promise.resolve(null);
+  };
   await Promise.allSettled(toolCalls.map((toolCall) => captureMcpToolCallVisibility(
     env, ctx, auth, toolCall, response, journey, errorCode, sessionId,
     isBatch ? observationForBatchCall(observation, toolCall, response.status) : observation,
+    readHandshake,
   )));
 }
 
@@ -1007,7 +1014,8 @@ export async function handleMcpRequest<Env, Props>(
   env: Env,
   ctx: ExecutionContextWithProps<Props>,
   handler: AgentHandler<Env, Props>,
-  authenticateRequest: AuthenticateRequest<Env>
+  authenticateRequest: AuthenticateRequest<Env>,
+  admission: RequestAdmission = createRequestAdmission()
 ) {
   const invalidOrigin = validateMcpRequestOrigin(
     request,
@@ -1110,9 +1118,10 @@ export async function handleMcpRequest<Env, Props>(
   const startedAt = Date.now();
   let response: Response;
   try {
-    let upstream = await handler.fetch(normalizedRequest, env, ctx);
+    const dispatch = (next: Request) => handler.fetch(next, env, ctx, admission);
+    let upstream = await dispatch(normalizedRequest);
     if (sessionlessReplay) {
-      upstream = await recoverSessionlessMcpRequest(sessionlessReplay, upstream, (next) => handler.fetch(next, env, ctx));
+      upstream = await recoverSessionlessMcpRequest(sessionlessReplay, upstream, dispatch);
     }
     response = withCorsAndHeaders(upstream, {
       'Server-Timing': `mcp_session_contract;dur=${sessionContractMs}`,

@@ -1,3 +1,4 @@
+import type { RequestAdmission } from './requestAdmission';
 import {
   READ_ONLY_FALLBACK_PROFILE,
   resolveToolProfile,
@@ -13,7 +14,8 @@ export type RequestHandler<Environment, Context> = {
   fetch(
     request: Request,
     env: Environment,
-    ctx: Context
+    ctx: Context,
+    admission?: RequestAdmission
   ): Promise<Response>;
 };
 
@@ -59,9 +61,9 @@ export function withRequestToolProfile<Environment, Context>(
   handler: RequestHandler<Environment, Context>
 ): RequestHandler<Environment, Context> {
   return {
-    async fetch(request, env, ctx) {
+    async fetch(request, env, ctx, admission) {
       attachRequestToolProfile(request, ctx);
-      return handler.fetch(request, env, ctx);
+      return handler.fetch(request, env, ctx, admission);
     },
   };
 }
