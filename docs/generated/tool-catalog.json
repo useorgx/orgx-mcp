@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-16T10:29:59.001Z",
-  "sourceHash": "81d2eccfa8663fa5",
+  "generatedAt": "2026-12-18T14:47:12.407Z",
+  "sourceHash": "3d69f5c9330c8209",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -16598,10 +16598,11 @@
             "type": "string",
             "enum": [
               "overview",
-              "full"
+              "full",
+              "signals"
             ],
             "default": "overview",
-            "description": "Overview uses compact artifact heads. Full includes artifact details."
+            "description": "Signals returns advisory agent states and counts only. Overview includes compact artifact heads. Full includes artifact details."
           }
         },
         "additionalProperties": false,
