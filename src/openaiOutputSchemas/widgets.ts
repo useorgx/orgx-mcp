@@ -29,6 +29,20 @@ import {
   workspaceInfluenceSchema,
 } from './presentation';
 
+// Signals contain only advisory state. Keep this branch closed so a malformed
+// full row with task or evidence fields cannot pass as a compact response.
+const agentSignalSchema = z.object({
+  agent_id: z.string().min(1).max(128),
+  reconciliation_required: z.boolean(),
+  status: z.string().max(128).optional(),
+  activity_state: z.string().max(128).optional(),
+  observability_state: z.string().max(128).optional(),
+  status_source: z.string().max(128).optional(),
+  last_heartbeat_at: z.string().max(128).optional(),
+  blocked_task_count: z.number().int().nonnegative().optional(),
+  pending_task_count: z.number().int().nonnegative().optional(),
+}).strict();
+
 // Configuration checks have no task admission and cannot assert readiness.
 const taskReadinessSchema = z.object({
   status: z.enum(['unverified', 'blocked']),
@@ -587,7 +601,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
     .strict(),
   get_agent_status: z
     .object({
-      agents: z.array(agentSchema),
+      agents: z.union([z.array(agentSchema), z.array(agentSignalSchema)]),
       summary: z.object({
         total: z.number().optional(),
         running: z.number().optional(),
