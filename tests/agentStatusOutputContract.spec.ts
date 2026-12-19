@@ -1,3 +1,4 @@
+import { projectAgentSignals } from '../src/agentSignals';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -109,5 +110,37 @@ describe('agent status output after durable enrichment', () => {
     expect(schema.safeParse(statusPayload([{
       ...task('bad-priority', 'in_progress'), priority: 12,
     }])).success).toBe(false);
+  });
+});
+
+describe('compact agent status over MCP', () => {
+  it('round-trips signals through the published schema without task fields', async () => {
+    const schema = getOpenAiOutputSchema('orgx_get_agent_status')!;
+    const payload = projectAgentSignals({
+      agents: [{ agent_id: 'agent-a', status: 'blocked', current_task: 'private',
+        reconciliation_required: false, blocked_task_count: 1 }],
+    }, 'workspace-a');
+    expect(schema.safeParse(payload).success).toBe(true);
+    expect(schema.safeParse({
+      ...payload, agents: [{ ...payload.agents[0], current_task: 'private' }],
+    }).success).toBe(false);
+    const server = new McpServer({ name: 'compact-status', version: '1.0.0' });
+    server.registerTool('orgx_get_agent_status', { outputSchema: schema.shape }, async () => ({
+      content: [{ type: 'text' as const, text: payload.message }],
+      structuredContent: payload,
+    }));
+    const client = new Client({ name: 'compact-reader', version: '1.0.0' });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    try {
+      await server.connect(serverTransport);
+      await client.connect(clientTransport);
+      const result = await client.callTool({ name: 'orgx_get_agent_status', arguments: {} });
+      expect(result.isError).not.toBe(true);
+      expect(result.structuredContent).toEqual(payload);
+      expect(JSON.stringify(result)).not.toContain('private');
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 });
