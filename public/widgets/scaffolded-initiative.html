@@ -149,6 +149,54 @@
     .node-item.more { color: var(--ox-text-muted); }
     .tree-label { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.4; }
 
+    /* What was checked when work came back: artifact-review's own check panel. */
+    .qv { --qv-signal: var(--ox-text-muted); display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 4px; border-radius: 14px;
+      background: var(--ox-surface-subtle, rgba(127, 127, 127, .06)); border: 1px solid var(--ox-border); }
+    .qv[data-quality-state="cleared"] { --qv-signal: var(--ox-teal); }
+    .qv[data-quality-state="held"], .qv[data-quality-state="stale"] { --qv-signal: var(--ox-warning); }
+    .qv[data-quality-state="error"] { --qv-signal: var(--ox-danger); }
+    .qv-verdict { display: flex; align-items: flex-start; gap: 10px; }
+    .qv-verdict > .ox-icon { color: var(--qv-signal); margin-top: 1px; }
+    .qv-title { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.3; color: var(--ox-text); }
+    .qv-detail { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--ox-text-2); text-wrap: pretty; }
+    .qv-checks-label { margin: 2px 0 0; font-size: 12.5px; font-weight: 650; color: var(--ox-text-muted); }
+    .qv-checks { list-style: none; margin: 0; padding: 0; }
+    .qv-check { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 9px 0; border-top: 1px solid var(--ox-border); }
+    .qv-check:first-child { border-top: 0; }
+    .qv-check > .ox-icon { margin-top: 1px; color: var(--ox-text-muted); }
+    .qv-check[data-status="passed"] > .ox-icon { color: var(--ox-teal); }
+    .qv-check[data-status="failed"] > .ox-icon { color: var(--ox-danger); }
+    .qv-check[data-status="missing"] > .ox-icon { color: var(--ox-warning); }
+    .qv-check b { display: block; font-size: 13.5px; font-weight: 650; line-height: 1.3; color: var(--ox-text); }
+    .qv-check span { display: block; font-size: 12.5px; line-height: 1.4; color: var(--ox-text-muted); overflow-wrap: anywhere; }
+    .qv-state { font-size: 12px; font-weight: 650; line-height: 1.3; color: var(--ox-text-muted); white-space: nowrap; padding-top: 1px; }
+    .qv-check[data-status="passed"] .qv-state { color: var(--ox-teal); }
+    .qv-check[data-status="failed"] .qv-state { color: var(--ox-danger-text, var(--ox-danger)); }
+    .qv-check[data-status="missing"] .qv-state { color: var(--ox-warning); }
+    .qv-more { border-top: 1px solid var(--ox-border); margin: 0 -14px; padding: 0 14px; }
+    .qv-more__toggle:hover { color: var(--ox-text); }
+    .qv-more__toggle .ox-icon { margin-left: auto; color: var(--ox-text-muted); transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .qv-more__toggle[aria-expanded="true"] .ox-icon { transform: rotate(180deg); }
+    .qv-more__body { display: flex; flex-direction: column; gap: 12px; padding: 0 0 12px; }
+    .qv-facts { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 13px; }
+    .qv-facts dt { color: var(--ox-text-muted); }
+    .qv-facts dd { margin: 0; color: var(--ox-text-2); overflow-wrap: anywhere; }
+    .qv-more__toggle {
+      display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none;
+      cursor: pointer; text-align: left; font: 650 13px/1.3 var(--ox-font); color: var(--ox-text-2);
+    }
+    .qv { padding-bottom: 12px; } .qv:has(.qv-more:last-child) { padding-bottom: 0; }
+    .qv-verdict > .ox-icon { flex: none; }
+    .qv-facts dd.is-said { color: var(--ox-text); }
+    .qv-facts dd.is-source { color: var(--ox-text); font-weight: 650; }
+    .qv-more__body[hidden] { display: none; }
+    .ws-found { font-weight: 650; color: var(--ox-text-2); }
+    .node-item.tk[data-done] .tree-label::after { content: " · done"; color: var(--ox-text-muted); }
+    @media (max-width: 520px) {
+      .qv { padding: 12px; } .qv-more { margin: 0 -12px; padding: 0 12px; }
+      .qv-facts { grid-template-columns: minmax(0, 1fr); gap: 0; } .qv-facts dd + dt { margin-top: 6px; }
+    }
+
     .gaps { display: flex; flex-direction: column; }
 
     /* Done means: the bar a person agrees to before work starts. One section on
@@ -424,7 +472,15 @@
         });
       });
     };
+    /* A reported task comes back as { data: { state, proof_attached, card, work_check } }:
+       the same initiative, with what OrgX found when it checked the work. */
+    var completionOf = (raw) => {
+      var d = raw && typeof raw === 'object' ? raw.data : null;
+      return d && typeof d === 'object' && typeof d.proof_attached === 'boolean' ? d : null;
+    };
     var normalizeScaffoldData = (raw) => {
+      if (!raw || typeof raw !== 'object') return null;
+      if (completionOf(raw)) raw = raw.data.card;
       if (!raw || typeof raw !== 'object') return null;
       if (raw.data && typeof raw.data === 'object' && (raw.data.initiative || raw.data.hierarchy)) raw = Object.assign({}, raw.data, { live: raw.live || raw.data.live });
       var aggregateOnly = !raw.hierarchy && raw.created && typeof raw.created === 'object';
@@ -743,6 +799,31 @@
           data.streams.items = data.streams.items.map(function(item) { return Object.assign({}, item, { status: 'ready', progress_pct: 0 }); });
         }
       }
+    }
+    // Finished work, checked: held, fixed, all clear, and not checkable.
+    if (isDemo && /^work-/.test(demoState)) {
+      var wc = function(id, statement, origin, status, extra) { return Object.assign({ id: id, statement: statement, origin: origin, status: status, detail: null, work_says: null, source_says: null, source_label: null }, extra || {}); };
+      var held = demoState === 'work-held';
+      var again = demoState === 'work-rule';
+      var unsure = demoState === 'work-unchecked';
+      var wchecks = [
+        wc('c1', 'Every number and claim matches your sheet', 'source', held ? 'failed' : unsure ? 'not_checked' : 'passed', held ? { detail: 'The report says 40%, but 100 to 131 is 31%.', work_says: 'Sign-ups grew 40% this week.', source_says: 'Sign-ups: 100 last week, 131 this week', source_label: 'Your sheet' } : {}),
+        wc('c2', 'Never mentions ad spend', 'rule', again ? 'failed' : unsure ? 'not_checked' : 'passed', again ? { detail: 'The second paragraph mentions it.', work_says: 'Ad spend is steady at $2,400.' } : {}),
+        wc('c3', 'Covers sign-ups, visits and what’s next', 'task', unsure ? 'not_checked' : 'passed'),
+        wc('c4', 'Fits on one page', 'task', unsure ? 'not_checked' : 'passed')
+      ];
+      var clear = !held && !again && !unsure;
+      data = { data: {
+        completed: clear, proof_attached: true, state: clear ? 'completed' : 'blocked',
+        artifact: { artifact: { id: '5b1c9e2a-4f3d-4a8b-9e61-2c7d0a9f4b14', name: 'Northbeam weekly report' } },
+        work_check: { version: 1, state: clear ? 'clear' : unsure ? 'incomplete' : 'held', checks: wchecks, fixed: demoState === 'work-fixed' ? ['c1'] : [] },
+        card: {
+          initiative: { id: 'INI-7', title: 'Northbeam weekly report', status: 'active' }, task_id: 'T-2',
+          hierarchy: { workstreams: [{ id: 'WS-1', title: 'This week’s report', milestones: [{ id: 'MS-1', title: 'Report sent', tasks: [{ id: 'T-1', title: 'Pull the numbers', status: 'done' }, { id: 'T-2', title: 'Write the summary', status: clear ? 'done' : 'in_progress' }] }] }] },
+          streams: { items: [{ workstream_id: 'WS-1', status: clear ? 'completed' : 'in_progress', agent_domain: 'operations', progress_pct: clear ? 100 : 50 }] },
+          agent_assignment: { assignments: [{ workstream_id: 'WS-1', domain: 'operations', agent_id: 'operations-agent', agent_name: 'Orion' }] }
+        }
+      }, meta: { apiVersion: '1', workspaceId: null } };
     }
     // Long content: titles, refs and a URL that must wrap, never overflow.
     if (isDemo && data && demoState === 'long') {
@@ -1082,6 +1163,102 @@
       render();
     };
 
+    /* ── Checked work ─────────────────────────────────────────────────
+       The chat said a task is done. OrgX compared the work with its source,
+       with what was said, and with what the person corrected before. */
+    var workCheckOf = () => {
+      var c = completionOf(data);
+      var w = c && c.work_check;
+      return w && typeof w === 'object' && Array.isArray(w.checks) ? w : null;
+    };
+    var checksBy = (w, status) => w.checks.filter((c) => c && c.status === status);
+    var foundLine = (section) => {
+      var w = workCheckOf();
+      var taskId = w && data.data.card && data.data.card.task_id;
+      if (!taskId || !(section.milestones || []).some((m) => (m.tasks || []).some((t) => t.id === taskId))) return '';
+      var failed = checksBy(w, 'failed').length;
+      var fixed = Array.isArray(w.fixed) ? w.fixed.length : 0;
+      return failed ? plural(failed, 'thing') + ' to fix' : fixed ? fixed + ' fixed' : '';
+    };
+    var describeCompletion = () => {
+      var c = completionOf(data);
+      if (!c) return null;
+      var w = workCheckOf();
+      var failed = w ? checksBy(w, 'failed').length : 0;
+      var unchecked = w ? checksBy(w, 'not_checked').length : 0;
+      var artifactId = c.artifact && c.artifact.artifact && c.artifact.artifact.id;
+      var review = artifactId ? { openLabel: 'Open the work', openHref: window.OrgXLinks.artifact(artifactId) } : {};
+      if (failed) return Object.assign({ kind: 'Not done yet', edge: 'amber', footer: { variant: 'finishes-here', state: 'failed', heading: 'Not done yet', detail: plural(failed, 'thing') + ' to fix', primary: 'Fix it' } }, review);
+      if (c.state === 'completed') return Object.assign({ kind: 'Task done', edge: 'teal', footer: { variant: 'reads', state: 'caught-up', heading: 'Task done', detail: w && !unchecked ? 'nothing to fix' : unchecked ? plural(unchecked, 'check') + ' could not run' : 'recorded in OrgX' } }, review);
+      if (c.state === 'failed') return Object.assign({ kind: 'Not recorded', edge: 'red', footer: { variant: 'reads', state: 'failed', heading: 'OrgX could not finish this', detail: 'the task is still open' } }, review);
+      if (artifactId) return Object.assign({ kind: 'Needs a review', edge: 'amber', footer: { variant: 'confirms-in-orgx', state: 'waiting', heading: 'Needs a review', detail: w && !unchecked ? 'nothing to fix · review it in OrgX' : 'review it in OrgX' } }, review);
+      return { kind: 'Not done yet', edge: 'amber', footer: { variant: 'reads', state: 'stale', heading: 'Not done yet', detail: 'the finished work is not linked yet' } };
+    };
+    var QV_ROW = { passed: ['done', 'Passed'], failed: ['failed', 'To fix'], not_checked: ['draft', 'Not checked'] };
+    var checkRow = (c, said) => {
+      var row = QV_ROW[c.status] || QV_ROW.not_checked;
+      var sub = c.status === 'not_checked' ? '' : c.status === 'failed' ? (c.detail === said ? '' : c.detail) : c.origin === 'rule' ? 'Something you asked for' : '';
+      return '<li class="qv-check" data-status="' + (QV_ROW[c.status] ? c.status.replace('not_checked', 'not-run') : 'not-run') + '">' + window.OrgXIcons.icon(row[0], 18) +
+        '<span><b>' + escapeHtml(c.statement) + '</b>' + (sub ? '<span>' + escapeHtml(sub) + '</span>' : '') + '</span><span class="qv-state">' + row[1] + '</span></li>';
+    };
+    var renderWorkCheck = () => {
+      var w = workCheckOf();
+      if (!w || !w.checks.length) return '';
+      var failed = checksBy(w, 'failed');
+      var passed = checksBy(w, 'passed');
+      var unchecked = checksBy(w, 'not_checked');
+      var first = failed[0];
+      var fixed = Array.isArray(w.fixed) ? w.checks.filter((c) => w.fixed.indexOf(c.id) >= 0 && c.status === 'passed') : [];
+      var title, detail, facts = '';
+      if (first) {
+        title = failed.length > 1 ? failed.length + ' things to fix' : first.origin === 'rule' || first.origin === 'learned' ? 'You asked for this before'
+          : first.origin === 'source' ? 'This doesn’t match its source' : first.origin === 'said' ? 'That isn’t what the work shows' : 'One thing to fix';
+        detail = first.detail || first.statement;
+        var pairs = [];
+        if (first.work_says) pairs.push([first.origin === 'said' ? 'Your chat said' : 'The work says', '“' + first.work_says + '”', 'is-said']);
+        if (first.source_says) pairs.push([first.source_label || 'The source', '“' + first.source_says + '”', 'is-source']);
+        if (pairs.length) facts = '<dl class="qv-facts">' + pairs.map((p) => '<dt>' + escapeHtml(p[0]) + '</dt><dd class="' + p[2] + '">' + escapeHtml(p[1]) + '</dd>').join('') + '</dl>';
+      } else if (unchecked.length) {
+        title = passed.length ? passed.length + ' of ' + w.checks.length + ' checks pass' : 'Not checked yet';
+        detail = passed.length ? 'OrgX could not tell on the others.' : 'OrgX could not check this work, so nothing is counted as passed.';
+      } else {
+        title = passed.length === 1 ? 'The check passes' : 'All ' + passed.length + ' checks pass';
+        detail = fixed.length ? 'Fixed since last time: ' + fixed.map((c) => c.statement).join('; ') : 'Nothing to fix.';
+      }
+      // With nothing decided there is nothing to read row by row: fold the list.
+      var shown = passed.length || first ? failed.concat(unchecked) : [];
+      var folded = shown.length || !unchecked.length ? passed : unchecked;
+      return '<section class="qv" data-work-check data-quality-state="' + (first ? 'held' : unchecked.length ? 'incomplete' : 'cleared') + '" aria-label="What was checked">' +
+        '<div class="qv-verdict">' + window.OrgXIcons.icon(first ? 'needs-you' : unchecked.length ? 'draft' : 'done', 20) + '<div><p class="qv-title">' + escapeHtml(title) + '</p><p class="qv-detail">' + escapeHtml(detail) + '</p></div></div>' + facts +
+        (shown.length ? '<ul class="qv-checks">' + shown.map((c) => checkRow(c, detail)).join('') + '</ul>' : '') +
+        (folded.length ? '<div class="qv-more"><button type="button" class="qv-more__toggle" aria-expanded="false" aria-controls="qv-passed" data-qv-toggle>' +
+          (shown.length ? passed.length + (passed.length === 1 ? ' other passed' : ' others passed') : unchecked.length ? 'See what still needs checking' : 'See what was checked') + window.OrgXIcons.icon('expand', 16) +
+          '</button><div class="qv-more__body" id="qv-passed" hidden><ul class="qv-checks">' + folded.map((c) => checkRow(c)).join('') + '</ul></div></div>' : '') + '</section>';
+    };
+    var bindWorkCheck = () => {
+      var toggle = document.querySelector('[data-qv-toggle]');
+      if (!toggle) return;
+      toggle.addEventListener('click', () => {
+        var body = document.getElementById('qv-passed');
+        var next = toggle.getAttribute('aria-expanded') !== 'true';
+        var motion = window.OrgXWidgetRuntime && window.OrgXWidgetRuntime.motion;
+        if (motion) motion.setExpanded(body, next, toggle);
+        else { body.hidden = !next; toggle.setAttribute('aria-expanded', String(next)); }
+        _scheduleSizeSync([24, 160, 320]);
+      });
+    };
+    var fixInChat = (footer) => {
+      var w = workCheckOf();
+      if (!w || footer.getAttribute('state') !== 'failed') return;
+      var text = 'Please fix this, then check it again with OrgX before you tell me it is done:\n' +
+        checksBy(w, 'failed').map((c) => '- ' + c.statement + (c.detail ? ' (' + c.detail + ')' : '')).join('\n');
+      var say = (heading, detail) => { footer.setAttribute('heading', heading); footer.setAttribute('detail', detail); };
+      (isDemo ? Promise.resolve() : sendToChat(text)).then(
+        (r) => { footer.removeAttribute('primary-label'); footer.setAttribute('variant', 'reads'); footer.setAttribute('state', 'stale'); if (r === 'copied') say('Copied', 'paste it in the chat'); else say('Asked your chat to fix it', 'a new card shows the result'); },
+        () => say('Ask your chat to fix it', 'this app could not send it for you')
+      );
+    };
+
     /* One description of the card's state; header, edge and footer read it. */
     var describeScaffold = (scaffold) => {
       var sections = scaffold.sections || [];
@@ -1095,6 +1272,9 @@
       var footer;
       var kind = viewState.tone === 'live' ? 'Live' : viewState.tone === 'complete' ? 'Complete' : viewState.tone === 'paused' ? 'Paused' : 'Scaffolded';
       var edge = viewState.tone === 'live' || viewState.tone === 'complete' ? 'teal' : 'mute';
+
+      var done = describeCompletion();
+      if (done) return Object.assign({ openLabel: openLabel, openHref: null, readiness: readiness, draft: false, viewState: viewState, agreement: null }, done);
 
       var ag = agreementOf();
       var checksLine = ag && ag.set ? plural(ag.set.checks.length + (ag.set.omitted_count || 0), 'check') : 'the checks';
@@ -1286,7 +1466,7 @@
     };
 
     var renderTask = (task) => {
-      return `<div class="node-item tk" data-tk-row${idAttr(task.display_id, task.raw_id)}><span class="tree-label">${escapeHtml(readLabel(task, 'Untitled'))}</span></div>`;
+      return `<div class="node-item tk" data-tk-row${task.status === 'done' ? ' data-done' : ''}${idAttr(task.display_id, task.raw_id)}><span class="tree-label">${escapeHtml(readLabel(task, 'Untitled'))}</span></div>`;
     };
     var renderMilestone = (milestone) => {
       var omittedTaskCount = typeof milestone.omitted_task_count === 'number' ? milestone.omitted_task_count : 0;
@@ -1333,6 +1513,8 @@
       var doneLine = checks.length
         ? '<span class="ws-sub ws-checks">' + X.pipsHtml(checks) + escapeHtml(plural(checks.length, 'check') + (newCount ? ' · ' + newCount + ' new' : '')) + '</span>'
         : '';
+      var found = foundLine(section);
+      if (found) doneLine += '<span class="ws-sub ws-found">' + escapeHtml(found) + '</span>';
       return `<div class="ws" data-ws-block data-ws-key="${escapeHtml(key)}"${idAttr(section.display_id, section.raw_id)}>
           <div class="ws-row">
             <span class="ws-glyph"${tone ? ' data-tone="' + tone + '"' : ''}>${window.OrgXIcons.icon('workstream', 18)}</span>
@@ -1436,6 +1618,18 @@
         '</div></section>';
     };
 
+    /* A report OrgX answered without the initiative around it. */
+    var renderCompletionOnly = () => {
+      var view = describeCompletion();
+      var c = completionOf(data);
+      var name = c.artifact && c.artifact.artifact && c.artifact.artifact.name;
+      return `<article class="wcard ox-card ox-surface ox-enter" data-scaffold-card data-edge="${view.edge}">
+          <div class="hd"${view.edge !== 'mute' ? ' data-tone="' + view.edge + '"' : ''}>${window.OrgXIcons.icon('initiative', 18)}<span class="kind">${escapeHtml(view.kind)}</span></div>
+          <div class="bd" style="padding-bottom:16px"><h2 class="pk-q">${escapeHtml(name || view.footer.heading)}</h2>${renderWorkCheck() || '<p class="note">' + escapeHtml(view.footer.detail.charAt(0).toUpperCase() + view.footer.detail.slice(1)) + '.</p>'}</div>
+          ${view.openHref ? `<ox-footer variant="reads" state="${view.edge === 'red' ? 'failed' : 'stale'}" heading="${escapeHtml(view.footer.heading)}" detail="${escapeHtml(view.footer.detail)}"><button type="button" slot="action" class="ft-link" data-open-live-view data-href="${escapeHtml(view.openHref)}" aria-label="${escapeHtml(view.openLabel)}, opens OrgX"><span data-open-label>${openLabelHtml(view.openLabel)}</span>${icons.external(12)}</button></ox-footer>` : ''}
+        </article>`;
+    };
+
     var renderEmptyCard = (mode) => {
       var errored = mode === 'error';
       return `<article class="wcard ox-card ox-surface ox-enter" data-scaffold-card data-edge="${errored ? 'red' : 'mute'}">
@@ -1460,6 +1654,14 @@
         return;
       }
       var scaffold = normalizeScaffoldData(data);
+      if ((!scaffold || !scaffold.initiative) && completionOf(data)) {
+        currentScaffold = null;
+        injectHtml(renderCompletionOnly());
+        bindWorkCheck();
+        bindOpenLinks();
+        _scheduleSizeSync([24, 240]);
+        return;
+      }
       if (!scaffold || !scaffold.initiative) {
         currentScaffold = null;
         injectHtml(renderEmptyCard(demoState === 'error' ? 'error' : 'awaiting'));
@@ -1485,6 +1687,7 @@
           <div class="bd">
             <h2 class="pk-q"${idAttr(scaffold.initiative.display_id, scaffold.initiative.raw_id)}>${escapeHtml(scaffold.initiative.title)}</h2>
             ${renderMix(sections)}
+            ${renderWorkCheck()}
             ${renderReadinessGaps(view)}
             ${renderDoneMeans(scaffold, view)}
             ${sections.length ? `<div class="sec">
@@ -1502,13 +1705,15 @@
       applyFooter(footer, view);
       if (footer) {
         footer.addEventListener('ox-primary', () => {
+          if (completionOf(data)) { fixInChat(footer); return; }
           var state = footer.getAttribute('state');
           var ag = agreementOf();
           if (state === 'needs-you' && ag && ag.state === 'can_agree') agreeAndLaunch();
           else if (state === 'needs-you' || state === 'failed') launchInitiative();
         });
       }
-      if (typeof document !== 'undefined') document.title = view.viewState.header + ' - OrgX';
+      bindWorkCheck();
+      if (typeof document !== 'undefined') document.title = (completionOf(data) ? view.kind : view.viewState.header) + ' - OrgX';
       Array.from(document.querySelectorAll('.node-toggle')).forEach((btn) => {
         btn.addEventListener('click', () => window.toggleNode(btn));
       });

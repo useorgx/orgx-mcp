@@ -158,6 +158,53 @@ describe('scaffold widget: Done means', () => {
   });
 });
 
+describe('initiative card: finished work, checked', () => {
+  const found = (id: string, statement: string, origin: string, status: string, extra = {}) => ({ id, statement, origin, status, detail: null, work_says: null, source_says: null, source_label: null, ...extra });
+  const reported = (checks: unknown[], extra: Record<string, unknown> = {}) => {
+    const { hierarchy, agent_assignment } = scaffoldResult(null);
+    return { data: { completed: false, proof_attached: true, state: 'blocked', artifact: { artifact: { id: INITIATIVE, name: 'Report' } },
+      work_check: { state: 'held', checks, fixed: [] },
+      card: { initiative: hierarchy.initiative, task_id: 't1', hierarchy: { workstreams: hierarchy.workstreams }, agent_assignment, streams: { items: [] } }, ...extra }, meta: { apiVersion: '1', workspaceId: null } };
+  };
+  const mismatch = found('c1', 'Every number and claim matches your sheet', 'source', 'failed', { detail: '100 to 131 is 31%.', work_says: 'grew <b>40%</b>', source_says: '100, then 131', source_label: 'your sheet' });
+  const passed = found('c2', 'Never mentions ad spend', 'rule', 'passed');
+
+  it('shows both sides of a mismatch, never says done, and asks the chat to fix it', async () => {
+    const page = await openWidget('scaffolded-initiative.html', { toolOutput: reported([mismatch, passed]) });
+    try {
+      await page.locator('[data-work-check][data-quality-state="held"]').waitFor();
+      expect(await page.locator('.qv-facts dd').allTextContents()).toEqual(['“grew <b>40%</b>”', '“100, then 131”']);
+      expect(await page.locator('[data-qv-toggle]').textContent()).toBe('1 other passed');
+      expect(await page.locator('.ws-found').allTextContents()).toEqual(['1 thing to fix']);
+      expect(await footer(page).getAttribute('heading')).toBe('Not done yet');
+      expect(await noOverflow(page)).toBe(true);
+      await page.evaluate(() => { const w = window as unknown as { openai: Record<string, unknown>; sent: string[] }; w.sent = []; w.openai.sendFollowUpMessage = (m: { prompt: string }) => { w.sent.push(m.prompt); }; });
+      await press(page);
+      await page.waitForFunction(() => document.getElementById('scaffoldFooter')!.getAttribute('heading') === 'Asked your chat to fix it');
+      expect(await page.evaluate(() => (window as unknown as { sent: string[] }).sent)).toEqual([expect.stringContaining('100 to 131 is 31%.')]);
+      expect(await page.evaluate(() => (window as unknown as { calls: unknown[] }).calls)).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it('never counts an unchecked item as passed', async () => {
+    const page = await openWidget('scaffolded-initiative.html', { toolOutput: reported([{ ...mismatch, status: 'not_checked' }, passed]) });
+    try {
+      await page.locator('[data-work-check][data-quality-state="incomplete"]').waitFor();
+      expect(await page.locator('.qv-title').textContent()).toBe('1 of 2 checks pass');
+      expect(await footer(page).getAttribute('heading')).toBe('Needs a review');
+    } finally { await page.close(); }
+  });
+
+  it('says what a report without checks or an initiative came to', async () => {
+    const page = await openWidget('scaffolded-initiative.html', { toolOutput: reported([], { completed: true, state: 'completed', work_check: undefined, card: undefined }) });
+    try {
+      await page.locator('.pk-q').waitFor();
+      expect(await page.locator('.kind').textContent()).toBe('Task done');
+      expect(await page.locator('#content').textContent()).not.toContain('Nothing scaffolded yet');
+    } finally { await page.close(); }
+  });
+});
+
 describe('decisions widget: an Agree on done decision', () => {
   it('shows the bar, says Agree, and is never swept into Approve all', async () => {
     const page = await openWidget('decisions.html?state=agree');

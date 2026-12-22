@@ -89,6 +89,21 @@ describe("registered completion predecessor boundary", () => {
     } finally { await Promise.allSettled([client.close(), server.close()]); }
   });
 
+  it("sends the finished work to be checked and returns what was found", async () => {
+    const check = { work: "Sign-ups grew 40%.", sources: [{ label: "your sheet", text: "100 last week, 131 this week" }] };
+    const data = { completed: false, proof_attached: true, state: "blocked", work_check: { state: "held", checks: [] }, card: { task_id: TASK_ID } };
+    completionApi.callOrgxApiJson.mockReset().mockResolvedValue(Response.json({ data, meta: { apiVersion: "1", workspaceId: WORKSPACE_ID } }));
+    const { server, client } = await connectCompletionOperations();
+    try {
+      const result = await client.callTool({ name: "orgx_complete_work_with_proof", arguments: { type: "task", id: TASK_ID, idempotency_key: "check-1", check } });
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+      const body = JSON.parse(completionApi.callOrgxApiJson.mock.calls[0][2].body);
+      expect(body.check).toEqual(check);
+      expect(body).not.toHaveProperty("artifact");
+      expect(result.structuredContent).toMatchObject({ data });
+    } finally { await Promise.allSettled([client.close(), server.close()]); }
+  });
+
   it.each([
     null,
     { ...predecessor, artifact_id: "not-a-uuid" },

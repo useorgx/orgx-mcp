@@ -154,7 +154,7 @@ function operation(
     securitySchemes: options.securitySchemes ?? source.securitySchemes ?? SECURITY_SCHEMES.entityWriteRequiresAuth,
     _meta: {
       ...source._meta,
-      ...(canonicalToolId === 'scaffold_initiative' ? SCAFFOLD_INITIATIVE_WIDGET_META : {}),
+      ...(canonicalToolId === 'scaffold_initiative' || id === 'orgx_complete_work_with_proof' ? SCAFFOLD_INITIATIVE_WIDGET_META : {}),
       ...(canonicalToolId === 'review_artifact' ? {
         'openai/outputTemplate': OUTPUT_TEMPLATE_URIS.artifactReview,
         ui: { resourceUri: WIDGET_URIS.artifactReview },
@@ -224,6 +224,18 @@ const completionProofArtifactSchema = z.object({
   try { normalizeProofRevisionDescription(artifact); }
   catch (error) { context.addIssue({ code: 'custom', path: ['description'], message: error instanceof Error ? error.message : 'Invalid OrgX proof revision description.' }); }
 }).refine((value) => Boolean(value.artifact_url || value.external_url), 'A durable artifact_url or external_url is required.');
+
+/** Mirrors the app's WorkCheckInputSchema (lib/server/expectations/workCheckInput.ts). */
+const WORK_SOURCE_TEXT_MAX = 60_000;
+const workCheckSchema = z.object({
+  work: z.string().trim().min(1).max(25_000).describe('The finished work itself, as text. For code, use the test output or the diff.'),
+  said: z.string().trim().min(1).max(2000).optional().describe('What you are about to tell the person about it, word for word.'),
+  sources: z.array(z.object({
+    label: z.string().trim().min(1).max(120).describe('What the person calls it, such as "your sheet" or "the test log".'),
+    text: z.string().trim().min(1).max(WORK_SOURCE_TEXT_MAX),
+  }).strict()).max(6).optional().describe('What the work was made from: the sheet, notes, log or brief. Copy the parts it used exactly as they are.'),
+}).strict().refine((value) => (value.sources ?? []).reduce((sum, source) => sum + source.text.length, 0) <= WORK_SOURCE_TEXT_MAX,
+  { message: `Sources can hold up to ${WORK_SOURCE_TEXT_MAX} characters together. Send the parts the work used.`, path: ['sources'] });
 
 export { InitiativePlanSchema as INITIATIVE_PLAN_SCHEMA } from './generated/scaffoldWorkflow';
 
@@ -425,7 +437,7 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       fixedArgs: { operation: 'create', type: 'task' }, annotations: appendOnly, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
     }),
   operation('orgx_update_work', 'orgx_write', 'Update OrgX Work Content',
-    'Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description and facts (owner only). fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context.',
+    'Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context.',
     { type: z.enum([...workType.options, 'workspace', 'quality_bar']), id, fields: z.union([WORK_CONTENT_PATCH_SCHEMA, qualityBarPatchFields, workspaceProfileFields]).optional(), artifact: workOutputArtifactSchema.optional(), workspace_id: workspaceId, idempotency_key: retryKey, session_id: id.describe('Optional OrgX conversation-session context.').optional() }, {
       fixedArgs: { operation: 'update' }, annotations: { ...modifiesRecords, openWorldHint: true }, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
       transformArgs: (args) => {
@@ -499,17 +511,20 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       executionKind: 'client', annotations: { ...appendOnly, openWorldHint: true },
     }),
   operation('orgx_complete_work_with_proof', 'orgx_act', 'Complete OrgX Work With Proof',
-    'Register typed proof, verify completion requirements, and apply the allowed work completion transition. May return proof recorded with completion blocked or awaiting review. Verification and human acceptance remain separate facts.',
+    'Register typed proof, verify completion requirements, and apply the allowed work completion transition. May return proof recorded with completion blocked or awaiting review. Verification and human acceptance remain separate facts. For a task whose result is text, numbers or test output, send check before telling the person it is done: OrgX compares the work with its source, with what you said, and with the corrections the person has made before. If a check fails, fix the work and send it again with a new retry key. The initiative card shows the result.',
     { ...project('orgx_act', ['type', 'id', 'artifact', 'verification', 'quality_score', 'note', 'idempotency_key', 'session_id'], {
-      type: workType, id: z.string().uuid(), artifact: completionProofArtifactSchema,
+      type: workType, id: z.string().uuid(),
+      artifact: completionProofArtifactSchema.optional().describe('Linked proof. Required unless check carries the finished work of a task.'),
       verification: z.array(z.string().trim().min(1).max(2000)).max(30).optional().describe('Verification notes. A client with a cached schema can encode one producer modality_proof as orgx:modality-proof:v1: followed by the same closed JSON envelope; OrgX validates it before recording.'),
       note: z.string().trim().max(4000).optional(),
-    }), workspace_id: workspaceId }, {
+    }), check: workCheckSchema.optional().describe('Tasks only. The finished work and its source, to be compared. Source text is read once and not stored.'), workspace_id: workspaceId }, {
       fixedArgs: { action: 'complete_with_proof' },
       transformArgs: (args) => {
         const artifact = args.artifact as { description?: string } | undefined;
         if (args.type !== 'task' && isProofRevisionDescription(artifact?.description))
           throw new Error('OrgX proof revision descriptions apply only to tasks.');
+        if (args.type !== 'task' && args.check) throw new Error('check applies only to tasks.');
+        if (!args.artifact && !args.check) throw new Error('Send artifact, or check with the finished work of a task.');
         return args;
       },
       annotations: { ...modifiesRecords, openWorldHint: true }, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
