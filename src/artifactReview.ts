@@ -30,6 +30,22 @@ function cleanString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+/**
+ * The detail read returns the whole stored row. Search vectors, retry keys and
+ * the producer's sign-in id are plumbing: no reviewer or model can use them,
+ * and the vector alone outweighs the rest of the review.
+ */
+function reviewableArtifact(row: ArtifactReviewRecord): ArtifactReviewRecord {
+  const kept = Object.fromEntries(
+    Object.entries(row).filter(([key]) => !/^embedding|^idempotency_/.test(key)),
+  );
+  if (row.producer_profile && typeof row.producer_profile === "object") {
+    const { external_id: _externalId, ...profile } = asRecord(row.producer_profile);
+    kept.producer_profile = profile;
+  }
+  return kept;
+}
+
 function isCanonicalReviewContract(
   value: unknown,
 ): value is ArtifactReviewRecord {
@@ -89,9 +105,9 @@ export async function loadArtifactReviewEnvelope(params: {
     // New native claims must match the closed server projection. Never fall
     // back to a producer's passing eval when canonical native proof is invalid.
     const quality = artifactQualityPresentationSchema.safeParse(asRecord(reviewContract).quality);
-    if (!quality.success) return { artifact: { ...params.artifact, ...detailedArtifact }, reviewContract: null, reviewContractSource: 'entity_fallback' };
+    if (!quality.success) return { artifact: reviewableArtifact({ ...params.artifact, ...detailedArtifact }), reviewContract: null, reviewContractSource: 'entity_fallback' };
     if (quality.data.native && !canonicalNativeArtifactQuality({ artifact: detailedArtifact, reviewContract: asRecord(reviewContract), reviewContractSource: 'canonical' })) {
-      return { artifact: { ...params.artifact, ...detailedArtifact }, reviewContract: null, reviewContractSource: 'entity_fallback' };
+      return { artifact: reviewableArtifact({ ...params.artifact, ...detailedArtifact }), reviewContract: null, reviewContractSource: 'entity_fallback' };
     }
 
     // Admit the additive presentation block through its closed contract. A
@@ -101,7 +117,7 @@ export async function loadArtifactReviewEnvelope(params: {
     delete admittedContract.frontDoor;
     if (frontDoor) admittedContract.frontDoor = frontDoor;
     return {
-      artifact: { ...params.artifact, ...detailedArtifact },
+      artifact: reviewableArtifact({ ...params.artifact, ...detailedArtifact }),
       reviewContract: admittedContract,
       reviewContractSource: "canonical",
     };
