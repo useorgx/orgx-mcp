@@ -36,6 +36,7 @@
     "shared/panel/panel-icons.js",
     "shared/panel/panel-launch.js",
     "shared/panel/panel-live.js",
+    "shared/panel/panel-memory.js",
     "shared/panel/panel-outputs.js",
     "shared/panel/panel-packet.js",
     "shared/panel/panel-receipts.js",
@@ -111,8 +112,8 @@
     },
     "artifact-review": {
       "file": "public/widgets/artifact-review.html",
-      "bytes": 124017,
-      "hash": "badc5d9008dd",
+      "bytes": 125831,
+      "hash": "e55ca7634613",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -151,8 +152,8 @@
     },
     "decisions": {
       "file": "public/widgets/decisions.html",
-      "bytes": 175850,
-      "hash": "c826c299032e",
+      "bytes": 176002,
+      "hash": "f1c0325ef53a",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -318,8 +319,8 @@
     },
     "orgx-panel": {
       "file": "public/widgets/orgx-panel.html",
-      "bytes": 2348,
-      "hash": "6ab60fd36aca",
+      "bytes": 2403,
+      "hash": "d0b2086372bb",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -348,6 +349,7 @@
         "shared/panel/panel-icons.js",
         "shared/panel/panel-launch.js",
         "shared/panel/panel-live.js",
+        "shared/panel/panel-memory.js",
         "shared/panel/panel-outputs.js",
         "shared/panel/panel-packet.js",
         "shared/panel/panel-receipts.js",
@@ -374,8 +376,8 @@
     },
     "plan-session-live": {
       "file": "public/widgets/plan-session-live.html",
-      "bytes": 52289,
-      "hash": "3919675fad2a",
+      "bytes": 52264,
+      "hash": "c314a7f8e657",
       "primaryRgb": "99,102,241",
       "sharedRefs": [
         "shared/interaction-kit.css",
@@ -459,8 +461,8 @@
     },
     "scaffolded-initiative": {
       "file": "public/widgets/scaffolded-initiative.html",
-      "bytes": 89390,
-      "hash": "6fef75ed2086",
+      "bytes": 89365,
+      "hash": "a285cd3f36eb",
       "primaryRgb": "99,102,241",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -523,8 +525,8 @@
     },
     "task-spawned": {
       "file": "public/widgets/task-spawned.html",
-      "bytes": 61803,
-      "hash": "710f54a179d7",
+      "bytes": 61778,
+      "hash": "9325b752ed4b",
       "primaryRgb": "99,102,241",
       "sharedRefs": [
         "shared/agent-identity.js",
