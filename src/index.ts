@@ -71,7 +71,8 @@ import { getPublicOperationContract, getPublicOperationContracts } from './publi
 import { capturePrivateOperations, separateOperationWidgetMeta, type PrivateOperation } from './operationRegistration';
 import { taskProofCompletionRequest } from './workflowCompletion';
 import { withApproval } from './workApproval';
-import { firstTaskFor, withNextTask } from './nextTask';
+import { firstTaskFor, nextStepsFor, withNextTask, withNumberStep } from './nextTask';
+import { executeNumberUpdate, isNumberUpdate, saveFirstNumber } from './outcomeNumber';
 import {
   WIDGET_APPROVAL_META_KEY,
   WIDGET_APPROVAL_SOURCE_TOOLS,
@@ -6194,9 +6195,9 @@ export class OrgXMcp extends McpAgent<
             });
           }
           const inspectedWorkspace = (entity as Record<string, unknown>).workspace_id;
-          const next_task =
+          const nextSteps =
             args.type === 'initiative'
-              ? await firstTaskFor({
+              ? await nextStepsFor({
                   read: (path) => this.requestPublicOperation(path),
                   initiativeId: String(args.id),
                   workspaceId:
@@ -6204,14 +6205,14 @@ export class OrgXMcp extends McpAgent<
                       ? inspectedWorkspace
                       : this.sessionContext.workspaceId,
                 })
-              : null;
+              : {};
           const payload = {
             _v2_tool: 'orgx_inspect',
             type: args.type,
             id: args.id,
             entity,
             context_pack,
-            ...(next_task ? { next_task } : {}),
+            ...nextSteps,
             ...(outputs ? { outputs } : {}),
             // One-entity card for the entity-card widget: status, facts, a
             // link to the web page, and a proof record where work carries one.
@@ -8450,16 +8451,24 @@ export class OrgXMcp extends McpAgent<
           });
           if (tool.id === 'orgx_create_initiative_hierarchy') {
             const data = raw.data as Record<string, unknown> | undefined;
-            const next = await firstTaskFor({
-              read: (path) => this.requestPublicOperation(path),
-              initiativeId: typeof data?.initiativeId === 'string' ? data.initiativeId : null,
-              workspaceId: (raw.meta as { workspaceId?: string | null } | undefined)?.workspaceId,
-            });
-            return directResult(next ? { ...raw, data: { ...data, next_task: next } } : raw);
+            const initiativeId = typeof data?.initiativeId === 'string' ? data.initiativeId : null;
+            const workspaceId = (raw.meta as { workspaceId?: string | null } | undefined)?.workspaceId ?? undefined;
+            const notSaved = initiativeId && args.number !== undefined
+              ? await saveFirstNumber((path, init) => this.requestPublicOperation(path, init, { allowFallback: false }), {
+                  initiativeId, workspaceId, number: args.number, key: `${String(args.idempotency_key)}:number`,
+                })
+              : null;
+            const next = await nextStepsFor({ read: (path) => this.requestPublicOperation(path), initiativeId, workspaceId });
+            const number = notSaved ? { ...(next.number ?? { change: null, ask: null }), not_saved: notSaved } : next.number;
+            return directResult({ ...raw, data: { ...data, ...next, ...(number ? { number } : {}) } });
           }
           return directResult(onboarding ? projectOnboardingContext(raw) : raw);
         }, tool.id, effective);
         const canonicalArgs = tool.toCanonicalArgs(effective);
+        if (tool.id === 'orgx_update_work' && isNumberUpdate(canonicalArgs)) return this.withOrgx(async () => {
+          const payload = await executeNumberUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }));
+          return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
+        }, tool.id, effective);
         if (tool.id === 'orgx_update_work' && (canonicalArgs.type === 'quality_bar' || canonicalArgs.type === 'workspace')) return this.withOrgx(async () => {
           const payload = await executeProfileWorkUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }));
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
@@ -8478,7 +8487,8 @@ export class OrgXMcp extends McpAgent<
           // Keyed proof writes can commit before the short primary deadline.
           // Keep their response and retries on the same canonical data plane.
           }, { allowFallback: false });
-          return directResult(await withApproval(withNextTask(reported), (path) => this.requestPublicOperation(path)));
+          const read = (path: string) => this.requestPublicOperation(path);
+          return directResult(await withApproval(await withNumberStep(withNextTask(reported), read), read));
         }, tool.id, effective);
         if (tool.id === 'orgx_get_operation_status') {
           if (!canonicalArgs.kind && typeof canonicalArgs.operation_id === 'string' && ORGX_UUID_RE.test(canonicalArgs.operation_id)) {

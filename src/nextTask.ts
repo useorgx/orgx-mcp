@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { describeNumberStep, type NumberStep } from './outcomeNumber';
 
 type Row = Record<string, unknown>;
 type Read = (path: string) => Promise<Row>;
 const row = (value: unknown): Row | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Row) : null;
 
-/** The record is already saved, so naming the next task never holds the answer up for longer than this. */
+/** The record is already saved, so naming what comes next never holds the answer up for longer than this. */
 const NEXT_TASK_WAIT_MS = 3_000;
 
 export const nextTaskSchema = z.object({
@@ -68,26 +69,40 @@ async function quietly(read: Read, path: string): Promise<Row | null> {
   }
 }
 
+type Look = { read: Read; initiativeId: string | null | undefined; workspaceId: string | null | undefined; launching?: boolean };
+
 /**
- * The first task of an initiative, for the chat that is looking at it.
+ * What the chat looking at an initiative can do next: its first task, and
+ * anything still owed on the number it is meant to move.
  *
  * While OrgX is being asked to launch, the task belongs to OrgX's own run, so
  * it is named only when OrgX has said it cannot run agents for this account.
  * Two workers on one task is worse than naming none.
  */
-export async function firstTaskFor(input: {
-  read: Read;
-  initiativeId: string | null | undefined;
-  workspaceId: string | null | undefined;
-  launching?: boolean;
-}): Promise<NextTask | null> {
-  if (!input.initiativeId || !input.workspaceId) return null;
+export async function nextStepsFor(input: Look): Promise<{ next_task?: NextTask; number?: NumberStep }> {
+  if (!input.initiativeId || !input.workspaceId) return {};
   const workspace = encodeURIComponent(input.workspaceId);
   const [next, status] = await Promise.all([
     quietly(input.read, `/api/v1/work/next?workspace_id=${workspace}&initiative_id=${encodeURIComponent(input.initiativeId)}`),
     quietly(input.read, `/api/client/credentials/status?workspace_id=${workspace}`),
   ]);
   const allowed = row(row(status?.data)?.agent_start)?.allowed;
-  if (input.launching && allowed !== false) return null;
-  return describeNextTask(next?.data, allowed === false ? { do_in_chat: true } : {});
+  const task = input.launching && allowed !== false ? null : describeNextTask(next?.data, allowed === false ? { do_in_chat: true } : {});
+  const number = describeNumberStep(next?.number, input.initiativeId);
+  return { ...(task ? { next_task: task } : {}), ...(number ? { number } : {}) };
+}
+
+export async function firstTaskFor(input: Look): Promise<NextTask | null> {
+  return (await nextStepsFor(input)).next_task ?? null;
+}
+
+/** With no task left to hand over, a finished task may have finished the initiative: ask what its number says now. */
+export async function withNumberStep(raw: Row, read: Read): Promise<Row> {
+  const data = row(raw.data);
+  const initiativeId = row(row(data?.card)?.initiative)?.id;
+  const workspaceId = row(raw.meta)?.workspaceId;
+  if (!data || data.completed !== true || data.next_task || typeof initiativeId !== 'string' || typeof workspaceId !== 'string') return raw;
+  const next = await quietly(read, `/api/v1/work/next?workspace_id=${encodeURIComponent(workspaceId)}&initiative_id=${encodeURIComponent(initiativeId)}`);
+  const number = describeNumberStep(next?.number, initiativeId);
+  return number?.ask === 'read_again' ? { ...raw, data: { ...data, number } } : raw;
 }

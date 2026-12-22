@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-22T10:31:53.216Z",
-  "sourceHash": "c04a88677ac4f61d",
+  "generatedAt": "2026-12-22T10:51:14.893Z",
+  "sourceHash": "c93413124f7cdb37",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -15683,7 +15683,7 @@
     {
       "id": "orgx_create_initiative_hierarchy",
       "title": "Create OrgX Initiative Hierarchy",
-      "description": "Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained.",
+      "description": "Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained. Pass number when the person said what it should change.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -15942,6 +15942,41 @@
             "required": [
               "verification_state"
             ],
+            "additionalProperties": false
+          },
+          "number": {
+            "type": "object",
+            "properties": {
+              "measure": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 160,
+                "description": "What should change, in the person's words."
+              },
+              "read_from": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 240,
+                "description": "Where it can be read again."
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "goal": {
+                "type": "number"
+              },
+              "reading": {
+                "type": "number",
+                "description": "What it says today, never an estimate. The first is kept as the starting point."
+              },
+              "replace": {
+                "type": "boolean",
+                "const": true,
+                "description": "Drop the old number and its readings."
+              }
+            },
             "additionalProperties": false
           },
           "plan_digest": {
@@ -19384,7 +19419,7 @@
     {
       "id": "orgx_update_work",
       "title": "Update OrgX Work Content",
-      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context.",
+      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -19808,6 +19843,50 @@
                     "maxItems": 12
                   }
                 },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "object",
+                    "properties": {
+                      "measure": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 160,
+                        "description": "What should change, in the person's words."
+                      },
+                      "read_from": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 240,
+                        "description": "Where it can be read again."
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "goal": {
+                        "type": "number"
+                      },
+                      "reading": {
+                        "type": "number",
+                        "description": "What it says today, never an estimate. The first is kept as the starting point."
+                      },
+                      "replace": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "Drop the old number and its readings."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "number"
+                ],
                 "additionalProperties": false
               }
             ]
