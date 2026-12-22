@@ -297,8 +297,8 @@
     .remember input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ox-primary); flex: none; }
     .remember-hint { display: block; font-size: 12px; font-weight: 500; color: var(--ox-text-muted); }
     @container pn (max-width: 420px) {
-      .fi-item { grid-template-columns: minmax(0, 1fr); }
-      .fi-toggle { justify-self: start; }
+      .fi-item { align-items: center; }
+      .fi-v { padding: 0 9px; }
     }
     @media (prefers-reduced-motion: no-preference) {
       .fq-body[data-dir="fwd"] { animation: pn-from-right 220ms var(--pn-ease) both; }
@@ -1799,8 +1799,7 @@ button.crumb:hover { background: var(--ox-hover, rgba(127, 127, 127, 0.08)); col
 }
 .pn-panel-links, .pn-goals .md-acts, .oc-detail .md-acts { margin-top: 4px; }
 @container pn (max-width: 420px) {
-  .gl-init { grid-template-columns: 20px minmax(0, 1fr); padding-bottom: 8px; }
-  .gl-init-r { grid-column: 2; justify-content: flex-start; }
+  .gl-init { padding: 8px 0; }
 }
 
 /* Five tabs and the header's tools share one row down to 621px: the words
@@ -1951,3 +1950,50 @@ html[data-platform="mobile"] .gl-init-t { min-height: 44px; margin: -8px 0; }
 
 /* Tablet: the queue column gives the decision more room. */
 @container pn (min-width: 700px) and (max-width: 899px) { .pn-split { grid-template-columns: 264px minmax(0, 1fr); } .pn-detail { padding: 0 20px 16px; } }
+
+/* ══ Short pages: what you decide with stays in reach ════════════════════ */
+/* The decision's footer rides the bottom edge while its evidence scrolls.
+   .actions steps out of the box tree so the footer can travel the whole packet. */
+.pn-detail .actions:not(:has(.composer)) { display: contents; }
+.pn-detail .actions > :first-child:not(ox-footer):not(.primary-btn) { margin-top: 16px; }
+.pn-detail .actions > ox-footer, .pn-detail .actions > .primary-btn {
+  position: sticky; z-index: 4; bottom: max(var(--pn-float-bottom, 0px), env(safe-area-inset-bottom, 0px));
+}
+.pn-detail .actions > ox-footer { background: var(--ox-bg); margin-top: 14px; }
+.pn-detail .actions > .primary-btn { margin-top: 14px; bottom: calc(8px + max(var(--pn-float-bottom, 0px), env(safe-area-inset-bottom, 0px))); box-shadow: 0 0 0 10px var(--ox-bg); }
+
+/* Agents and connected clients sit at one size in a row. */
+.oc-m .md-av > :not(.cl-av) { zoom: 0.78; }
+.pn-att { display: flex; align-items: center; min-width: 0; }
+.pn-att ox-attention-line { flex: 1 1 auto; min-width: 0; }
+.pn-step, .qh-rest { display: none; }
+.pn-step-n { font-size: 12.5px; font-weight: 600; color: var(--ox-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pn-step-b { appearance: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ox-text); cursor: pointer; }
+.pn-step-b:hover { background: var(--pn-hover-bg); }
+.pn-step-b[disabled] { opacity: 0.35; cursor: default; }
+.queue-more { display: none; min-height: 44px; }
+
+/* The way out to OrgX is one mark at the row's end; the words are on the decision itself. */
+.out-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pn-list .row-acts.is-out .mini, .row-acts.is-out .mini.ghost { position: relative; min-width: 44px; min-height: 44px; padding: 0; border-color: transparent; background: none; color: var(--ox-text-muted); }
+.row-acts.is-out .mini::before { display: none; }
+.row-acts.is-out .mini:hover { color: var(--ox-text); background: var(--pn-hover-bg); }
+.queue .row:has(> .row-acts.is-out), .pn-list .queue .row:has(> .row-acts.is-out) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; position: static; padding: 4px 0; }
+.queue .row:has(> .row-acts.is-out) > .row-acts { position: static; margin: 0; }
+.queue .row:has(> .row-acts.is-out) .row-meta { display: block; min-height: 0; padding-right: 0; }
+
+/* The tint and aria-current already say which one is open. */
+@container pn (min-width: 700px) { .pn-list .row.is-current > .row-acts:has(> .row-open) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+
+@container pn (max-width: 699px) {
+  .pn-step { display: inline-flex; align-items: center; flex: none; margin-right: -10px; }
+  /* The open decision is on the page above; its row would only say it twice. */
+  .pn-list.has-open .row.is-current { display: none; }
+  .pn-list.has-open .qh-all { display: none; }
+  .pn-list.has-open .qh-rest { display: inline; }
+  .queue-more { display: inline-flex; align-items: center; }
+  .pn-list.is-short .is-folded { display: none; }
+  .outs li { row-gap: 0; }
+  /* With no task open, "Who holds what" repeats the list it sits under. */
+  .pn-work .pn-md:not(.has-sel) > .pn-md-detail { display: none; }
+}

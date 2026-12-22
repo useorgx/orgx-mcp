@@ -40,6 +40,8 @@
     for (var i = 0; i < CLIENTS.length; i += 1) if (CLIENTS[i][0].test(n)) return { code: CLIENTS[i][1], name: CLIENTS[i][2] };
     return null;
   }
+  /** "claude-code" is how it signs its work; "Claude Code" is its name. */
+  function makerName(name) { var c = clientOf(name); return c ? c.name : name || ''; }
   function avatar(name, size) {
     var client = clientOf(name);
     if (client) return '<span class="cl-av" data-size="' + esc(size || 'row') + '" role="img" aria-label="' + esc(client.name + ', a connected client') + '" title="' + esc(client.name + ', a connected client') + '">' + client.code + '</span>';
@@ -430,7 +432,7 @@
         (m.key === 'decided' && m.value ? '<span class="rt-t">' + esc(m.value) + '</span>' : '') + '</li>';
     }).join('');
     return '<div class="md-card" role="region" aria-label="Receipt">' +
-      '<button type="button" class="md-close" data-action="receipt" data-id="" aria-label="Close receipt">×</button>' +
+      backHtml('receipt', 'Close receipt') +
       '<p class="md-kicker">Receipt</p><h3 class="md-title">' + esc(e.title) + '</h3>' +
       '<ul class="rt-lines" role="list">' + lines + '</ul>' +
       '<div class="md-acts"><button type="button" class="pn-btn" data-action="open" data-url="' + esc(e.url) + '">Open decision in OrgX ↗</button></div></div>';
@@ -518,7 +520,7 @@
       }
       return '<section class="pn-done" id="pn-view" role="tabpanel" aria-labelledby="pn-tab-done">' +
         '<div class="pn-view-head"><h2 class="pn-view-h">Done</h2><div class="dn-ctl">' + lensSeg + wseg + '</div></div>' + (w.summary || '') +
-        '<div class="pn-md' + (w.selected ? ' has-sel' : '') + '"><div class="pn-md-list">' + w.body + '</div>' +
+        '<div class="pn-md is-push' + (w.selected ? ' has-sel' : '') + '"><div class="pn-md-list">' + w.body + '</div>' +
         '<aside class="pn-md-detail">' + w.detail + '</aside></div>' + (opts.launch || '') + '</section>';
     }
     var range = RANGES.some(function r(x) { return x[0] === opts.range; }) ? opts.range : 'session';
@@ -575,14 +577,14 @@
       '<button type="button" class="text-btn" data-action="open" data-url="' + esc(ledgerUrl) + '">Work ledger ↗</button></div>';
     return '<section class="pn-done" id="pn-view" role="tabpanel" aria-labelledby="pn-tab-done">' +
       '<div class="pn-view-head"><h2 class="pn-view-h">Done</h2><div class="dn-ctl">' + lensSeg + seg + '</div></div>' + summary +
-      '<div class="pn-md' + (selected ? ' has-sel' : '') + '"><div class="pn-md-list">' + (body || '') + '</div>' +
+      '<div class="pn-md is-push' + (selected ? ' has-sel' : '') + '"><div class="pn-md-list">' + (body || '') + '</div>' +
       '<aside class="pn-md-detail">' + (selected ? receiptDetailHtml(selected) : '<div class="md-card md-overview" role="region" aria-label="Acceptance"><p class="md-kicker">Acceptance</p>' + overview + '</div>') + '</aside></div>' +
       (opts.launch || '') + '</section>';
   }
 
   global.OrgXPanelViews = {
     tabsHtml: tabsHtml, tabOrder: tabOrder, workHtml: workHtml, doneHtml: doneHtml, receiptHtml: receiptHtml, trailMarks: trailMarks, trailOf: trailOf,
-    avatar: avatar, clientOf: clientOf, groupByAgent: groupByAgent, groupByInitiative: groupByInitiative, tokHtml: tokHtml, popHtml: popHtml, backHtml: backHtml,
+    avatar: avatar, clientOf: clientOf, makerName: makerName, groupByAgent: groupByAgent, groupByInitiative: groupByInitiative, tokHtml: tokHtml, popHtml: popHtml, backHtml: backHtml,
     skeletonRows: skeletonRows, stepsHtml: stepsHtml,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

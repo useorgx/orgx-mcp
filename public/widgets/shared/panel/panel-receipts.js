@@ -126,7 +126,7 @@
     var shown = items.slice(0, Math.max(1, opts.page || 1) * size);
     var rows = shown.map(function row(r) {
       var on = opts.sel === r.id;
-      var meta = [r.actor, ago(r.at), r.entity_title || r.area].filter(Boolean).join(' · ');
+      var meta = [maker(r.actor), ago(r.at), r.entity_title || r.area].filter(Boolean).join(' · ');
       return '<li><button type="button" class="rc-row" data-action="work-receipt" data-id="' + esc(r.id) + '" aria-pressed="' + on + '">' +
         (r.actor && global.OrgXPanelViews ? '<span class="rc-av">' + global.OrgXPanelViews.avatar(r.actor, 'row') + '</span>' : '') +
         '<span class="rc-main"><span class="rc-t">' + esc(r.summary) + '</span><span class="rc-m">' + esc(meta) + '</span></span>' +
@@ -188,14 +188,15 @@
    * detail: the receipt in full (or null while it loads); row: its list row,
    * so the pane can show the headline at once. opts: { workspaceId, phase }
    */
+  function maker(name) { var V = global.OrgXPanelViews; return V && V.makerName ? V.makerName(name) : name; }
   function detailHtml(detail, row, opts) {
     opts = opts || {};
     var r = (detail && detail.row) || row;
     if (!r) return '';
-    var close = '<button type="button" class="md-close" data-action="work-receipt" data-id="" aria-label="Close receipt">×</button>';
+    var close = global.OrgXPanelViews && global.OrgXPanelViews.backHtml ? global.OrgXPanelViews.backHtml('work-receipt', 'Close receipt') : '';
     var head = '<p class="md-kicker">Work receipt</p><h3 class="md-title">' + esc(r.summary) + '</h3>' +
       '<p class="rc-verdict">' + chip(outcomeOf(r)) + chip(verifiedOf(r)) + (acceptedOf(r) ? chip(acceptedOf(r)) : '') +
-      '<span class="rc-by">' + esc([r.actor, ago(r.at)].filter(Boolean).join(' · ')) + '</span></p>';
+      '<span class="rc-by">' + esc([maker(r.actor), ago(r.at)].filter(Boolean).join(' · ')) + '</span></p>';
     var body = '';
     if (!detail || opts.phase === 'loading') {
       body = '<div class="rc-loading" aria-busy="true"><span class="sk sk-line"></span><span class="sk sk-line sk-t2"></span><span class="sk sk-line sk-short"></span></div>';
@@ -266,7 +267,7 @@
     return '<div class="rc-behind" role="region" aria-label="The work behind this">' +
       '<p class="rc-bk">The work behind this</p>' +
       '<button type="button" class="rc-row is-behind" data-action="behind-open" data-id="' + esc(r.id) + '">' +
-      '<span class="rc-main"><span class="rc-t">' + esc(r.summary) + '</span><span class="rc-m">' + esc([r.actor, ago(r.at)].filter(Boolean).join(' · ')) + '</span></span>' +
+      '<span class="rc-main"><span class="rc-t">' + esc(r.summary) + '</span><span class="rc-m">' + esc([maker(r.actor), ago(r.at)].filter(Boolean).join(' · ')) + '</span></span>' +
       '<span class="rc-side">' + chip(verifiedOf(r)) + '<span class="rc-crit">' + pips(r.criteria, 8) + '</span></span></button>' +
       (receipts.items.length > 1 ? '<p class="rc-bm">' + (receipts.items.length - 1) + ' more receipt' + (receipts.items.length === 2 ? '' : 's') + ' mention this.</p>' : '') + '</div>';
   }
