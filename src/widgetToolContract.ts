@@ -79,8 +79,9 @@ export const WIDGET_TOOL_CALLS: Readonly<Record<string, readonly string[]>> =
     'plan-session-live': ['orgx_get_operation_status', 'orgx_record_plan_edit'],
     'proof-receipt': [],
     // orgx_widget_decide: "Agree and launch" settles the Agree on done decision
-    // with its single-use approval token.
-    'scaffolded-initiative': ['orgx_get_operation_status', 'orgx_launch_initiative', 'orgx_widget_decide'],
+    // with its single-use approval token. orgx_widget_approve_artifact: Approve
+    // on finished work, with the artifact's own token.
+    'scaffolded-initiative': ['orgx_get_operation_status', 'orgx_launch_initiative', 'orgx_widget_approve_artifact', 'orgx_widget_decide'],
     'search-results': ['orgx_search'],
     'task-spawned': ['orgx_get_operation_status', 'orgx_inspect'],
     'work-ledger': ['orgx_get_operator_brief'],

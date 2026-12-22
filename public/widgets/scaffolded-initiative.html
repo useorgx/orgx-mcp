@@ -806,17 +806,19 @@
       var held = demoState === 'work-held';
       var again = demoState === 'work-rule';
       var unsure = demoState === 'work-unchecked';
+      var approve = demoState === 'work-approve';
       var wchecks = [
         wc('c1', 'Every number and claim matches your sheet', 'source', held ? 'failed' : unsure ? 'not_checked' : 'passed', held ? { detail: 'The report says 40%, but 100 to 131 is 31%.', work_says: 'Sign-ups grew 40% this week.', source_says: 'Sign-ups: 100 last week, 131 this week', source_label: 'Your sheet' } : {}),
         wc('c2', 'Never mentions ad spend', 'rule', again ? 'failed' : unsure ? 'not_checked' : 'passed', again ? { detail: 'The second paragraph mentions it.', work_says: 'Ad spend is steady at $2,400.' } : {}),
         wc('c3', 'Covers sign-ups, visits and what’s next', 'task', unsure ? 'not_checked' : 'passed'),
         wc('c4', 'Fits on one page', 'task', unsure ? 'not_checked' : 'passed')
       ];
-      var clear = !held && !again && !unsure;
+      var clear = !held && !again && !unsure && !approve;
       data = { data: {
         completed: clear, proof_attached: true, state: clear ? 'completed' : 'blocked',
         artifact: { artifact: { id: '5b1c9e2a-4f3d-4a8b-9e61-2c7d0a9f4b14', name: 'Northbeam weekly report' } },
-        work_check: { version: 1, state: clear ? 'clear' : unsure ? 'incomplete' : 'held', checks: wchecks, fixed: demoState === 'work-fixed' ? ['c1'] : [] },
+        work_check: { version: 1, state: clear || approve ? 'clear' : unsure ? 'incomplete' : 'held', checks: wchecks, fixed: demoState === 'work-fixed' ? ['c1'] : [] },
+        approval: approve ? { artifact_id: '5b1c9e2a-4f3d-4a8b-9e61-2c7d0a9f4b14', version: 1 } : null,
         card: {
           initiative: { id: 'INI-7', title: 'Northbeam weekly report', status: 'active' }, task_id: 'T-2',
           hierarchy: { workstreams: [{ id: 'WS-1', title: 'This week’s report', milestones: [{ id: 'MS-1', title: 'Report sent', tasks: [{ id: 'T-1', title: 'Pull the numbers', status: 'done' }, { id: 'T-2', title: 'Write the summary', status: clear ? 'done' : 'in_progress' }] }] }] },
@@ -979,7 +981,7 @@
     var X = window.OrgXExpectations;
     var approvalTokenFor = (decisionId) => {
       if (!decisionId) return null;
-      if (isDemo) return demoState === 'agree' ? 'demo-token' : null;
+      if (isDemo) return demoState === 'agree' || demoState === 'work-approve' ? 'demo-token' : null;
       var meta = window.OrgXWidgetRuntime && window.OrgXWidgetRuntime.getToolResponseMetadata
         ? window.OrgXWidgetRuntime.getToolResponseMetadata('orgx/widgetApproval')
         : null;
@@ -1180,6 +1182,45 @@
       var fixed = Array.isArray(w.fixed) ? w.fixed.length : 0;
       return failed ? plural(failed, 'thing') + ' to fix' : fixed ? fixed + ' fixed' : '';
     };
+    /* ── Approve finished work ────────────────────────────────────────
+       Offered only when OrgX says the person may approve it now and sent the
+       work's own token. Anything else is approved in OrgX. */
+    var approval = { id: null, phase: 'idle' };
+    var approvalPhase = (id) => approval.id === id ? approval.phase : 'idle';
+    var canApprove = (c) => { var w = workCheckOf(); return !(w && checksBy(w, 'failed').length) && !!(c.approval && c.approval.artifact_id && approvalTokenFor(c.approval.artifact_id)); };
+    var approveWork = () => {
+      var c = completionOf(data);
+      if (!c || !canApprove(c) || ['idle', 'failed'].indexOf(approvalPhase(c.approval.artifact_id)) < 0) return;
+      var id = c.approval.artifact_id;
+      var args = { artifact_id: id, approval_token: approvalTokenFor(id) };
+      if (typeof c.approval.version === 'number') args.expected_version = c.approval.version;
+      var settle = (phase) => { approval = { id: id, phase: phase }; render(); };
+      settle('sending');
+      Promise.resolve(isDemo
+        ? new Promise((resolve) => window.setTimeout(() => resolve({ structuredContent: { ok: true, artifact: { id: id, status: 'approved' } } }), 600))
+        : window.OrgXWidgetRuntime.callTool('orgx_widget_approve_artifact', args)
+      ).then((result) => {
+        var out = window.OrgXWidgetRuntime.extractStructuredWidgetData(result, true) || {};
+        if (out.ok !== true || !out.artifact || out.artifact.id !== id || out.artifact.status !== 'approved') throw new Error('approval_not_confirmed');
+        settle('approved');
+      }).catch((err) => {
+        console.warn('[scaffold:approve] failed', err);
+        var code = (err && err.code) || '';
+        // These never pass on a second press, so the person goes to OrgX.
+        settle(/^(widget_approval_|stale_artifact_review|artifact_review_)/.test(code) ? 'in-orgx' : 'failed');
+      });
+    };
+    var completionPrimary = (footer) => {
+      var c = completionOf(data);
+      if (c && canApprove(c)) approveWork(); else fixInChat(footer);
+    };
+    var APPROVE_FOOTER = {
+      idle: { variant: 'finishes-here', state: 'needs-you', heading: 'Ready for you', detail: 'nothing to fix', primary: 'Approve' },
+      sending: { variant: 'finishes-here', state: 'sending', heading: 'Approving', detail: 'saving it in OrgX' },
+      approved: { variant: 'reads', state: 'caught-up', heading: 'Approved', detail: 'recorded in OrgX' },
+      failed: { variant: 'finishes-here', state: 'failed', heading: 'Not approved yet', detail: 'it did not reach OrgX', primary: 'Try again' },
+      'in-orgx': { variant: 'confirms-in-orgx', state: 'waiting', heading: 'Approve it in OrgX', detail: 'nothing was recorded here' },
+    };
     var describeCompletion = () => {
       var c = completionOf(data);
       if (!c) return null;
@@ -1191,6 +1232,12 @@
       if (failed) return Object.assign({ kind: 'Not done yet', edge: 'amber', footer: { variant: 'finishes-here', state: 'failed', heading: 'Not done yet', detail: plural(failed, 'thing') + ' to fix', primary: 'Fix it' } }, review);
       if (c.state === 'completed') return Object.assign({ kind: 'Task done', edge: 'teal', footer: { variant: 'reads', state: 'caught-up', heading: 'Task done', detail: w && !unchecked ? 'nothing to fix' : unchecked ? plural(unchecked, 'check') + ' could not run' : 'recorded in OrgX' } }, review);
       if (c.state === 'failed') return Object.assign({ kind: 'Not recorded', edge: 'red', footer: { variant: 'reads', state: 'failed', heading: 'OrgX could not finish this', detail: 'the task is still open' } }, review);
+      if (artifactId && canApprove(c)) {
+        var phase = approvalPhase(c.approval.artifact_id);
+        var foot = Object.assign({}, APPROVE_FOOTER[phase]);
+        if (phase === 'idle' && (!w || unchecked)) foot.detail = unchecked ? plural(unchecked, 'check') + ' could not run' : 'read it before you approve';
+        return Object.assign({ kind: phase === 'approved' ? 'Approved' : 'Needs your approval', edge: phase === 'approved' ? 'teal' : 'amber', footer: foot }, review);
+      }
       if (artifactId) return Object.assign({ kind: 'Needs a review', edge: 'amber', footer: { variant: 'confirms-in-orgx', state: 'waiting', heading: 'Needs a review', detail: w && !unchecked ? 'nothing to fix · review it in OrgX' : 'review it in OrgX' } }, review);
       return { kind: 'Not done yet', edge: 'amber', footer: { variant: 'reads', state: 'stale', heading: 'Not done yet', detail: 'the finished work is not linked yet' } };
     };
@@ -1626,7 +1673,7 @@
       return `<article class="wcard ox-card ox-surface ox-enter" data-scaffold-card data-edge="${view.edge}">
           <div class="hd"${view.edge !== 'mute' ? ' data-tone="' + view.edge + '"' : ''}>${window.OrgXIcons.icon('initiative', 18)}<span class="kind">${escapeHtml(view.kind)}</span></div>
           <div class="bd" style="padding-bottom:16px"><h2 class="pk-q">${escapeHtml(name || view.footer.heading)}</h2>${renderWorkCheck() || '<p class="note">' + escapeHtml(view.footer.detail.charAt(0).toUpperCase() + view.footer.detail.slice(1)) + '.</p>'}</div>
-          ${view.openHref ? `<ox-footer variant="reads" state="${view.edge === 'red' ? 'failed' : 'stale'}" heading="${escapeHtml(view.footer.heading)}" detail="${escapeHtml(view.footer.detail)}"><button type="button" slot="action" class="ft-link" data-open-live-view data-href="${escapeHtml(view.openHref)}" aria-label="${escapeHtml(view.openLabel)}, opens OrgX"><span data-open-label>${openLabelHtml(view.openLabel)}</span>${icons.external(12)}</button></ox-footer>` : ''}
+          ${view.openHref ? `<ox-footer id="scaffoldFooter" variant="${view.footer.variant}" state="${view.footer.state}"><button type="button" slot="action" class="ft-link" data-open-live-view data-href="${escapeHtml(view.openHref)}" aria-label="${escapeHtml(view.openLabel)}, opens OrgX"><span data-open-label>${openLabelHtml(view.openLabel)}</span>${icons.external(12)}</button></ox-footer>` : ''}
         </article>`;
     };
 
@@ -1657,6 +1704,9 @@
       if ((!scaffold || !scaffold.initiative) && completionOf(data)) {
         currentScaffold = null;
         injectHtml(renderCompletionOnly());
+        var only = document.getElementById('scaffoldFooter');
+        applyFooter(only, describeCompletion());
+        if (only) only.addEventListener('ox-primary', () => completionPrimary(only));
         bindWorkCheck();
         bindOpenLinks();
         _scheduleSizeSync([24, 240]);
@@ -1705,7 +1755,7 @@
       applyFooter(footer, view);
       if (footer) {
         footer.addEventListener('ox-primary', () => {
-          if (completionOf(data)) { fixInChat(footer); return; }
+          if (completionOf(data)) { completionPrimary(footer); return; }
           var state = footer.getAttribute('state');
           var ag = agreementOf();
           if (state === 'needs-you' && ag && ag.state === 'can_agree') agreeAndLaunch();
