@@ -507,7 +507,58 @@ describe("buildCompletionProofMetadata", () => {
   });
 });
 
+describe("complete_with_proof on work that is not a task", () => {
+  const MILESTONE_ID = "44444444-4444-4444-8444-444444444444";
+  async function completeMilestone(extra: Record<string, unknown>) {
+    completionApi.callOrgxApiJson.mockReset().mockImplementation(async (_env: unknown, path: string) =>
+      Response.json(path === "/api/client/artifacts"
+        ? { data: { id: "artifact-1" } }
+        : { verification: { verified: false, blockers: ["Child tasks are still open"] } }));
+    const { OrgXMcp } = await import("../src/index");
+    const worker = Object.create(OrgXMcp.prototype) as Record<string, any>;
+    worker.env = { ORGX_API_URL: "https://orgx.test" };
+    worker.resolveUserEmail = () => "member@example.test";
+    worker.resolveOrgxUserId = () => TASK_ID;
+    worker.delegationClaims = () => ({});
+    worker.resolveSourceClient = () => "trae";
+    worker.isDirectoryReviewProfile = () => false;
+    const result = await worker.executeCompleteWithProof({
+      type: "milestone", id: MILESTONE_ID, action: "complete_with_proof",
+      artifact: { external_url: "https://example.test/proof" }, note: "Shipped", ...extra,
+    }, "completion-fixture-user", "orgx_act");
+    const attach = completionApi.callOrgxApiJson.mock.calls.find(([, path]) => path === "/api/client/artifacts");
+    return { result, key: new Headers(attach?.[2]?.headers).get("Idempotency-Key") };
+  }
+
+  // The artifact create refuses a write with no Idempotency-Key header. A
+  // milestone proof was sent without one, so every attempt came back 400.
+  it("sends the caller's idempotency key with the proof attach", async () => {
+    const { result, key } = await completeMilestone({ idempotency_key: "proof-retry-1" });
+    expect(key).toBe("proof-retry-1");
+    expect(result.structuredContent).toMatchObject({ ok: false, proof_attached: true, entity_type: "milestone" });
+  });
+
+  it("gives a call from the surface with no key field a key of its own", async () => {
+    const first = await completeMilestone({});
+    const second = await completeMilestone({});
+    expect(first.key).toMatch(/^mcp:complete-with-proof:[0-9a-f-]{36}$/);
+    expect(second.key).not.toBe(first.key);
+  });
+});
+
 describe("executeCompleteWithProofFlow", () => {
+  it("sends the idempotency key on the proof attach only", async () => {
+    const callApi = vi.fn(async (path: string, _init?: RequestInit) =>
+      path === "/api/client/artifacts" ? { ok: true } : { verification: { verified: true } });
+    await executeCompleteWithProofFlow({
+      entityType: "milestone", entityId: "m-1", idempotencyKey: " retry-7 ",
+      attachPayload: { entity_type: "milestone", entity_id: "m-1", external_url: "https://example.test/proof" },
+      callApi,
+    });
+    const keys = callApi.mock.calls.map(([, init]) => new Headers(init?.headers).get("Idempotency-Key"));
+    expect(keys).toEqual(["retry-7", null, null]);
+  });
+
   it("attaches proof, verifies it, and calls canonical complete", async () => {
     const callApi = vi.fn(async (path: string) => {
       if (path === "/api/client/artifacts") {

@@ -5794,10 +5794,18 @@ export class OrgXMcp extends McpAgent<
       }
     }
 
+    // The artifact create this flow starts with refuses a write that carries
+    // no Idempotency-Key. The caller's key makes a retry return the proof
+    // already attached; the compatibility surface has no key field, so each
+    // of its calls gets its own.
+    const proofIdempotencyKey =
+      firstString(args.idempotency_key) ??
+      `mcp:complete-with-proof:${crypto.randomUUID()}`;
     const flow = await executeCompleteWithProofFlow({
       entityType,
       entityId,
       attachPayload,
+      idempotencyKey: proofIdempotencyKey,
       completeBody: {
         note: args.note,
         reason: args.note,
