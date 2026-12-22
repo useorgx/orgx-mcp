@@ -11,6 +11,7 @@ import {
 import { SECURITY_SCHEMES, SCAFFOLD_INITIATIVE_WIDGET_META, OUTPUT_TEMPLATE_URIS, WIDGET_URIS } from './toolDefinitions';
 import { jsonValueSchema } from './openaiOutputSchemas/shared';
 import { nextTaskSchema } from './nextTask';
+import { initiativeNumberFields, isNumberUpdate, numberStepSchema, outcomeNumberInputSchema, validateNumberUpdate } from './outcomeNumber';
 import { idempotencyKeySchema } from './idempotencyKeySchema';
 import { validateWorkUpdateSelection, workOutputArtifactSchema } from './workOutputAttachment';
 import { qualityBarPatchFields, workspaceProfileFields, validateProfileWorkUpdate } from './profileWorkUpdate';
@@ -183,6 +184,11 @@ function query(path: string, args: Record<string, unknown>): string {
 function bodyArgs(args: Record<string, unknown>): Record<string, unknown> {
   const { _context, idempotency_key, ...body } = args;
   return body;
+}
+
+/** The number is saved by its own call once the initiative exists; the hierarchy body does not carry it. */
+function hierarchyBody({ number, ...args }: Record<string, unknown>): Record<string, unknown> {
+  return bodyArgs(args);
 }
 
 function retryHeaders(args: Record<string, unknown>): Record<string, string> | undefined {
@@ -412,10 +418,10 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
     hierarchyInput, { executionKind: 'scaffold', annotations: readOnly, securitySchemes: SECURITY_SCHEMES.entityReadRequiresAuth,
       backendRequest: (args) => ({ method: 'POST', path: '/api/v1/workflows/validate-initiative-plan', body: bodyArgs(args) }) }),
   operation('orgx_create_initiative_hierarchy', 'scaffold_initiative', 'Create OrgX Initiative Hierarchy',
-    'Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained.',
-    { ...hierarchyInput, plan_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(), idempotency_key: retryKey }, {
+    'Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained. Pass number when the person said what it should change.',
+    { ...hierarchyInput, number: outcomeNumberInputSchema.optional(), plan_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(), idempotency_key: retryKey }, {
       fixedArgs: { visibility: 'private' }, executionKind: 'scaffold', annotations: appendOnly,
-      backendRequest: (args) => ({ method: 'POST', path: '/api/v1/workflows/scaffold-initiative', body: bodyArgs(args), headers: retryHeaders(args) }),
+      backendRequest: (args) => ({ method: 'POST', path: '/api/v1/workflows/scaffold-initiative', body: hierarchyBody(args), headers: retryHeaders(args) }),
     }),
   operation('orgx_create_initiative', 'orgx_write', 'Create OrgX Initiative',
     'Create one initiative in its initial state without launching work or publishing a live link. Supply objectives when workspace policy requires them.',
@@ -438,11 +444,12 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       fixedArgs: { operation: 'create', type: 'task' }, annotations: appendOnly, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
     }),
   operation('orgx_update_work', 'orgx_write', 'Update OrgX Work Content',
-    'Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context.',
-    { type: z.enum([...workType.options, 'workspace', 'quality_bar']), id, fields: z.union([WORK_CONTENT_PATCH_SCHEMA, qualityBarPatchFields, workspaceProfileFields]).optional(), artifact: workOutputArtifactSchema.optional(), workspace_id: workspaceId, idempotency_key: retryKey, session_id: id.describe('Optional OrgX conversation-session context.').optional() }, {
+    'Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.',
+    { type: z.enum([...workType.options, 'workspace', 'quality_bar']), id, fields: z.union([WORK_CONTENT_PATCH_SCHEMA, qualityBarPatchFields, workspaceProfileFields, initiativeNumberFields]).optional(), artifact: workOutputArtifactSchema.optional(), workspace_id: workspaceId, idempotency_key: retryKey, session_id: id.describe('Optional OrgX conversation-session context.').optional() }, {
       fixedArgs: { operation: 'update' }, annotations: { ...modifiesRecords, openWorldHint: true }, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
       transformArgs: (args) => {
         validateWorkUpdateSelection(args);
+        if (isNumberUpdate(args)) { validateNumberUpdate(args); return args; }
         validateProfileWorkUpdate(args);
         if (args.type !== 'workspace' && args.type !== 'quality_bar' && args.fields !== undefined)
           WORK_CONTENT_PATCH_SCHEMA.parse(args.fields);
@@ -682,7 +689,7 @@ export const WORKFLOW_OUTPUT_SCHEMAS: Readonly<Record<string, z.AnyZodObject>> =
       created: z.object({
         workstreams: z.number(), milestones: z.number(), tasks: z.number(), dependency_edges: z.number(), agents_assigned: z.number(),
       }).strict(),
-      next_task: nextTaskSchema.optional(),
+      next_task: nextTaskSchema.optional(), number: numberStepSchema.optional(),
     }).strict(),
     meta: workflowApiMetaSchema,
   }).strict(),
