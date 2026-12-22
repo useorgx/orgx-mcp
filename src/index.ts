@@ -71,6 +71,7 @@ import { getPublicOperationContract, getPublicOperationContracts } from './publi
 import { capturePrivateOperations, separateOperationWidgetMeta, type PrivateOperation } from './operationRegistration';
 import { taskProofCompletionRequest } from './workflowCompletion';
 import { withApproval } from './workApproval';
+import { firstTaskFor, withNextTask } from './nextTask';
 import {
   WIDGET_APPROVAL_META_KEY,
   WIDGET_APPROVAL_SOURCE_TOOLS,
@@ -6192,12 +6193,25 @@ export class OrgXMcp extends McpAgent<
               },
             });
           }
+          const inspectedWorkspace = (entity as Record<string, unknown>).workspace_id;
+          const next_task =
+            args.type === 'initiative'
+              ? await firstTaskFor({
+                  read: (path) => this.requestPublicOperation(path),
+                  initiativeId: String(args.id),
+                  workspaceId:
+                    typeof inspectedWorkspace === 'string'
+                      ? inspectedWorkspace
+                      : this.sessionContext.workspaceId,
+                })
+              : null;
           const payload = {
             _v2_tool: 'orgx_inspect',
             type: args.type,
             id: args.id,
             entity,
             context_pack,
+            ...(next_task ? { next_task } : {}),
             ...(outputs ? { outputs } : {}),
             // One-entity card for the entity-card widget: status, facts, a
             // link to the web page, and a proof record where work carries one.
@@ -8434,6 +8448,15 @@ export class OrgXMcp extends McpAgent<
             method: request.method, ...(request.body ? { body: JSON.stringify(request.body) } : {}), ...(request.headers ? { headers: request.headers } : {}),
             signal: (extra as { signal?: AbortSignal } | undefined)?.signal,
           });
+          if (tool.id === 'orgx_create_initiative_hierarchy') {
+            const data = raw.data as Record<string, unknown> | undefined;
+            const next = await firstTaskFor({
+              read: (path) => this.requestPublicOperation(path),
+              initiativeId: typeof data?.initiativeId === 'string' ? data.initiativeId : null,
+              workspaceId: (raw.meta as { workspaceId?: string | null } | undefined)?.workspaceId,
+            });
+            return directResult(next ? { ...raw, data: { ...data, next_task: next } } : raw);
+          }
           return directResult(onboarding ? projectOnboardingContext(raw) : raw);
         }, tool.id, effective);
         const canonicalArgs = tool.toCanonicalArgs(effective);
@@ -8455,7 +8478,7 @@ export class OrgXMcp extends McpAgent<
           // Keyed proof writes can commit before the short primary deadline.
           // Keep their response and retries on the same canonical data plane.
           }, { allowFallback: false });
-          return directResult(await withApproval(reported, (path) => this.requestPublicOperation(path)));
+          return directResult(await withApproval(withNextTask(reported), (path) => this.requestPublicOperation(path)));
         }, tool.id, effective);
         if (tool.id === 'orgx_get_operation_status') {
           if (!canonicalArgs.kind && typeof canonicalArgs.operation_id === 'string' && ORGX_UUID_RE.test(canonicalArgs.operation_id)) {
@@ -12454,6 +12477,22 @@ export class OrgXMcp extends McpAgent<
                   | Record<string, unknown>
                   | null,
               });
+              // The chat that made the initiative gets its first task, unless
+              // OrgX is about to run it.
+              const nextTask = await firstTaskFor({
+                read: async (path) => {
+                  const response = await callOrgxApiJson(this.env, path, undefined, {
+                    userId: scaffoldActorUserId ?? undefined,
+                    userEmail: this.resolveUserEmail(), ...this.delegationClaims(),
+                    orgxUserId: this.resolveOrgxUserId(scaffoldActorUserId ?? undefined),
+                  });
+                  return (await response.json()) as Record<string, unknown>;
+                },
+                initiativeId: createdInitiativeId,
+                workspaceId: effectiveCommandCenterId,
+                launching: launchAfterCreate,
+              });
+              telemetryTrace.mark('next_task');
               const replayedEntityCount = result.results.filter(
                 (entry) => entry.success && entry.skipped
               ).length;
@@ -12486,6 +12525,7 @@ export class OrgXMcp extends McpAgent<
                 dependencyEdges: materializedDependencies,
                 coordinationDependency,
                 firstAgentWork,
+                nextTask,
                 externalSync: external_sync,
                 benchmarkMetrics,
                 scaffoldStreamUrl: scaffold_stream_url,
@@ -12547,7 +12587,9 @@ export class OrgXMcp extends McpAgent<
 		              : '';
 
 		          const startAgentsHint =
-		            createdInitiativeId && (!launchAfterCreate || (launch && launch.ok === false))
+		            nextTask
+		              ? `\n\nNext: the first task is "${nextTask.title}". It can be done in this chat now; next_task has its checks and how to finish it.`
+		              : createdInitiativeId && (!launchAfterCreate || (launch && launch.ok === false))
 		              ? `\n\nNext: ${launch?.start_agents_hint ?? 'say "start agents" (or re-run launch) to begin automated execution.'}`
 		              : `\n\nNext: open the live view to watch progress. If agents don't start automatically, try: "start agents".`;
 

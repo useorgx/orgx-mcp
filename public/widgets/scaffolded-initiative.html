@@ -1210,9 +1210,27 @@
         settle(/^(widget_approval_|stale_artifact_review|artifact_review_)/.test(code) ? 'in-orgx' : 'failed');
       });
     };
+    /* ── The next task ────────────────────────────────────────────────
+       OrgX names the first task nothing is holding back. The button asks the
+       chat to do it; it launches nothing and records nothing. */
+    var nextTaskOf = () => {
+      var from = data && data.data && typeof data.data === 'object' ? data.data : data;
+      var next = from && from.next_task;
+      return next && typeof next === 'object' && typeof next.id === 'string' && typeof next.title === 'string' ? next : null;
+    };
+    var startFooter = (next, heading) => ({ variant: 'finishes-here', state: 'needs-you', heading: heading, detail: 'Next: ' + next.title, primary: heading === 'Task done' ? 'Start next task' : 'Start first task' });
+    var startsNext = (view) => !!(view && view.footer && /^Start (next|first) task$/.test(view.footer.primary || ''));
+    var startNextInChat = (footer) => {
+      var next = nextTaskOf();
+      if (!next) return;
+      var checks = Array.isArray(next.checks) ? next.checks.filter((c) => typeof c === 'string') : [];
+      askChat(footer, 'Please do this OrgX task here: "' + next.title + '" (task ' + next.id + ').' +
+        (checks.length ? '\nIt is done when:\n' + checks.map((c) => '- ' + c).join('\n') : '') +
+        '\nWhen the work is finished, check it with OrgX before you tell me it is done.', 'Asked your chat to start it', 'Ask your chat to start it');
+    };
     var completionPrimary = (footer) => {
       var c = completionOf(data);
-      if (c && canApprove(c)) approveWork(); else fixInChat(footer);
+      if (c && canApprove(c)) approveWork(); else if (startsNext(describeCompletion())) startNextInChat(footer); else fixInChat(footer);
     };
     var APPROVE_FOOTER = {
       idle: { variant: 'finishes-here', state: 'needs-you', heading: 'Ready for you', detail: 'nothing to fix', primary: 'Approve' },
@@ -1230,6 +1248,8 @@
       var artifactId = c.artifact && c.artifact.artifact && c.artifact.artifact.id;
       var review = artifactId ? { openLabel: 'Open the work', openHref: window.OrgXLinks.artifact(artifactId) } : {};
       if (failed) return Object.assign({ kind: 'Not done yet', edge: 'amber', footer: { variant: 'finishes-here', state: 'failed', heading: 'Not done yet', detail: plural(failed, 'thing') + ' to fix', primary: 'Fix it' } }, review);
+      var next = nextTaskOf();
+      if (c.state === 'completed' && next) return Object.assign({ kind: 'Task done', edge: 'teal', footer: startFooter(next, 'Task done') }, review);
       if (c.state === 'completed') return Object.assign({ kind: 'Task done', edge: 'teal', footer: { variant: 'reads', state: 'caught-up', heading: 'Task done', detail: w && !unchecked ? 'nothing to fix' : unchecked ? plural(unchecked, 'check') + ' could not run' : 'recorded in OrgX' } }, review);
       if (c.state === 'failed') return Object.assign({ kind: 'Not recorded', edge: 'red', footer: { variant: 'reads', state: 'failed', heading: 'OrgX could not finish this', detail: 'the task is still open' } }, review);
       if (artifactId && canApprove(c)) {
@@ -1299,10 +1319,13 @@
       if (!w || footer.getAttribute('state') !== 'failed') return;
       var text = 'Please fix this, then check it again with OrgX before you tell me it is done:\n' +
         checksBy(w, 'failed').map((c) => '- ' + c.statement + (c.detail ? ' (' + c.detail + ')' : '')).join('\n');
+      askChat(footer, text, 'Asked your chat to fix it', 'Ask your chat to fix it');
+    };
+    var askChat = (footer, text, sent, unsent) => {
       var say = (heading, detail) => { footer.setAttribute('heading', heading); footer.setAttribute('detail', detail); };
       (isDemo ? Promise.resolve() : sendToChat(text)).then(
-        (r) => { footer.removeAttribute('primary-label'); footer.setAttribute('variant', 'reads'); footer.setAttribute('state', 'stale'); if (r === 'copied') say('Copied', 'paste it in the chat'); else say('Asked your chat to fix it', 'a new card shows the result'); },
-        () => say('Ask your chat to fix it', 'this app could not send it for you')
+        (r) => { footer.removeAttribute('primary-label'); footer.setAttribute('variant', 'reads'); footer.setAttribute('state', 'stale'); if (r === 'copied') say('Copied', 'paste it in the chat'); else say(sent, 'a new card shows the result'); },
+        () => say(unsent, 'this app could not send it for you')
       );
     };
 
@@ -1325,7 +1348,14 @@
 
       var ag = agreementOf();
       var checksLine = ag && ag.set ? plural(ag.set.checks.length + (ag.set.omitted_count || 0), 'check') : 'the checks';
-      if (scaffold.aggregateCounts) {
+      var first = nextTaskOf();
+      var untouched = launch.phase === 'idle' && agree.phase !== 'sending';
+      if (first && untouched && (scaffold.aggregateCounts || first.do_in_chat === true)) {
+        footer = startFooter(first, 'Ready to start');
+        kind = scaffold.aggregateCounts ? 'Created' : 'Ready to start';
+        edge = 'amber';
+        openLabel = 'Open initiative';
+      } else if (scaffold.aggregateCounts) {
         footer = { variant: 'reads', state: 'fresh', heading: 'Hierarchy created', detail: 'review details and launch readiness in OrgX' };
         kind = 'Created';
         openLabel = 'Open initiative';
@@ -1756,6 +1786,7 @@
       if (footer) {
         footer.addEventListener('ox-primary', () => {
           if (completionOf(data)) { completionPrimary(footer); return; }
+          if (currentScaffold && startsNext(describeScaffold(currentScaffold))) { startNextInChat(footer); return; }
           var state = footer.getAttribute('state');
           var ag = agreementOf();
           if (state === 'needs-you' && ag && ag.state === 'can_agree') agreeAndLaunch();

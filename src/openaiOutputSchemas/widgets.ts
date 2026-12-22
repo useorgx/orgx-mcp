@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nextTaskSchema } from '../nextTask';
 
 import {
   agentSchema,
@@ -770,6 +771,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
       entity_plan_count: z.number().optional(),
       entity_plan_preview_count: z.number().optional(),
       first_agent_work: resourceSchema.optional(),
+      next_task: nextTaskSchema.optional(),
       external_sync: resourceSchema.optional(),
       benchmark_metrics: resourceSchema.optional(),
       hierarchy: z
