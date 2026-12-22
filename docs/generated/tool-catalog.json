@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-18T14:47:12.407Z",
-  "sourceHash": "3d69f5c9330c8209",
+  "generatedAt": "2026-12-22T05:34:36.091Z",
+  "sourceHash": "952a1cfe5f1aa853",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -5671,7 +5671,7 @@
     {
       "id": "check_execution_readiness",
       "title": "Check Execution Readiness",
-      "description": "Check whether the workspace has the credentials needed to dispatch agent work, BEFORE spawning. USE WHEN: about to call orgx_spawn / spawn_agent_task and you want to confirm execution credentials exist — avoids dispatching a run that fails on missing keys. NEXT: if not ready, surface what is missing and resolve it; if ready, proceed to orgx_spawn. Read-only; dispatches nothing.",
+      "description": "Check whether the workspace has the credentials needed to dispatch agent work, BEFORE spawning. USE WHEN: about to call orgx_spawn / spawn_agent_task and you want to confirm execution credentials exist — avoids dispatching a run that fails on missing keys. NEXT: follow agent_start. If agent_start.allowed is true, proceed to orgx_spawn; if false, tell the person its message and do the task in this client. The ready field reports evidence only and stays false before a run is admitted, so do not wait for it. Read-only; dispatches nothing.",
       "category": "Other",
       "inputSchema": {
         "type": "object",
@@ -13985,7 +13985,7 @@
     {
       "id": "orgx_check_execution_readiness",
       "title": "Check OrgX Execution Readiness",
-      "description": "Read whether the authorized workspace has execution credentials and configuration before dispatching agent work. Never dispatches a run.",
+      "description": "Read whether OrgX can run an agent for this account (agent_start: plan and model access, with the next step when it cannot), plus execution configuration. The ready field is evidence only and stays false before a run is admitted, so do not wait for it. Never dispatches a run.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
