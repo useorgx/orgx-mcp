@@ -15,6 +15,7 @@ The worker processes only the data needed to authenticate the client, run the re
 - Tool outputs: decision titles and summaries, memory search results, initiative health, blockers, milestones, tasks, owners, agent status, artifact metadata, plan-session summaries, receipt summaries, activity events, billing or usage summaries, and structured widget payloads needed to display those results.
 - OAuth and MCP session data: dynamic client registration metadata, authorization state, access tokens, refresh tokens, token expiry, granted scopes, MCP session IDs, session-bound workspace context, and PKCE/OAuth metadata.
 - Operational telemetry: request timing, route names, tool names, status codes, rate-limit counters, non-secret diagnostic errors, truncated user-agent strings, and service health signals used to debug reliability and abuse prevention.
+- Panel usage: which OrgX panel controls a person uses (opening it, changing tabs, approving or rejecting, starting work) and whether a readiness check said an agent can start. These are recorded as fixed labels linked to the account, without decision titles, prompts, receipt text, or error messages.
 - Optional provenance data: source client, source runtime, provider preference, model tier, budget mode, job IDs, correlation IDs, and execution metadata supplied by the user or by an OrgX agent runtime for continuity and auditability.
 
 ## Sensitive Data Boundaries

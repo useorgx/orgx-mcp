@@ -18,3 +18,10 @@ export function summarizeExecutionReadiness(data: Record<string, unknown>): stri
   const lead = start.allowed === true ? 'OrgX can run an agent here.' : 'OrgX cannot run an agent here yet.';
   return `${lead} ${start.message}\n\n${details}`;
 }
+
+/** The answer a readiness check gave, as two labels. The sentence itself is never reported. */
+export function readinessAnswer(data: Record<string, unknown>): { agent_start_allowed: boolean; agent_start_reason?: string } | null {
+  const start = data.agent_start as { allowed?: unknown; reason?: unknown } | undefined;
+  if (typeof start?.allowed !== 'boolean') return null;
+  return { agent_start_allowed: start.allowed, ...(typeof start.reason === 'string' ? { agent_start_reason: start.reason } : {}) };
+}
