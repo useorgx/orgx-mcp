@@ -133,7 +133,7 @@
   }
 
   function workChip(i) {
-    if (i.stale) return '<ox-state-chip state="stale" label="' + esc(i.updated_at && ago(i.updated_at) ? 'No update in ' + ago(i.updated_at).replace(/\s*ago$/, '') : 'No recent update') + '"></ox-state-chip>';
+    if (i.stale) return '<ox-state-chip state="stale" label="' + esc(i.updated_at && ago(i.updated_at) ? (/ago$/.test(ago(i.updated_at)) ? 'No update in ' + ago(i.updated_at).replace(/\s*ago$/, '') : /^now$|just now/i.test(ago(i.updated_at)) ? 'No recent update' : 'No update since ' + ago(i.updated_at)) : 'No recent update') + '"></ox-state-chip>';
     return '<ox-state-chip state="' + WORK_CHIP[i.state] + '" label="' + esc(STATE_NAME[i.state]) + '"></ox-state-chip>';
   }
 
@@ -276,7 +276,7 @@
     }
     var totals = { blocked: 0, running: 0, queued: 0, planned: 0, held: 0 };
     work.items.forEach(function t(i) { totals[i.state] += 1; });
-    head += '<p class="pn-work-summary" role="status">' + totals.running + ' running · ' + totals.queued + ' queued · ' + totals.planned + ' planned · ' + (totals.held + totals.blocked) + ' held or blocked</p>';
+    head += '<p class="pn-work-summary" role="status">' + [[totals.running, 'running'], [totals.queued, 'queued'], [totals.planned, 'planned'], [totals.held + totals.blocked, totals.held && totals.blocked ? 'held or blocked' : totals.held ? 'held' : 'blocked']].filter(function some(p) { return p[0]; }).map(function say(p) { return p[0] + ' ' + p[1]; }).join(' · ') + '</p>';
     var filter = STATE_ORDER.indexOf(opts.filter) !== -1 ? opts.filter : 'all';
     var q = String(opts.query || '').trim().toLowerCase();
     var visible = work.items.filter(function keep(i) {
