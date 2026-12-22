@@ -1,6 +1,6 @@
 import { projectOnboardingContext } from './onboardingContext';
 import { projectChronicleOverview } from './reportOverview';
-import { projectExecutionReadiness } from './executionReadinessOutput';
+import { projectExecutionReadiness, summarizeExecutionReadiness } from './executionReadinessOutput';
 import { inspectRecommendedWork } from './recommendationContext';
 import { LegacyBatchCapabilityCache, runCompatibleLegacyBatch } from './legacyBatchCutover';
 import { artifactProofScope } from './artifactProofScope';
@@ -5503,6 +5503,8 @@ export class OrgXMcp extends McpAgent<
           typeof data.complexity === 'string' ? ` (${data.complexity})` : '';
         return `🧭 ${formatRouteTaskEstimateSummary(estimate)}${complexity}`;
       }
+      case 'check_execution_readiness':
+        return summarizeExecutionReadiness(data);
       default:
         return JSON.stringify(data, null, 2);
     }
