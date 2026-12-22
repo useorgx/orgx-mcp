@@ -461,8 +461,8 @@
     },
     "scaffolded-initiative": {
       "file": "public/widgets/scaffolded-initiative.html",
-      "bytes": 109921,
-      "hash": "de08c56e0023",
+      "bytes": 112185,
+      "hash": "ce7ef92fe88c",
       "primaryRgb": "99,102,241",
       "sharedRefs": [
         "shared/agent-identity.js",

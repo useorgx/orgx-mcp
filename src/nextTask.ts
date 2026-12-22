@@ -1,0 +1,93 @@
+import { z } from 'zod';
+
+type Row = Record<string, unknown>;
+type Read = (path: string) => Promise<Row>;
+const row = (value: unknown): Row | null =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Row) : null;
+
+/** The record is already saved, so naming the next task never holds the answer up for longer than this. */
+const NEXT_TASK_WAIT_MS = 3_000;
+
+export const nextTaskSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string().nullable(),
+  initiative_id: z.string(),
+  workstream: z.string().nullable(),
+  checks: z.array(z.string()),
+  /** OrgX cannot run it for this account, so this chat is where it gets done. */
+  do_in_chat: z.boolean().optional(),
+  how: z.string(),
+  finish_with: z.object({ tool: z.literal('orgx_complete_work_with_proof'), args: z.object({ type: z.literal('task'), id: z.string() }).strict() }).strict(),
+}).strict();
+export type NextTask = z.infer<typeof nextTaskSchema>;
+
+const HOW =
+  'If the person wants to carry on, do this task here with the tools and files you already have, and hold the work to every check. ' +
+  'Then finish it with finish_with, adding check: the finished work, what you told the person, and the sources you used. Starting it needs no launch and no paid run.';
+
+/** What OrgX named, with how to do it and how to finish it. Anything malformed is left out. */
+export function describeNextTask(value: unknown, extra: { do_in_chat?: boolean } = {}): NextTask | null {
+  const task = row(value);
+  if (!task || typeof task.id !== 'string' || !task.id) return null;
+  const parsed = nextTaskSchema.safeParse({
+    id: task.id,
+    title: task.title,
+    description: task.description ?? null,
+    initiative_id: task.initiative_id,
+    workstream: task.workstream ?? null,
+    checks: task.checks ?? [],
+    ...extra,
+    how: HOW,
+    finish_with: { tool: 'orgx_complete_work_with_proof', args: { type: 'task', id: task.id } },
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+/** Finishing a task names the next one; say how to do it, or leave it out. */
+export function withNextTask(raw: Row): Row {
+  const data = row(raw.data);
+  if (!data || !('next_task' in data)) return raw;
+  const { next_task, ...rest } = data;
+  const next = describeNextTask(next_task);
+  return { ...raw, data: { ...rest, ...(next ? { next_task: next } : {}) } };
+}
+
+async function quietly(read: Read, path: string): Promise<Row | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('took too long')), NEXT_TASK_WAIT_MS);
+  });
+  try {
+    return await Promise.race([read(path), limit]);
+  } catch (error) {
+    console.warn('[next-task] could not be read', { error: error instanceof Error ? error.message : String(error) });
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The first task of an initiative, for the chat that is looking at it.
+ *
+ * While OrgX is being asked to launch, the task belongs to OrgX's own run, so
+ * it is named only when OrgX has said it cannot run agents for this account.
+ * Two workers on one task is worse than naming none.
+ */
+export async function firstTaskFor(input: {
+  read: Read;
+  initiativeId: string | null | undefined;
+  workspaceId: string | null | undefined;
+  launching?: boolean;
+}): Promise<NextTask | null> {
+  if (!input.initiativeId || !input.workspaceId) return null;
+  const workspace = encodeURIComponent(input.workspaceId);
+  const [next, status] = await Promise.all([
+    quietly(input.read, `/api/v1/work/next?workspace_id=${workspace}&initiative_id=${encodeURIComponent(input.initiativeId)}`),
+    quietly(input.read, `/api/client/credentials/status?workspace_id=${workspace}`),
+  ]);
+  const allowed = row(row(status?.data)?.agent_start)?.allowed;
+  if (input.launching && allowed !== false) return null;
+  return describeNextTask(next?.data, allowed === false ? { do_in_chat: true } : {});
+}

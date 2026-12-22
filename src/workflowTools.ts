@@ -10,6 +10,7 @@ import {
 } from './contractTools';
 import { SECURITY_SCHEMES, SCAFFOLD_INITIATIVE_WIDGET_META, OUTPUT_TEMPLATE_URIS, WIDGET_URIS } from './toolDefinitions';
 import { jsonValueSchema } from './openaiOutputSchemas/shared';
+import { nextTaskSchema } from './nextTask';
 import { idempotencyKeySchema } from './idempotencyKeySchema';
 import { validateWorkUpdateSelection, workOutputArtifactSchema } from './workOutputAttachment';
 import { qualityBarPatchFields, workspaceProfileFields, validateProfileWorkUpdate } from './profileWorkUpdate';
@@ -681,6 +682,7 @@ export const WORKFLOW_OUTPUT_SCHEMAS: Readonly<Record<string, z.AnyZodObject>> =
       created: z.object({
         workstreams: z.number(), milestones: z.number(), tasks: z.number(), dependency_edges: z.number(), agents_assigned: z.number(),
       }).strict(),
+      next_task: nextTaskSchema.optional(),
     }).strict(),
     meta: workflowApiMetaSchema,
   }).strict(),

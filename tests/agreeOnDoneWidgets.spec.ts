@@ -249,6 +249,41 @@ describe('initiative card: finished work, checked', () => {
     } finally { await page.close(); }
   });
 
+  const next = { id: 't2', title: 'Send the <b>report</b>', description: null, initiative_id: INITIATIVE, workstream: null, checks: ['Goes to finance'], how: '', finish_with: {} };
+  const catchChat = (page: Page) => page.evaluate(() => { const w = window as unknown as { openai: Record<string, unknown>; sent: string[] }; w.sent = []; w.openai.sendFollowUpMessage = (m: { prompt: string }) => { w.sent.push(m.prompt); }; });
+  const sent = (page: Page) => page.evaluate(() => (window as unknown as { sent: string[] }).sent);
+
+  it('hands a finished task on to the next one, in the chat and nowhere else', async () => {
+    const page = await openWidget('scaffolded-initiative.html', { toolOutput: reported([passed], { completed: true, state: 'completed', work_check: { state: 'clear', checks: [passed], fixed: [] }, next_task: next }) });
+    try {
+      await footer(page).waitFor();
+      expect(await page.locator('.kind').textContent()).toBe('Task done');
+      expect(await footer(page).getAttribute('detail')).toBe('Next: Send the <b>report</b>');
+      expect(await footer(page).getAttribute('primary-label')).toBe('Start next task');
+      expect(await noOverflow(page)).toBe(true);
+      await catchChat(page);
+      await press(page);
+      await page.waitForFunction(() => document.getElementById('scaffoldFooter')!.getAttribute('heading') === 'Asked your chat to start it');
+      expect(await sent(page)).toEqual([expect.stringMatching(/Send the <b>report<\/b>.*t2[\s\S]*- Goes to finance/)]);
+      expect(await page.evaluate(() => (window as unknown as { calls: unknown[] }).calls)).toEqual([]);
+    } finally { await page.close(); }
+  });
+
+  it('a new initiative offers its first task only where this chat is the one to do it', async () => {
+    const mine = await openWidget('scaffolded-initiative.html', { toolOutput: { ...scaffoldResult(null), next_task: { ...next, do_in_chat: true } } });
+    const orgx = await openWidget('scaffolded-initiative.html', { toolOutput: { ...scaffoldResult(null), next_task: next } });
+    try {
+      await footer(mine).waitFor();
+      await mine.waitForFunction(() => document.getElementById('scaffoldFooter')!.getAttribute('primary-label') === 'Start first task');
+      await catchChat(mine);
+      await press(mine);
+      await mine.waitForFunction(() => document.getElementById('scaffoldFooter')!.getAttribute('heading') === 'Asked your chat to start it');
+      expect(await mine.evaluate(() => (window as unknown as { calls: unknown[] }).calls)).toEqual([]);
+      await footer(orgx).waitFor();
+      await orgx.waitForFunction(() => document.getElementById('scaffoldFooter')!.getAttribute('heading') === 'Ready to launch');
+    } finally { await Promise.all([mine, orgx].map((page) => page.close())); }
+  });
+
   it('says what a report without checks or an initiative came to', async () => {
     const page = await openWidget('scaffolded-initiative.html', { toolOutput: reported([], { completed: true, state: 'completed', work_check: undefined, card: undefined }) });
     try {
