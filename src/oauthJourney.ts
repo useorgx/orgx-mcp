@@ -6,6 +6,8 @@ export type OAuthJourney = {
   pairingAttemptId?: string;
   pairingStartedAt?: number;
   telemetryOptOut?: boolean;
+  /** Which app is connecting, as shown on the consent page. Only the closed icon kind is reported. */
+  clientPresentation?: { icon?: string };
 };
 
 export type OAuthJourneyIdentity = OAuthJourney & { orgxUserId?: string };
@@ -39,6 +41,7 @@ export function captureOAuthJourney(params: {
       ...(typeof started === 'number' && Number.isFinite(started) && started <= Date.now()
         ? { elapsed_ms: Date.now() - started } : {}),
       ...(params.reason ? { reason: params.reason } : {}),
+      ...(journey?.clientPresentation?.icon ? { connecting_client: journey.clientPresentation.icon } : {}),
       event_outcome: ['sign_in_redirect', 'consent_redirect', 'client_return_issued'].includes(params.stage)
         ? 'attempt' : ['failed', 'consent_failed', 'consent_expired', 'consent_denied', 'token_failed'].includes(params.stage) ? 'failure' : 'success',
       ...safeOAuthDestination(params.destination),

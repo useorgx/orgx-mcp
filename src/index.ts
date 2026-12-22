@@ -1,6 +1,6 @@
 import { projectOnboardingContext } from './onboardingContext';
 import { projectChronicleOverview } from './reportOverview';
-import { projectExecutionReadiness } from './executionReadinessOutput';
+import { projectExecutionReadiness, readinessAnswer, summarizeExecutionReadiness } from './executionReadinessOutput';
 import { inspectRecommendedWork } from './recommendationContext';
 import { LegacyBatchCapabilityCache, runCompatibleLegacyBatch } from './legacyBatchCutover';
 import { artifactProofScope } from './artifactProofScope';
@@ -112,7 +112,7 @@ import {
   getClaudeDirectoryToolContract,
 } from './claudeDirectoryTools';
 import { buildSearchDiagnosticsContext, handleSearchWidgetDiagnostics } from './searchWidgetDiagnostics';
-import { buildWidgetTelemetryContext, handleWidgetTelemetry, type WidgetTelemetryReport } from './widgetTelemetry';
+import { buildWidgetTelemetryContext, handleWidgetTelemetry, isAutomaticPanelRead, type WidgetTelemetryReport } from './widgetTelemetry';
 import type { PanelSnapshotObservation } from './panelSurface';
 import { claudeDirectoryHandler, withRequestToolProfile } from './requestToolProfile';
 import {
@@ -3687,10 +3687,13 @@ export class OrgXMcp extends McpAgent<
       run: (runner) => this.withOrgx(runner, 'orgx_panel_snapshot'),
       // UX telemetry: the widget posts bounded events back to this worker
       // with this grant; they land on the viewer the panel was read for.
+      // The read itself still records nothing. What a person presses is
+      // reported by the widget afterwards, except on the directory profile
+      // and for anyone who opted out.
       telemetryContext: ({ workspaceId }) =>
-        this.isDirectoryReviewProfile() || this.isSubmittedInformationalToolExecution('orgx_panel_snapshot')
+        this.isDirectoryReviewProfile() || this.props?.telemetryOptOut === true
           ? Promise.resolve(null)
-          : buildWidgetTelemetryContext(this.env, { widget: 'orgx-panel', userId: userId(), workspaceId }),
+          : buildWidgetTelemetryContext(this.env, { widget: 'orgx-panel', userId: this.props?.orgxUserId ?? userId(), workspaceId }),
       observe: (observation) => this.observePanelSnapshot(observation, userId()),
     };
   }
@@ -5282,6 +5285,14 @@ export class OrgXMcp extends McpAgent<
               const data = tool.id === 'check_execution_readiness'
                 ? projectExecutionReadiness(apiData)
                 : apiData;
+              if (tool.id === 'check_execution_readiness') {
+                const answer = readinessAnswer(data);
+                // capturePosthogEvent keeps the directory profile and opt-outs silent.
+                if (answer) this.capturePosthogEvent('mcp_readiness_answered', {
+                  distinctId: resolvedUserId ?? this.resolveAnonymousDistinctId(),
+                  properties: { tool_id: 'orgx_check_execution_readiness', ...answer },
+                });
+              }
               const enrichedData =
                 tool.id === 'classify_task_model'
                   ? {
@@ -5503,6 +5514,8 @@ export class OrgXMcp extends McpAgent<
           typeof data.complexity === 'string' ? ` (${data.complexity})` : '';
         return `🧭 ${formatRouteTaskEstimateSummary(estimate)}${complexity}`;
       }
+      case 'check_execution_readiness':
+        return summarizeExecutionReadiness(data);
       default:
         return JSON.stringify(data, null, 2);
     }
@@ -16262,6 +16275,7 @@ function errorKindOf(error: unknown): string {
 function forwardWidgetTelemetry(env: Env, ctx: ExecutionContext, report: WidgetTelemetryReport): void {
   const distinctId = report.subject ?? `mcp:${report.widget}`;
   for (const event of report.events) {
+    if (isAutomaticPanelRead(event)) continue;
     captureWorkerPosthogEvent({
       env, ctx, event: `mcp_${event.name}`, distinctId, serverVersion: MCP_SERVER_VERSION,
       properties: {

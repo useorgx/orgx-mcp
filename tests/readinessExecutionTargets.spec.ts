@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectExecutionReadiness } from '../src/executionReadinessOutput';
+import { projectExecutionReadiness, summarizeExecutionReadiness } from '../src/executionReadinessOutput';
 import { WIDGET_OUTPUT_SCHEMAS } from '../src/openaiOutputSchemas/widgets';
 
 const provider = { configured: true, available: true, source: 'byok', key_hint: null, updated_at: null };
@@ -86,5 +86,21 @@ describe('orgx_check_execution_readiness execution targets', () => {
 
   it('still requires each target to say whether it can run', () => {
     expect(schema.safeParse({ ...readiness, execution_targets: [{ runtime: 'cloud_openai' }] }).success).toBe(false);
+  });
+
+  it('leads with the plan limit and next step, and keeps them through projection', () => {
+    const agent_start = {
+      allowed: false, reason: 'plan_restricted', pricing_url: 'https://useorgx.com/pricing',
+      message: 'A paid plan is required. You can still do this task in this client.',
+    };
+    const projected = projectExecutionReadiness({ ...readiness, ready: false, agent_start });
+    expect(schema.parse(projected).agent_start).toEqual(agent_start);
+    expect(summarizeExecutionReadiness(projected)).toMatch(
+      /^OrgX cannot run an agent here yet\. A paid plan is required\. You can still do this task in this client\./
+    );
+  });
+
+  it('claims nothing about starting an agent when the app does not say', () => {
+    expect(summarizeExecutionReadiness(readiness)).toBe(JSON.stringify(readiness, null, 2));
   });
 });

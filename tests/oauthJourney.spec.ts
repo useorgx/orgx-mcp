@@ -36,6 +36,15 @@ describe('OAuth journey privacy and truthful outcomes', () => {
         destination_host: 'chatgpt.com', destination_path: '/connector_platform_oauth_redirect', elapsed_ms: expect.any(Number) } });
     expect(JSON.stringify(capture)).not.toMatch(/password|secret|private|state_key/);
   });
+  it('records which app is connecting as a closed kind and never its registered name', () => {
+    const connecting = { ...journey, clientPresentation: { icon: 'codex', name: 'Private client label' } };
+    captureOAuthJourney({ env: {}, request: request(), journey: connecting, identity, stage: 'consent_approved' });
+    const capture = vi.mocked(captureWorkerPosthogEvent).mock.calls[0][0];
+    expect(capture.properties).toMatchObject({ connecting_client: 'codex' });
+    expect(JSON.stringify(capture)).not.toContain('Private client label');
+    expect(sanitizeWorkerTelemetryProperties({ connecting_client: 'codex' })).toEqual({ connecting_client: 'codex' });
+    expect(sanitizeWorkerTelemetryProperties({ connecting_client: 'Private client label' })).toEqual({ connecting_client: 'other' });
+  });
   it('normalizes unknown registered paths instead of exporting path credentials', () => {
     expect(safeOAuthDestination('https://example.com/private-token/oauth/callback?code=secret'))
       .toEqual({ destination_host: 'example.com', destination_path: '/other' });

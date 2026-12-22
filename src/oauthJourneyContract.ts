@@ -30,3 +30,8 @@ export const OAUTH_JOURNEY_STAGES: readonly OAuthJourneyStage[] = [...CONSENT_BR
   'consent_denied', 'consent_expired', 'client_return_issued', 'token_issued', 'token_failed'];
 export const OAUTH_JOURNEY_REASONS: readonly OAuthJourneyReason[] = [...CONSENT_FAILURE_REASONS,
   'provider_error', 'invalid_selection', 'state_unavailable', 'consent_prepare_failed', 'access_denied', 'identity_verification_failed'];
+
+/** The app being connected, as a closed kind; a registered name never travels. */
+export const OAUTH_CONNECTING_CLIENTS = ['chatgpt', 'codex', 'claude', 'cursor', 'vscode', 'github_copilot',
+  'windsurf', 'zed', 'cline', 'roo_code', 'continue', 'raycast', 'gemini', 'goose', 'openclaw', 'opencode',
+  'local', 'unverified'] as const;

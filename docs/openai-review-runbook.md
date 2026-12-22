@@ -114,7 +114,13 @@ OrgX and GitHub origins. No wildcard is permitted.
 
 The worker suppresses local session-context, activation/reentry, analytics,
 diagnostic, and success-log writes for these informational tool executions as
-defense in depth. That does not suppress documented upstream MCP allowance records
+defense in depth. Two things are recorded, as fixed labels and never as
+content. `orgx_check_execution_readiness` reports whether an agent can start
+and which of three reasons applies. The OrgX panel reports what a person does
+in it (opens, tab changes, approvals, starts, errors) through
+`POST /telemetry/widget`, using a signed grant from the snapshot result; the
+snapshot read itself records nothing. Neither applies to a connection that
+opted out of telemetry. The suppression also does not cover documented upstream MCP allowance records
 for the four non-read-only tools. The MCP framework may also persist protocol
 initialization and connection/session lifecycle state outside a tool
 invocation; this is not an endpoint-wide stateless guarantee.

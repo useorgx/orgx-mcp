@@ -992,6 +992,12 @@ export const WIDGET_OUTPUT_SCHEMAS = {
   check_execution_readiness: z
     .object({
       has_credentials: z.boolean(),
+      agent_start: z.object({
+        allowed: z.boolean(),
+        reason: nullableString,
+        message: z.string(),
+        pricing_url: nullableString,
+      }).optional(),
       ready: z.boolean().optional(),
       missing: z.array(z.string()).optional(),
       unverified: z.array(z.string()).optional(),

@@ -360,7 +360,7 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       },
     }),
   operation('orgx_check_execution_readiness', 'check_execution_readiness', 'Check OrgX Execution Readiness',
-    'Read whether the authorized workspace has execution credentials and configuration before dispatching agent work. Never dispatches a run.',
+    'Read whether OrgX can run an agent for this account (agent_start: plan and model access, with the next step when it cannot), plus execution configuration. The ready field is evidence only and stays false before a run is admitted, so do not wait for it. Never dispatches a run.',
     { workspace_id: workspaceId }, { executionKind: 'client', annotations: readOnly }),
   operation('orgx_start_plan', 'orgx_plan', 'Start OrgX Plan',
     'Create a durable planning draft with a title and optional initial markdown. The required retry key replays the same unedited draft; conflicting content or a draft edited since creation returns a conflict. Does not create executable work or dispatch agents.',
