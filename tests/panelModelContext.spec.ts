@@ -677,6 +677,19 @@ describe('panel: the per-item contract and every refusal', () => {
   it.each(reasons)('says why %s is decided in OrgX', async (reason, copy) => {
     const p = await open(withFocus({ decide_in_orgx_reason: reason }), undefined, {});
     expect(p.doc.querySelector('.packet .handoff-detail')!.textContent).toBe(copy);
-    expect(p.doc.querySelector('.packet .primary-btn')!.textContent).toContain(reason === 'requester_cannot_approve' ? 'Open in OrgX' : 'Decide in OrgX');
+    expect(p.doc.querySelector('.packet .primary-btn')!.textContent).toContain(({ requester_cannot_approve: 'Open in OrgX', integration_connection_required: 'Connect in OrgX', action_review_incomplete: 'Decline in OrgX' } as Record<string, string>)[reason] ?? 'Decide in OrgX');
+  });
+
+  it('keeps lists as lists and a whole command as one command', async () => {
+    const command = 'cd ~/code/app; npx wrangler deploy --message "Turn on receipts. Warm the cache."';
+    const p = await open(withFocus({
+      title: 'Let Claude Code deploy to a live environment?',
+      question: 'Let Claude Code deploy to a live environment?',
+      detail: `OrgX paused Claude Code in app before this step.\n\nCommand:\n${command}\n\nOff limits:\n- Do not touch billing.\n- Do not email anyone.`,
+    }), undefined, {});
+    const packet = p.doc.querySelector('.packet')!;
+    expect([...packet.querySelectorAll('.q-list li')].map((li) => li.textContent)).toEqual(['Do not touch billing.', 'Do not email anyone.']);
+    expect(packet.querySelector('.q-list p')!.textContent).toBe('Off limits');
+    expect(packet.textContent).toContain(command);
   });
 });
