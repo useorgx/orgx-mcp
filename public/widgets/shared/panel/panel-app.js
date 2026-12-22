@@ -317,7 +317,7 @@
       artifact_reference_invalid: 'The artifact under review could not be opened here. Review it in OrgX.',
       specialized_lifecycle: 'This type runs its own review in OrgX.',
       requester_cannot_approve: 'You requested this action, so another approver decides it.',
-      action_review_incomplete: 'The full action could not be verified here. Review it in OrgX or request a shorter, complete command.',
+      action_review_incomplete: 'It can only be declined, because the whole command was not saved.',
       widget_approvals_disabled: 'Deciding from chat is off for this workspace.',
       action_authority_denied: 'Your role can’t approve this from chat. OrgX shows who can.',
       token_mismatch: 'This view belongs to another account or workspace. Open it in OrgX.',
@@ -330,6 +330,10 @@
       protected_decision_type: 'This one needs the full review in OrgX.',
       artifact_review_lifecycle: 'This one needs the full review in OrgX.',
     };
+    /** The button names what the person can do there, not always "decide". */
+    function handoffWords(reason) {
+      return { requester_cannot_approve: 'Open in OrgX', action_review_incomplete: 'Decline in OrgX', integration_connection_required: 'Connect in OrgX' }[reason] || 'Decide in OrgX';
+    }
     function decideInOrgxDetail(reason) {
       return DECIDE_IN_ORGX_COPY[reason] || (ui.chatCannotDecide ? DECIDE_IN_ORGX_COPY.chat_unavailable : 'Approval uses your signed-in OrgX session.');
     }
@@ -397,9 +401,25 @@
       var m = /^(.*?\S)\s+((?:Approve|Approving|Allow|Deny|Reject|Decline)\b.*)$/.exec(text);
       return m ? { cmd: m[1].replace(/\.$/, ''), tail: m[2] } : { cmd: String(text).replace(/\.$/, ''), tail: '' };
     }
+    /**
+     * Lists and commands arrive as blocks with their own line breaks. Take them
+     * out whole before the rest is read as sentences, so a list stays a list
+     * and a command is never cut at a full stop inside it.
+     */
+    function takeBlocks(text, parts) {
+      return String(text || '').split(/\n\s*\n/).filter(function keep(block) {
+        var m = /^([^\n]{2,60}):\n([\s\S]+)$/.exec(block.trim());
+        if (!m) return true;
+        if (/^command$/i.test(m[1])) { parts.commands.push(m[2].trim()); return false; }
+        var items = m[2].split('\n');
+        if (!items.every(function li(x) { return /^[-•]\s+\S/.test(x); })) return true;
+        parts.lists.push({ k: m[1], items: items.map(function strip(x) { return x.replace(/^[-•]\s+/, ''); }) });
+        return false;
+      }).join('\n');
+    }
     function structureBody(text) {
-      var parts = { lede: [], facts: [], commands: [], ifApproved: '' };
-      sentences(text).forEach(function sort(line) {
+      var parts = { lede: [], facts: [], commands: [], lists: [], ifApproved: '' };
+      sentences(takeBlocks(text, parts)).forEach(function sort(line) {
         var bare = line.replace(/[.!]$/, '');
         var m = /^([A-Z][\w’' -]{2,28}?)\s*:\s+(.+)$/.exec(line);
         var label = m ? m[1].trim() : '';
@@ -1270,7 +1290,7 @@
       }
       var reason = f.decide_in_orgx_reason;
       return '<button type="button" class="primary-btn" data-action="open" data-url="' + esc(f.url) + '">' +
-        (reason === 'requester_cannot_approve' ? 'Open in OrgX' : 'Decide in OrgX') + ' <span aria-hidden="true">↗</span><span class="sr-only">(opens OrgX)</span></button>' +
+        handoffWords(reason) + ' <span aria-hidden="true">↗</span><span class="sr-only">(opens OrgX)</span></button>' +
         '<p class="handoff-detail">' + esc(decideInOrgxDetail(reason)) + '</p>';
     }
 
@@ -1307,13 +1327,13 @@
      * work, so the panel says what it knows instead of inventing an identity.
      */
     function askerAvatar(kind, name, size) {
-      if (kind === 'floor') return '<span class="ax ax-floor ax-' + size + '" title="Stopped by the OrgX floor">' + GLYPH.floor + '</span>';
+      if (kind === 'floor') return '<span class="ax ax-floor ax-' + size + '" title="Paused by OrgX before it ran">' + GLYPH.floor + '</span>';
       if (kind === 'unnamed') return '<span class="ax ax-agent ax-' + size + '" title="An agent (not named)">' + GLYPH.agent + '</span>';
       // A named asker with no recorded kind is still shown as who they are, never as the OrgX mark.
       return Views ? Views.avatar(kind === 'agent' || (!kind && name) ? name || '' : '', size) : '';
     }
     function askerPhrase(f) {
-      if (f.asker_kind === 'floor') return 'Stopped by the OrgX floor' + (f.session_label ? ' · ' + f.session_label : '');
+      if (f.asker_kind === 'floor') return 'Paused by OrgX' + (f.session_label ? ' · ' + f.session_label : '');
       if (f.asker_kind === 'unnamed') return 'An agent asks';
       return f.asker ? f.asker + ' asks' : '';
     }
@@ -1330,7 +1350,7 @@
       if (why.policy) lines.push(['Policy', why.policy]);
       if (why.authority) lines.push(['Why you', why.authority]);
       (why.uncertainty || []).forEach(function u(text) { lines.push(['Uncertain', text]); });
-      if (f.session_label && f.asker_kind === 'floor') lines.push(['Where', 'The floor paused an action in an ' + f.session_label + ' before it ran.']);
+      if (f.session_label && f.asker_kind === 'floor') lines.push(['Where', 'OrgX paused this before it ran: ' + f.session_label + '.']);
       var refs = [];
       if (why.run_url) refs.push('<button type="button" class="pn-chip" data-action="open" data-url="' + esc(why.run_url) + '">Source run ↗</button>');
       if (why.initiative_url) refs.push('<button type="button" class="pn-chip" data-action="open" data-url="' + esc(why.initiative_url) + '">Initiative ↗</button>');
@@ -1357,19 +1377,14 @@
       var evidenceSlot = '';
       var head = splitHeadline(f.question);
       // The asker's own summary (why, the command) follows what the title left over.
-      var body = structureBody([head.body, f.detail].filter(Boolean).join('\n'));
+      var body = structureBody([head.body, f.detail].filter(Boolean).join('\n\n'));
       var command = ui.commandReviews[f.id];
       if (command) body.commands = [command];
       body.facts.forEach(function fact(x) {
         facts.push('<div class="fact"><dt>' + esc(x.k) + '</dt><dd>' + inline(x.v) + '</dd></div>');
       });
       if (f.recommendation && f.recommendation.action) {
-        facts.push('<div class="fact"><dt>Recommendation</dt><dd>' + esc(f.recommendation.action) +
-          // OrgX's own checks recommend by rule; "unverified" is about a model's receipt.
-          (f.recommendation.status === 'unverified' && f.asker_kind !== 'system' ? ' <span class="sub">(unverified)</span>' : '') + '</dd></div>');
-      } else if (f.recommendation && kindOf(f) === 'decision') {
-        // Said, quietly: no recommendation is information for a decision.
-        facts.push('<div class="fact"><dt>Recommendation</dt><dd class="quiet">No recommendation yet</dd></div>');
+        facts.push('<div class="fact"><dt>Recommendation</dt><dd>' + esc(f.recommendation.action) + '</dd></div>');
       }
       var outs = Packet ? Packet.outsHtml(f, { approved: f.consequence_if_approved || body.ifApproved, inline: inline }) : '';
       if ((f.consequence_if_approved || body.ifApproved) && !outs) {
@@ -1398,6 +1413,7 @@
         (Packet ? Packet.crumbsHtml(f, { open: Boolean(ui.ladderOpen[f.id]), goalOf: goalOf, linkStatus: f.initiative_id ? ui.goalLinks[f.initiative_id] : null }) : '') +
         (body.lede.length ? '<p class="q-body">' + inline(body.lede.join(' ')) + '</p>' : '') +
         body.commands.map(function cmd(c) { return '<div class="q-cmd"><span>' + (command ? 'Full command · runs once' : 'Command') + '</span><pre><code>' + esc(c) + '</code></pre></div>'; }).join('') +
+        body.lists.map(function list(l) { return '<div class="q-list"><p>' + esc(l.k) + '</p><ul>' + l.items.map(function li(x) { return '<li>' + inline(x) + '</li>'; }).join('') + '</ul></div>'; }).join('') +
         (facts.length ? '<dl class="facts">' + facts.join('') + '</dl>' : '') + (bar ? '' : outs) +
         (evidenceSlot || evidenceHtml(f)) + whyHtml(f) +
         // The work this decision would let through, read before deciding, not after.
@@ -1406,6 +1422,11 @@
         shareHtml(f) + (Launch && !ui.rulings[f.id] && !bar ? Launch.chipsHtml('packet', { title: head.headline }) : '') + '</section>';
     }
 
+    /** The repository a paused session works in: what tells two "deploy?" rows apart. */
+    function placeOf(item) {
+      var m = item.asker_kind === 'floor' ? / in ([\w.-]+)$/.exec(item.session_label || '') : null;
+      return m ? m[1] : '';
+    }
     function rowHtml(item, opts) {
       var grouped = Boolean(opts && opts.grouped);
       var ruling = ui.rulings[item.id];
@@ -1413,8 +1434,8 @@
         return other.id !== item.id && splitHeadline(other.title).headline === splitHeadline(item.title).headline;
       });
       var calmUrgency = item.urgency === 'medium' || item.urgency === 'low';
-      var meta = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since), item.initiative_title].filter(Boolean).join(' · ');
-      var metaLead = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since)].filter(Boolean).join(' · ');
+      var meta = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since), placeOf(item), item.initiative_title].filter(Boolean).join(' · ');
+      var metaLead = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since), placeOf(item)].filter(Boolean).join(' · ');
       var metaHtml = function metaLine(prefix) {
         return esc(prefix + metaLead) + (item.initiative_title ? (prefix + metaLead ? ' · ' : '') + initiativeHtml(item.initiative_title) : '');
       };
@@ -1444,7 +1465,7 @@
       } else if (!tokenFor(item.id) && !(ui.composer && ui.composer.id === item.id)) {
         // Never leave a queue row with vanished actions when a token is absent or spent:
         // offer a direct OrgX handoff or open-in-detail recovery button.
-        var handoffLabel = item.decide_in_orgx_reason === 'requester_cannot_approve' ? 'Open in OrgX ↗' : 'Decide in OrgX ↗';
+        var handoffLabel = handoffWords(item.decide_in_orgx_reason) + ' ↗';
         acts = item.url
           ? '<div class="row-acts"><button type="button" class="mini ghost" data-action="open" data-url="' + esc(item.url) + '" aria-label="' + esc(handoffLabel + ': ' + item.title) + '">' + handoffLabel + '</button></div>'
           : '<div class="row-acts"><button type="button" class="mini ghost" data-action="select" data-id="' + esc(item.id) + '">Review</button></div>';

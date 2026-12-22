@@ -145,6 +145,8 @@
     .dq-q-more:hover { color: var(--ox-text); text-decoration: underline; text-underline-offset: 3px; }
     .dq-detail { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--ox-text-2); overflow-wrap: anywhere; }
     .dq-lede { margin: 0; text-wrap: pretty; }
+    .dq-list p { margin: 0 0 4px; font-weight: 600; }
+    .dq-list ul { margin: 0; padding-left: 18px; }
     .dq-facts { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 13.5px; }
     .dq-facts dt { color: var(--ox-text-muted); font-weight: 500; }
     .dq-facts dd { margin: 0; color: var(--ox-text-2); }
@@ -864,7 +866,7 @@
       artifact_reference_invalid: 'The artifact under review could not be opened here. Review it in OrgX.',
       specialized_lifecycle: 'This type runs its own review in OrgX.',
       requester_cannot_approve: 'You requested this action, so another approver decides it.',
-      action_review_incomplete: 'The full action could not be verified here. Review it in OrgX or request a shorter, complete command.',
+      action_review_incomplete: 'It can only be declined, because the whole command was not saved.',
       widget_approvals_disabled: 'Deciding from chat is off for this workspace.',
       action_authority_denied: 'Your role can’t approve this from chat. OrgX shows who can.',
       token_mismatch: 'This view belongs to another account or workspace. Open it in OrgX.',
@@ -1096,8 +1098,18 @@
       .replace(/`([^`]{1,200})`/g, (m, code) => `<code>${code}</code>`)
       .replace(/\b([0-9a-f]{12,64})\b/g, (m, hash) => `<code title="${hash}">${hash.slice(0, 10)}</code>`);
     var structureBody = (text) => {
-      const parts = { lede: [], facts: [], commands: [], ifApproved: '', recommendation: '' };
-      sentencesOf(text).forEach((line) => {
+      const parts = { lede: [], facts: [], commands: [], lists: [], ifApproved: '', recommendation: '' };
+      // Lists and commands keep their own lines; the rest is read as sentences.
+      const prose = String(text || '').split(/\n\s*\n/).filter((block) => {
+        const m = /^([^\n]{2,60}):\n([\s\S]+)$/.exec(block.trim());
+        if (!m) return true;
+        if (/^command$/i.test(m[1])) { parts.commands.push(m[2].trim()); return false; }
+        const items = m[2].split('\n');
+        if (!items.every((x) => /^[-•]\s+\S/.test(x))) return true;
+        parts.lists.push({ k: m[1], items: items.map((x) => x.replace(/^[-•]\s+/, '')) });
+        return false;
+      }).join('\n');
+      sentencesOf(prose).forEach((line) => {
         const bare = line.replace(/[.!]$/, '');
         const labelled = /^([A-Z][\w’' -]{2,28}?)\s*:\s+(.+)$/.exec(line);
         const label = labelled ? labelled[1].trim() : '';
@@ -1119,7 +1131,8 @@
         ? `<dl class="dq-facts">${parts.facts.map((f) => `<dt>${escapeHtml(f.k)}</dt><dd>${inlineHtml(f.v)}</dd>`).join('')}</dl>`
         : '';
       const commands = parts.commands.map((c) => `<div class="dq-cmd"><span class="k">${parts.reviewId ? 'Full command · runs once' : 'Command'}</span><pre><code data-command-for="${escapeHtml(parts.reviewId || '')}">${escapeHtml(c)}</code></pre></div>`).join('');
-      return lede + facts + commands;
+      const lists = parts.lists.map((l) => `<div class="dq-list"><p>${escapeHtml(l.k)}</p><ul>${l.items.map((x) => `<li>${inlineHtml(x)}</li>`).join('')}</ul></div>`).join('');
+      return lede + lists + facts + commands;
     };
 
     // Evidence lists become receipt rows: one line of proof each.
@@ -1459,7 +1472,7 @@
       // Keep the asker's own summary when the question is just the title.
       const ownSummary = firstString(decision.summary, decision.description);
       if (ownSummary && ownSummary !== summary && !summary.includes(ownSummary) && !String(head.body || '').includes(ownSummary)) {
-        head.body = [head.body, ownSummary].filter(Boolean).join(' ');
+        head.body = [head.body, ownSummary].filter(Boolean).join('\n\n');
       }
       const impact =
         (packet && packet.consequences) ??
@@ -1506,8 +1519,6 @@
         context: why.join(' '),
         context_lines: why,
         recommendation: recommendation.text,
-        recommendation_missing: recommendation.empty,
-        recommendation_unverified: recommendation.unverified,
         impact: ifApproved || ifRejected ? '' : formatDecisionField(impact),
         if_approved: ifApproved,
         if_rejected: ifRejected,
@@ -2633,12 +2644,10 @@
       const hasCons = Boolean(ifApproved || d.if_rejected);
       let recLine = recommendation
         ? `<div>
-            <div class="dq-rec">${renderAvatar(owner.isSystem ? 'OrgX System' : owner.label, 'inline', owner.isSystem, d)}<span>${escapeHtml(owner.name)} recommends</span>${owner.role ? `<span class="role">· ${escapeHtml(owner.role)} agent</span>` : ''}${d.recommendation_unverified ? '<span class="role">· unverified</span>' : ''}</div>
+            <div class="dq-rec">${renderAvatar(owner.isSystem ? 'OrgX System' : owner.label, 'inline', owner.isSystem, d)}<span>${escapeHtml(owner.name)} recommends</span>${owner.role ? `<span class="role">· ${escapeHtml(owner.role)} agent</span>` : ''}</div>
             <div class="dq-why">${inlineHtml(recommendation)}</div>
           </div>`
-        : d.recommendation_missing && kindFromType(d) === 'decision'
-        // The app could not make one: say so once, quietly.
-        ? `<div class="dq-rec is-quiet">${renderAvatar(owner.isSystem ? 'OrgX System' : owner.label, 'inline', owner.isSystem)}<span>No recommendation yet</span></div>`
+        // A recommendation nobody made is not worth a line.
         : '';
       // Actions and run approvals carry no recommendation: say who is asking.
       const kind = kindFromType(d);
@@ -2784,7 +2793,7 @@
         <a ${linkAttrs(decisionUrl)} class="decide-in-orgx decision-action-btn">
           <span class="ic">${icons.ext(16)}</span>
           <span>
-            <span class="t">${d.decide_in_orgx_reason === 'requester_cannot_approve' ? 'Open in OrgX' : 'Decide in OrgX'}</span>
+            <span class="t">${{ requester_cannot_approve: 'Open in OrgX', action_review_incomplete: 'Decline in OrgX', integration_connection_required: 'Connect in OrgX' }[d.decide_in_orgx_reason] || 'Decide in OrgX'}</span>
             <span class="d">${escapeHtml(decideInOrgxDetail(d))}</span>
           </span>
         </a>`;

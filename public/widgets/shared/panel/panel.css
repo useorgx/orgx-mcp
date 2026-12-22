@@ -97,6 +97,10 @@
     .q-cmd { margin: 0 0 12px; }
     .q-cmd span { display: block; font-size: 12px; font-weight: 600; color: var(--ox-text-muted); margin-bottom: 3px; }
     .q-cmd pre { margin: 0; padding: 8px 12px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--ox-surface-subtle, rgba(127, 127, 127, 0.08)); font: 500 12.5px/1.5 var(--ox-font-code); }
+    .q-list { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+    .q-list p { margin: 0 0 4px; font-weight: 600; }
+    .q-list ul { margin: 0; padding-left: 18px; color: var(--ox-text-2, var(--ox-text)); }
+    .q-list li + li { margin-top: 4px; }
     .q-body code, .fact code { font: 500 0.92em/1 var(--ox-font-code); padding: 1px 5px; border-radius: 5px; background: var(--ox-hover, rgba(127, 127, 127, 0.1)); }
     .q-body a, .fact a { color: var(--ox-text); text-decoration: underline; text-decoration-color: var(--ox-border-strong); text-underline-offset: 3px; }
     .fact dd.quiet { color: var(--ox-text-muted); }

@@ -718,7 +718,7 @@ describe('decisions widget: decide in OrgX reasons', () => {
     await vi.waitFor(() => expect(document.querySelector('.decide-in-orgx')).not.toBeNull());
     expect(document.querySelector('.decide-in-orgx .d')!.textContent).toBe(copy);
     expect(document.querySelector('.decide-in-orgx .t')!.textContent).toBe(
-      reason === 'requester_cannot_approve' ? 'Open in OrgX' : 'Decide in OrgX'
+      ({ requester_cannot_approve: 'Open in OrgX', integration_connection_required: 'Connect in OrgX', action_review_incomplete: 'Decline in OrgX' } as Record<string, string>)[reason] ?? 'Decide in OrgX'
     );
     expect(footer()).toBeNull();
   });
