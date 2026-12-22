@@ -584,6 +584,16 @@ export function clipText(value: unknown, max: number): string | null {
   return `${chars.slice(0, Math.max(1, max - 1)).join('').trimEnd()}…`;
 }
 
+/** clipText for prose that carries lists or a command: its line breaks are kept. */
+export function clipBlocks(value: unknown, max: number): string | null {
+  const text = str(value);
+  if (!text) return null;
+  const tidy = text.replace(/[ \t]+/g, ' ').replace(/ ?\r?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n');
+  const chars = Array.from(tidy);
+  if (chars.length <= max) return tidy;
+  return `${chars.slice(0, Math.max(1, max - 1)).join('').trimEnd()}…`;
+}
+
 function httpsUrlOrNull(value: unknown): string | null {
   const raw = str(value);
   if (!raw) return null;
@@ -990,7 +1000,7 @@ const UNNAMED_AGENT = /^(an? )?agent$/i;
 function askerKindOf(record: Record<string, unknown>, asker: string | null, question: string): PanelAskerKind {
   if (asker && UNNAMED_AGENT.test(asker)) return 'unnamed';
   if (asker) return 'agent';
-  if (/\borgx floor\b/i.test(question)) return 'floor';
+  if (/\borgx (?:floor|paused)\b/i.test(question)) return 'floor';
   return str(record.agent_name) && UNNAMED_AGENT.test(str(record.agent_name)!) ? 'unnamed' : 'system';
 }
 
@@ -1058,7 +1068,9 @@ function normalizeDecision(input: unknown): NormalizedDecision | null {
     asker,
     askerKind: askerKindOf(record, asker, `${question} ${detail ?? ''}`),
     sessionLabel:
-      clipText(/\bin an? ([\w.-]{2,40}) session\b/i.exec(`${question} ${detail ?? ''}`)?.[1], 40)?.concat(' session') ?? null,
+      clipText(/\bin an? ([\w.-]{2,40}) session\b/i.exec(`${question} ${detail ?? ''}`)?.[1], 40)?.concat(' session') ??
+      // "OrgX paused Claude Code in storefront before this step."
+      clipText(/\bOrgX paused (.{2,80}?) before this step\b/.exec(detail ?? '')?.[1], 80),
     policyKey: str(context.policy_key),
     id,
     version: str(packet?.updatedAt) ?? str(record.updated_at) ?? createdAt ?? id,
@@ -1192,7 +1204,7 @@ function toFocus(decision: NormalizedDecision): PanelFocus {
     kind: decision.kind,
     version: decision.version,
     question: clipText(decision.question, PANEL_QUESTION_MAX) ?? 'Decision',
-    detail: clipText(decision.detail, PANEL_QUESTION_MAX),
+    detail: clipBlocks(decision.detail, PANEL_QUESTION_MAX),
     urgency: decision.urgency,
     waiting_since: decision.createdAt,
     initiative_id: decision.initiativeId,

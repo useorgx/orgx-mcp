@@ -151,8 +151,8 @@
     },
     "decisions": {
       "file": "public/widgets/decisions.html",
-      "bytes": 175332,
-      "hash": "590ec890ce37",
+      "bytes": 175850,
+      "hash": "c826c299032e",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",
