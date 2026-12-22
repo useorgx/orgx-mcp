@@ -70,6 +70,7 @@ import { WIDGET_OPERATION_TOOLS } from './widgetOperations';
 import { getPublicOperationContract, getPublicOperationContracts } from './publicOperationContracts';
 import { capturePrivateOperations, separateOperationWidgetMeta, type PrivateOperation } from './operationRegistration';
 import { taskProofCompletionRequest } from './workflowCompletion';
+import { withApproval } from './workApproval';
 import {
   WIDGET_APPROVAL_META_KEY,
   WIDGET_APPROVAL_SOURCE_TOOLS,
@@ -8449,11 +8450,12 @@ export class OrgXMcp extends McpAgent<
         }, tool.id, effective);
         if (tool.id === 'orgx_complete_work_with_proof' && canonicalArgs.type === 'task') return this.withOrgx(async () => {
           const request = await taskProofCompletionRequest(canonicalArgs);
-          return directResult(await this.requestPublicOperation('/api/v1/workflows/complete-with-proof', {
+          const reported = await this.requestPublicOperation('/api/v1/workflows/complete-with-proof', {
             method: 'POST', body: JSON.stringify(request.body), headers: { 'Idempotency-Key': request.idempotencyKey },
           // Keyed proof writes can commit before the short primary deadline.
           // Keep their response and retries on the same canonical data plane.
-          }, { allowFallback: false }));
+          }, { allowFallback: false });
+          return directResult(await withApproval(reported, (path) => this.requestPublicOperation(path)));
         }, tool.id, effective);
         if (tool.id === 'orgx_get_operation_status') {
           if (!canonicalArgs.kind && typeof canonicalArgs.operation_id === 'string' && ORGX_UUID_RE.test(canonicalArgs.operation_id)) {

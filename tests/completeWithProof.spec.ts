@@ -216,6 +216,12 @@ describe("registered keyed completion transport", () => {
     return actual;
   }
 
+  /** The read that follows a recorded report is not a write; answer it apart from the counted calls. */
+  const withoutApprovalRead = (writes: (url: string, init: RequestInit) => Promise<Response>) =>
+    (url: string, init: RequestInit) => String(url).includes("/workflows/artifact-review/")
+      ? Promise.resolve(Response.json({ error: { code: "not_found" } }, { status: 404 }))
+      : writes(url, init);
+
   function delayedResponse(init: RequestInit, delayMs: number, response: Response) {
     return new Promise<Response>((resolve, reject) => {
       const timer = setTimeout(() => resolve(response), delayMs);
@@ -238,7 +244,7 @@ describe("registered keyed completion transport", () => {
       durableWrites += 1;
       return delayedResponse(init, 6_000, Response.json(expected));
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withoutApprovalRead(fetchMock));
     vi.useFakeTimers();
     try {
       const pending = client.callTool({ name: "orgx_complete_work_with_proof", arguments: input });
@@ -269,7 +275,7 @@ describe("registered keyed completion transport", () => {
         Response.json({ ...expected, data: { ...expected.data,
           artifact: { ...expected.data.artifact, duplicate } } }));
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withoutApprovalRead(fetchMock));
     vi.useFakeTimers();
     try {
       const first = client.callTool({ name: "orgx_complete_work_with_proof", arguments: input });
