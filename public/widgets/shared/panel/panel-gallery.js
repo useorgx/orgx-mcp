@@ -817,7 +817,7 @@
       var extra = {
         w1: { initiative_id: IDS.activation, blocker: 'Waiting on your call on the onboarding checklist.' },
         w2: { initiative_id: IDS.init, steps: [{ title: 'Pulled the event schema from production', state: 'done' }, { title: 'Matched 41 of 44 fields', state: 'done' }, { title: 'Reconciling the last three fields', state: 'live' }, { title: 'Open the PR', state: 'pending' }] },
-        w3: { initiative_id: IDS.init },
+        '0f6c2a9e-6b7d-4c1e-9a2b-1d2e3f4a5b6c': { initiative_id: IDS.init },
         w8: { initiative_id: IDS.activation, steps: [{ title: 'Pulled objections from 31 sales calls', state: 'done' }, { title: 'Outlined the page', state: 'done' }, { title: 'Drafting the plans section, 2 of 4 tiers', state: 'live' }, { title: 'Check claims against the product', state: 'pending' }, { title: 'Hand to Dana for layout', state: 'pending' }] },
         w9: { initiative_id: IDS.init, blocker: 'Release 4.2 needs your go-ahead before the deploy job can start.', steps: [{ title: 'Built the release', state: 'done' }, { title: 'Ran the checks', state: 'done' }, { title: 'Waiting on your decision', state: 'live' }, { title: 'Deploy to production', state: 'pending' }] },
         w10: { initiative_id: IDS.billing, blocker: 'Needs production read access to collect proof.' },
@@ -826,7 +826,7 @@
       var items = [
         ['w1', 'Dana', 'Design', 'Design plan for OrgX Live', 'blocked', 3],
         ['w2', 'Eli', 'Engineering', 'Reconcile launch telemetry fields', 'running', 0.2],
-        ['w3', 'Eli', 'Engineering', 'Upgrade the actual Mac and replay its backlog without duplicates', 'running', 150],
+        ['0f6c2a9e-6b7d-4c1e-9a2b-1d2e3f4a5b6c', 'Eli', 'Engineering', 'Upgrade the actual Mac and replay its backlog without duplicates', 'running', 150],
         ['w4', 'Eli', 'Engineering', 'tokens.json to CSS variables and dashboard theme', 'queued', 30],
         ['w5', 'Eli', 'Engineering', 'One AgentAvatar on ox-avatar', 'queued', 30],
         ['w6', 'Eli', 'Engineering', 'Rebuild 12 widgets on orgx-ui-kit elements', 'queued', 31],
