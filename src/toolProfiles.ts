@@ -316,7 +316,7 @@ const WIDGET_OPERATION_DEPENDENCIES: Readonly<Record<string, readonly string[]>>
   delegate_agent_task: ['orgx_get_agent_status', 'orgx_get_operation_status'],
   orgx_delegate_agent_task: ['orgx_get_agent_status', 'orgx_get_operation_status'],
   review_artifact: ['orgx_get_operation_status', 'orgx_widget_approve_artifact', 'orgx_widget_request_artifact_changes'],
-  orgx_panel_snapshot: ['orgx_get_operation_status', 'orgx_get_work_receipt', 'orgx_list_work_receipts', 'orgx_widget_decide', 'orgx_widget_receipt_call', 'orgx_widget_select_workspace'],
+  orgx_panel_snapshot: ['orgx_cancel_work', 'orgx_get_operation_status', 'orgx_get_work_receipt', 'orgx_list_work_receipts', 'orgx_resume_work', 'orgx_retry_work', 'orgx_widget_decide', 'orgx_widget_receipt_call', 'orgx_widget_select_workspace'],
 };
 function withWidgetDependencies(toolIds: readonly string[]): string[] {
   const result = new Set(toolIds);

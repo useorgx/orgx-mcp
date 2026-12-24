@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-23T21:13:30.989Z",
-  "sourceHash": "c93413124f7cdb37",
+  "generatedAt": "2026-12-24T11:09:25.441Z",
+  "sourceHash": "ea423d2fb118aa32",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -13866,6 +13866,7 @@
       "source": "workflow_operation",
       "profiles": [
         "v2",
+        "legacy",
         "extended",
         "chatgpt",
         "claude-directory"
@@ -18424,6 +18425,7 @@
       "source": "workflow_operation",
       "profiles": [
         "v2",
+        "legacy",
         "extended",
         "chatgpt",
         "claude-directory"
@@ -18490,6 +18492,7 @@
       "source": "workflow_operation",
       "profiles": [
         "v2",
+        "legacy",
         "extended",
         "chatgpt",
         "claude-directory"

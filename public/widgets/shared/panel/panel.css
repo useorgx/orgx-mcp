@@ -1267,11 +1267,19 @@
 .rc-cs { font-size: 11.5px; font-weight: 600; color: var(--ox-text-muted); white-space: nowrap; padding-top: 1px; }
 .rc-c[data-s="unmet"] .rc-cs { color: var(--ox-danger, #f43f5e); }
 .rc-p { margin: 0; font-size: 13px; line-height: 1.5; }
-.rc-arts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.rc-arts li { display: flex; align-items: baseline; gap: 8px; }
-.rc-art { appearance: none; border: 0; padding: 0; background: none; color: var(--ox-text); font: 600 13px var(--ox-font); cursor: pointer; text-decoration: underline; text-decoration-color: var(--ox-border-strong, rgba(127,127,127,.4)); text-underline-offset: 3px; }
-.rc-art.is-plain { text-decoration: none; cursor: default; font-weight: 500; }
-.rc-ak { font-size: 11.5px; color: var(--ox-text-muted); }
+.rc-sum { margin: 0 0 6px; font-size: 13px; line-height: 1.5; color: var(--ox-text-muted); }
+.rc-sum b { color: var(--ox-text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.rc-sum .xp-src { margin-left: 4px; vertical-align: 1px; }
+.rc-fold { margin-top: 2px; min-height: 36px; }
+/* Evidence: what kind it is, then what it says. The whole row opens it. */
+.rc-arts { list-style: none; margin: 0; padding: 0; }
+.rc-arts li + li { border-top: 1px solid var(--ox-border); }
+.rc-art { appearance: none; display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; min-height: 40px; padding: 9px 0; border: 0; background: none; color: var(--ox-text); font: 500 13px/1.45 var(--ox-font); text-align: left; cursor: pointer; }
+.rc-art.is-plain { cursor: default; }
+.rc-ak { font-size: 12px; color: var(--ox-text-muted); }
+.rc-an { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.rc-ao { color: var(--ox-text-muted); }
+button.rc-art:hover .rc-an { text-decoration: underline; text-decoration-color: var(--ox-border-strong, rgba(127,127,127,.4)); text-underline-offset: 3px; }
 .rc-unsure ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--ox-text-muted); line-height: 1.5; }
 .rc-quiet { margin: 0; font-size: 13px; color: var(--ox-text-muted); }
 .rc-loading { display: grid; gap: 8px; margin-top: 14px; }
@@ -1997,3 +2005,21 @@ html[data-platform="mobile"] .gl-init-t { min-height: 44px; margin: -8px 0; }
   /* With no task open, "Who holds what" repeats the list it sits under. */
   .pn-work .pn-md:not(.has-sel) > .pn-md-detail { display: none; }
 }
+
+/* ── Stuck work: the way out, on the task itself ─────────────────────────── */
+.fix { display: grid; gap: 8px; margin: 0 0 14px; }
+.fix-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.fix-row .pn-btn { min-height: 44px; }
+.fix-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ox-text-muted); }
+.fix-note[data-phase="done"] { color: var(--ox-teal, #00c9a7); }
+.fix-why { padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; background: var(--ox-warning-surface, rgba(161, 98, 7, 0.09)); }
+.fix-why b { font-weight: 650; }
+.fix-why p, .fix-why ul { margin: 2px 0 0; }
+.fix-why ul { padding-left: 18px; }
+.pn-btn.is-danger { color: var(--ox-danger); border-color: currentColor; }
+.ag-n[data-s="stalled"] { color: var(--ox-warning); background: var(--ox-warning-surface, rgba(161, 98, 7, 0.09)); }
+.ov-bar i[data-s="stalled"] { background: var(--ox-warning); }
+.seg-b[data-s="stalled"] .seg-n { color: var(--ox-warning); }
+/* A task title reads in full before it is cut: two lines, not an ellipsis at three words. */
+.wk-t { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
+.steer-hint + .md-acts, .steer-ok + .md-acts { margin-top: 12px; }

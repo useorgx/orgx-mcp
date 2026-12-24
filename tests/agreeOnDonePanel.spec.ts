@@ -279,7 +279,8 @@ describe('Done: a receipt with sources', () => {
     click(m, '[data-action="work-receipt"][data-id="rcpt-1"]');
     await m.flush(); await m.flush();
     const chips = Array.from(doc(m).querySelectorAll('.rc-c .xp-src')).map((c) => c.textContent);
-    expect(chips).toEqual(['learned · from your call on #3211', 'your rule']);
+    // The check with no evidence leads; the met one follows.
+    expect(chips).toEqual(['your rule', 'learned · from your call on #3211']);
     expect(doc(m).querySelector('.rc-bar')!.textContent).toMatch(/^Judged against the bar you agreed on \w+ \d+\.$/);
   });
 });

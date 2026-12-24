@@ -83,6 +83,10 @@ workspace argument. Approve and Send back in the panel call
 the model never sees. The panel's Done tab also reads Work Ledger receipts
 (views `receipts` and `receipt`), and its "Your call" control records a
 person's call on a receipt's outcome through `orgx_widget_receipt_call`.
+Its Work tab lets a person try a stuck task again, stop it or resume it. Those
+presses call the existing `orgx_retry_work`, `orgx_cancel_work` and
+`orgx_resume_work` for one task, which is why those three are also
+`openai/widgetAccessible`. Stopping asks for confirmation first.
 
 `orgx_submit_work_receipt` imports the complete portable receipt and renders
 the Receipt widget (`ui://widget/proof-receipt.html`). Its result separates

@@ -204,7 +204,8 @@ describe('Done › Work: the work, what done meant, and your call', () => {
     click(m, '[data-action="work-receipt"][data-id="rcpt-abc"]');
     await m.flush(); await m.flush();
     const crits = Array.from(doc(m).querySelectorAll('.rc-c')).map((c) => `${c.getAttribute('data-s')}: ${c.querySelector('.rc-cs')!.textContent}`);
-    expect(crits).toEqual(['met: Met', 'met: Met · a guess', 'unmet: Not met', 'unknown: No evidence']);
+    // What needs a person comes first.
+    expect(crits).toEqual(['unmet: Not met', 'unknown: No evidence', 'met: Met', 'met: Met · a guess']);
     expect(doc(m).querySelector('.rc-unsure')!.textContent).toContain('A person reviewed the PR');
 
     click(m, '[data-action="receipt-iterate"]');
@@ -389,5 +390,47 @@ describe('when ChatGPT has an older copy of the OrgX tools', () => {
     click(m, '[data-tab="done"]');
     await m.flush(); await m.flush();
     expect(doc(m).querySelector('.pn-done .notice')!.textContent).toContain('Refresh the OrgX app in ChatGPT settings');
+  });
+});
+
+describe('a receipt with many checks and long evidence', () => {
+  const N = 8;
+  const MANY = buildPanelReceiptDetail({
+    row: ROW,
+    receipt: {
+      ...FULL.receipt,
+      intent: { summary: ROW.summary, criteria: Array.from({ length: N }, (_, i) => ({ id: `k${i}`, text: `Check ${i}`, source: 'rule' })) },
+      outcome: { status: 'succeeded', summary: 'Done.', criteria_results: Array.from({ length: N - 1 }, (_, i) => ({ criterion_id: `k${i}`, status: i === 6 ? 'unmet' : 'met', evidence_ids: [], confidence: 0.4 })) },
+      artifacts: Array.from({ length: 7 }, (_, i) => ({ id: `e${i}`, kind: 'test_execution_log', name: `Run ${i}: 50 tests, 50 passed`, role: 'output', ref: { system: 'ci', type: 'log', id: i ? `https://ci.example/${i}` : 'local' } })),
+    },
+    uncertain: [],
+  }, 'rcpt-abc');
+
+  it('sums the checks up once, leads with what is not met, and keeps long lists folded until asked', async () => {
+    const m = await openWith(snapshot());
+    m.calls.callServerTool.mockImplementation(async ({ name }: { name: string }) => ({ structuredContent: name === 'orgx_get_work_receipt' ? snapshot({ receipt: MANY }) : snapshot({ receipts: LIST }) }));
+    click(m, '[data-tab="done"]');
+    await m.flush(); await m.flush();
+    click(m, '[data-action="work-receipt"][data-id="rcpt-abc"]');
+    await m.flush(); await m.flush();
+    const rows = () => Array.from(doc(m).querySelectorAll('.rc-c'));
+    expect(doc(m).querySelector('.rc-sum')!.textContent).toContain('1 not met, 1 with no evidence, 6 met.');
+    expect(doc(m).querySelector('.rc-sum')!.textContent).toContain('Low confidence on every verdict.');
+    expect(rows().map((r) => r.getAttribute('data-s'))).toEqual(['unmet', 'unknown', 'met', 'met']);
+    // Said once above, so not on every row.
+    expect(doc(m).querySelector('.rc-c .xp-src')).toBeNull();
+    expect(rows().some((r) => /a guess/.test(r.textContent!))).toBe(false);
+
+    const more = () => doc(m).querySelector('[data-action="receipt-fold"][data-id="checks"]') as HTMLElement;
+    expect(more().textContent).toBe('Show 4 more checks');
+    more().click(); await m.flush();
+    expect(rows()).toHaveLength(N);
+    expect(more().getAttribute('aria-expanded')).toBe('true');
+    // Folding one list leaves the other alone.
+    const ev = Array.from(doc(m).querySelectorAll('.rc-arts li'));
+    expect(ev).toHaveLength(4);
+    expect(ev[1]!.querySelector('.rc-ak')!.textContent).toBe('Test run');
+    expect(ev[1]!.querySelector('button.rc-art')!.getAttribute('data-url')).toBe('https://ci.example/1');
+    expect(ev[0]!.querySelector('button')).toBeNull();
   });
 });

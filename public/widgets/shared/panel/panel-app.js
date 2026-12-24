@@ -161,6 +161,10 @@
       // Work: grouped by agent or by initiative, and the note to the agent being written.
       workGroup: 'agent',
       steer: null,
+      // Work: the retry / stop in flight on one task, and what OrgX said.
+      workAct: null,
+      // Work receipt: which long lists are open (checks, evidence).
+      receiptFold: {},
       // Needs you: the ladder of levels per decision, the evidence detail, the bulk selection and its undo window.
       ladderOpen: {},
       evidenceRaw: false,
@@ -1722,7 +1726,7 @@
         var wv = workView();
         return html + Views.workHtml(wv.work, wv.phase, startLinkHtml(wv.work && wv.work.items.length ? 'Start or delegate more work' : 'Start work'),
           { sel: ui.workSel, filter: ui.workFilter, query: ui.workQuery, expanded: ui.workExpanded, group: ui.workGroup, pop: ui.pop,
-            initiativeName: initiativeName, waiting: waitingOnYou(s), steer: ui.steer });
+            initiativeName: initiativeName, waiting: waitingOnYou(s), steer: ui.steer, act: ui.workAct });
       }
       if (ui.tab === 'outputs' && Outputs) {
         return html + Outputs.html(ui.outputs, ui.outputsPhase, {
@@ -1744,6 +1748,7 @@
           rsel: ui.receiptSel,
           receiptDetail: ui.receiptSel ? ui.receiptDetail[ui.receiptSel] || null : null,
           receiptPhase: ui.receiptSel && !ui.receiptDetail[ui.receiptSel] ? 'loading' : 'ready',
+          receiptFold: ui.receiptFold,
           receiptCall: ui.receiptSel ? ui.receiptCalls[ui.receiptSel] || (!isGallery && !receiptTokenFor(ui.receiptSel) ? { phase: 'unavailable' } : undefined) : undefined,
           session: ui.session,
           sel: ui.openReceipt,
@@ -2551,6 +2556,7 @@
 
     function openWorkReceipt(id) {
       ui.receiptSel = !id || ui.receiptSel === id ? null : id;
+      ui.receiptFold = {};
       render();
       var open = ui.receiptSel;
       if (!open || ui.receiptDetail[open]) return;
@@ -2760,6 +2766,77 @@
         if (Host && outcome === 'sent') Host.haptic('tap');
         announce(outcome === 'sent' ? 'Sent to the chat.' : outcome === 'copied' ? 'Copied. Paste it into the chat.' : 'Couldn’t send it. Type it in the chat.');
         done(outcome);
+      });
+    }
+
+    var WORK_ACT_TOOL = { retry: 'orgx_retry_work', cancel: 'orgx_cancel_work', resume: 'orgx_resume_work' };
+    var WORK_ACT_ASK = {
+      retry: 'Try this OrgX task again', cancel: 'Stop this OrgX task', resume: 'Resume this OrgX task',
+    };
+
+    /** OrgX's own reasons, one per line: its prefix goes, a bare machine code reads as words. */
+    function refusalReasons(error) {
+      var text = String((error && error.message) || '').trim();
+      if (!text || looksRaw(text) || /tool (?:request|execution) failed|temporarily unavailable/i.test(text)) {
+        return ['OrgX did not say why. Open the task in OrgX to see its state.'];
+      }
+      return text.replace(/^Dispatch (?:was blocked|failed):\s*/i, '').split(/;\s+/).slice(0, 5).map(function plain(r) {
+        var words = /^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(r) ? r.replace(/_/g, ' ') : r;
+        words = words.length > 240 ? words.slice(0, 239) + '…' : words;
+        return words.charAt(0).toUpperCase() + words.slice(1);
+      }).filter(Boolean);
+    }
+
+    /** True when the host, not OrgX, refused: an older tool copy, or a tool it will not let a widget call. */
+    function hostRefused(error) {
+      return staleTools(error) || errorKind(error) === 'tool_unavailable' ||
+        /not (?:widget[- ]?)?accessible|not allowed to call|not callable/i.test(String((error && error.message) || ''));
+    }
+
+    /**
+     * Try again, stop or resume one task. The person's press is the consent;
+     * stopping asks once more. A press keeps one idempotency key until OrgX
+     * answers, so pressing again after a lost connection cannot act twice.
+     */
+    function workAct(id, action) {
+      if (!id || (ui.workAct && ui.workAct.phase === 'sending')) return;
+      var prev = ui.workAct && ui.workAct.id === id ? ui.workAct : null;
+      if (action === 'keep') { ui.workAct = null; render(); focusFirst('[data-action="work-act"]'); return; }
+      if (action === 'cancel' && !(prev && prev.action === 'cancel' && (prev.phase === 'confirm' || prev.phase === 'failed'))) {
+        ui.workAct = { id: id, action: 'cancel', phase: 'confirm' };
+        render(); focusFirst('[data-action="work-act"][data-act="keep"]');
+        return;
+      }
+      if (!WORK_ACT_TOOL[action]) return;
+      var key = prev && prev.action === action && prev.unknown ? prev.key
+        : 'widget:' + action + ':' + id + ':' + (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+      ui.workAct = { id: id, action: action, phase: 'sending', key: key };
+      render();
+      var gen = ui.generation;
+      var settle = function (next, say) {
+        if (gen !== ui.generation || !ui.workAct || ui.workAct.key !== key) return;
+        ui.workAct = Object.assign({ id: id, action: action, key: key }, next);
+        render();
+        if (say) announce(say);
+        if (next.phase === 'done') later(function reread() { if (gen === ui.generation && ui.tab === 'work') fetchWork(); }, 2500);
+      };
+      if (isGallery) { later(function shown() { settle({ phase: 'done' }, 'Done.'); }, 500); return; }
+      var args = { level: 'task', id: id, idempotency_key: key };
+      var call = action === 'retry' ? R.callToolResult('orgx_retry_work', args)
+        : action === 'cancel' ? R.callToolResult('orgx_cancel_work', args) : R.callToolResult('orgx_resume_work', args);
+      call.then(function applied() {
+        settle({ phase: 'done' }, action === 'cancel' ? 'Stopped.' : 'OrgX started a new attempt.');
+      }, function refused(error) {
+        if (hostRefused(error) && Launch) {
+          // The chat can still do it: hand over the same request, named exactly.
+          var item = (workView().work || { items: [] }).items.filter(function same(i) { return i.id === id; })[0];
+          var ask = WORK_ACT_ASK[action] + ': “' + String(item ? item.title : 'task').slice(0, 120) + '” (task ' + id + '). If OrgX refuses, tell me exactly what is blocking it.';
+          sendSentence(ask, null, function handed(outcome) { settle({ phase: 'chat', outcome: outcome }, ''); });
+          return;
+        }
+        var lost = errorKind(error) === 'network';
+        var reasons = lost ? ['The connection dropped before OrgX answered. Pressing again is safe: it will not run twice.'] : refusalReasons(error);
+        settle({ phase: 'failed', reasons: reasons, unknown: lost }, 'OrgX could not do that. ' + reasons[0]);
       });
     }
 
@@ -3438,9 +3515,12 @@
             focusFirst(ui.openReceipt ? '.pn-md-detail .md-close' : '[data-action="receipt"][aria-pressed]');
           });
           break;
+        case 'work-act': workAct(id, el.getAttribute('data-act')); break;
+        case 'receipt-fold': transition('expand', function fold() { ui.receiptFold[id] = !ui.receiptFold[id]; render(); }); break;
         case 'work-select':
           transition('detail', function openWork() {
             ui.workSel = !id || ui.workSel === id ? null : id;
+            if (!ui.workAct || ui.workAct.phase !== 'sending') ui.workAct = null;
             render();
             focusFirst(ui.workSel ? '.pn-md-detail .md-close' : '.wk-row');
           });
@@ -4086,7 +4166,7 @@
       ui.seenRows = null; ui.lastCounts = null;
       ui.outputs = null; ui.outputsPhase = 'idle'; ui.outSel = null; ui.outGoal = 'all'; ui.outPreviews = {}; ui.outDoorPending = {};
       ui.goals = null; ui.goalsPhase = 'idle'; ui.goalSel = null; ui.goalForm = { open: false, text: '', status: null }; ui.goalLinks = {}; ui.goalReasons = {};
-      ui.pop = null; ui.steer = null; ui.ladderOpen = {}; ui.evidenceRaw = false;
+      ui.pop = null; ui.steer = null; ui.workAct = null; ui.receiptFold = {}; ui.ladderOpen = {}; ui.evidenceRaw = false;
       ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; ui.bulkNotes = {};
       // A workspace change drops a pending bulk send: those decisions belong to the old scope.
       if (bulkTimer) { window.clearTimeout(bulkTimer); bulkTimer = null; }
