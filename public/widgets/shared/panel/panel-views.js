@@ -119,8 +119,10 @@
   function ago(iso) { var t = global.OrgXTime; return iso && t && t.relative ? t.relative(iso) : ''; }
   function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
-  var STATE_ORDER = ['blocked', 'held', 'running', 'queued', 'planned'];
-  var STATE_NAME = { blocked: 'Blocked', running: 'Running', queued: 'Queued', planned: 'Planned', held: 'Held' };
+  var STATE_ORDER = ['blocked', 'held', 'stalled', 'running', 'queued', 'planned'];
+  var STATE_NAME = { blocked: 'Blocked', stalled: 'Stalled', running: 'Running', queued: 'Queued', planned: 'Planned', held: 'Held' };
+  /** Marked running but silent is counted as stalled, never as running. */
+  function stateKey(i) { return i.stale ? 'stalled' : i.state; }
   var ROWS_PER_AGENT = 4;
 
   /** Close on a wide panel (×); Back on a narrow one, where the detail replaces the list. */
@@ -145,9 +147,9 @@
     var by = {};
     items.forEach(function bucket(i) {
       var key = i.agent || 'Agent';
-      if (!by[key]) { by[key] = { agent: key, domain: i.domain || '', items: [], n: { blocked: 0, running: 0, queued: 0, planned: 0, held: 0 } }; order.push(key); }
+      if (!by[key]) { by[key] = { agent: key, domain: i.domain || '', items: [], n: { blocked: 0, stalled: 0, running: 0, queued: 0, planned: 0, held: 0 } }; order.push(key); }
       by[key].items.push(i);
-      by[key].n[i.state] += 1;
+      by[key].n[stateKey(i)] += 1;
     });
     // Agents with blocked work first, then by how much they hold.
     return order.map(function get(k) { return by[k]; }).sort(function rank(a, b) {
@@ -163,11 +165,11 @@
       var key = i.initiative_id || '';
       if (!by[key]) {
         var name = key && nameOf ? nameOf(key) : null;
-        by[key] = { key: key || 'none', label: key ? name || 'Initiative not named here' : 'No initiative named', named: Boolean(key), items: [], n: { blocked: 0, running: 0, queued: 0, planned: 0, held: 0 } };
+        by[key] = { key: key || 'none', label: key ? name || 'Initiative not named here' : 'No initiative named', named: Boolean(key), items: [], n: { blocked: 0, stalled: 0, running: 0, queued: 0, planned: 0, held: 0 } };
         order.push(key);
       }
       by[key].items.push(i);
-      by[key].n[i.state] += 1;
+      by[key].n[stateKey(i)] += 1;
     });
     return order.map(function get(k) { return by[k]; }).sort(function rank(a, b) {
       return (Number(b.named) - Number(a.named)) || (b.n.blocked - a.n.blocked) || (b.items.length - a.items.length);
@@ -209,7 +211,59 @@
     return '<div class="steer"><label class="sr-only" for="steer-' + esc(item.id) + '">Note for ' + esc(who) + '</label>' +
       '<input id="steer-' + esc(item.id) + '" class="steer-in" type="text" data-action="steer-text" data-id="' + esc(item.id) + '" maxlength="500" autocomplete="off" placeholder="Tell ' + esc(who) + ' what to change" value="' + esc(text) + '">' +
       '<button type="button" class="steer-go" data-action="steer-send" data-id="' + esc(item.id) + '" aria-label="Send to ' + esc(who) + ' through the chat"' + (text.trim() ? '' : ' disabled') + '>' + SEND_ICON + '</button></div>' +
-      '<p class="steer-hint">' + (item.state === 'running' ? 'Lands at the next step.' : 'Goes with the next run.') + ' Same as saying it in chat.</p>';
+      '<p class="steer-hint">' + (item.state === 'running' && !item.stale ? 'Lands at the next step.' : 'Goes with the next run.') + ' Same as saying it in chat.</p>';
+  }
+
+  /** "nothing has been reported for 3h", or "since yesterday" when the clock says a day name. */
+  function silence(item) {
+    var when = item.updated_at ? ago(item.updated_at) : '';
+    if (!when || /^now$|just now/i.test(when)) return 'nothing has been reported recently';
+    return /ago$/.test(when) ? 'nothing has been reported for ' + when.replace(/\s*ago$/, '') : 'nothing has been reported since ' + when.charAt(0).toLowerCase() + when.slice(1);
+  }
+
+  var TASK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var ACT_NOW = { retry: 'Asking OrgX to try again…', cancel: 'Stopping it…', resume: 'Resuming it…' };
+  var ACT_DONE = {
+    retry: 'OrgX started a new attempt. This updates when the agent reports.',
+    cancel: 'Stopped and put on hold. It is not marked done.',
+    resume: 'Resumed. OrgX queues it as soon as it can run.',
+  };
+  /**
+   * What a person can do about a task that is stuck, without leaving the
+   * panel. When OrgX refuses, its reasons are shown: they are the way out.
+   * act: { id, action, phase: 'confirm'|'sending'|'done'|'failed'|'chat', reasons, outcome }.
+   * A task waiting on a decision offers only the decision; retrying cannot help.
+   */
+  function fixHtml(item, act, waiting) {
+    if (!TASK_ID.test(item.id) || waiting) return '';
+    var mine = act && act.id === item.id ? act : null;
+    var stuck = item.stale || item.state === 'blocked';
+    if (!mine && !stuck && item.state !== 'running') return '';
+    var busy = Boolean(mine && mine.phase === 'sending');
+    var btn = function (action, label, cls) {
+      return '<button type="button" class="pn-btn' + (cls ? ' ' + cls : '') + '" data-action="work-act" data-id="' + esc(item.id) + '" data-act="' + action + '"' + (busy ? ' disabled' : '') + '>' + esc(label) + '</button>';
+    };
+    var row;
+    var note = '';
+    if (mine && mine.phase === 'confirm') {
+      row = btn('cancel', 'Stop this task', 'is-danger') + btn('keep', 'Keep it', 'ghost');
+      note = 'Any run in progress ends and the task goes on hold. You can resume it.';
+    } else if (mine && mine.phase === 'done') {
+      row = mine.action === 'cancel' ? btn('resume', 'Resume', 'ghost') : '';
+      note = ACT_DONE[mine.action];
+    } else {
+      row = (stuck ? btn('retry', 'Try again', 'is-primary') : '') + btn('cancel', 'Stop', 'ghost');
+      note = busy ? ACT_NOW[mine.action] : mine && mine.phase === 'chat'
+        ? (mine.outcome === 'sent' ? 'Asked in the chat instead. The answer lands there.' : mine.outcome === 'copied' ? 'Copied. Paste it into the chat to ask there.' : 'This app can’t do that from here. Open the task in OrgX.')
+        : stuck ? 'Try again starts a new attempt and uses agent time.' : '';
+    }
+    var why = mine && mine.phase === 'failed' ? mine.reasons || [] : [];
+    return '<div class="fix" role="group" aria-label="Get this moving">' +
+      (row ? '<div class="fix-row">' + row + '</div>' : '') +
+      (why.length
+        ? '<div class="fix-why" role="alert"><b>' + (mine.action === 'cancel' ? 'OrgX could not stop it' : 'OrgX could not start it') + '</b>' +
+          (why.length === 1 ? '<p>' + esc(why[0]) + '</p>' : '<ul>' + why.map(function r(w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>') + '</div>'
+        : note ? '<p class="fix-note" role="status" data-phase="' + esc(mine ? mine.phase : 'idle') + '">' + esc(note) + '</p>' : '') + '</div>';
   }
 
   function workDetailHtml(item, onClose, opts) {
@@ -217,7 +271,7 @@
     opts = opts || {};
     var meta = [item.agent + (item.domain ? ' · ' + item.domain : ''), item.updated_at ? 'Updated ' + ago(item.updated_at) : ''].filter(Boolean);
     var stateLine = item.stale
-      ? 'Marked in progress, but nothing has been reported for ' + (ago(item.updated_at) || 'a while') + '. It may be stalled.'
+      ? 'Marked in progress, but ' + silence(item) + '. It may be stalled.'
       : item.state === 'blocked' ? 'Waiting on something before it can continue.'
       : item.state === 'running' ? 'An agent is working on this now.'
       // OrgX says what holds it and what releases it; the generic line only when it does not.
@@ -236,6 +290,7 @@
       stepsHtml(item.steps) +
       (waiting ? '<div class="md-wait" role="group" aria-label="Waiting on you"><span class="md-wait-t"><b>Waiting on you</b><span>' + esc(waiting.title) + '</span></span>' +
         '<button type="button" class="pn-btn" data-action="work-decide" data-id="' + esc(waiting.id) + '">Decide</button></div>' : '') +
+      fixHtml(item, opts.act, Boolean(waiting)) +
       steerHtml(item, opts.steer) +
       '<div class="md-acts"><button type="button" class="pn-btn" data-action="open" data-url="' + esc(item.url) + '">Open in OrgX ↗</button>' +
       '<button type="button" class="pn-btn ghost" data-action="launch" data-prompt="' + esc(ask) + '">' + esc(global.OrgXPanelHost ? global.OrgXPanelHost.ask() : 'Ask in chat') + '</button></div></div>';
@@ -276,13 +331,13 @@
       return '<section class="pn-work" id="pn-view" role="tabpanel" aria-labelledby="pn-tab-work"><div class="pn-view-head"><h2 class="pn-view-h">Work</h2></div>' +
         emptyHtml('Nothing is running right now.', 'Work you start or delegate shows here with its state.', launch) + '</section>';
     }
-    var totals = { blocked: 0, running: 0, queued: 0, planned: 0, held: 0 };
-    work.items.forEach(function t(i) { totals[i.state] += 1; });
-    head += '<p class="pn-work-summary" role="status">' + [[totals.running, 'running'], [totals.queued, 'queued'], [totals.planned, 'planned'], [totals.held + totals.blocked, totals.held && totals.blocked ? 'held or blocked' : totals.held ? 'held' : 'blocked']].filter(function some(p) { return p[0]; }).map(function say(p) { return p[0] + ' ' + p[1]; }).join(' · ') + '</p>';
+    var totals = { blocked: 0, stalled: 0, running: 0, queued: 0, planned: 0, held: 0 };
+    work.items.forEach(function t(i) { totals[stateKey(i)] += 1; });
+    head += '<p class="pn-work-summary" role="status">' + [[totals.running, 'running'], [totals.stalled, 'stalled'], [totals.queued, 'queued'], [totals.planned, 'planned'], [totals.held + totals.blocked, totals.held && totals.blocked ? 'held or blocked' : totals.held ? 'held' : 'blocked']].filter(function some(p) { return p[0]; }).map(function say(p) { return p[0] + ' ' + p[1]; }).join(' · ') + '</p>';
     var filter = STATE_ORDER.indexOf(opts.filter) !== -1 ? opts.filter : 'all';
     var q = String(opts.query || '').trim().toLowerCase();
     var visible = work.items.filter(function keep(i) {
-      return (filter === 'all' || i.state === filter) &&
+      return (filter === 'all' || stateKey(i) === filter) &&
         (!q || (i.title + ' ' + i.agent + ' ' + (i.domain || '')).toLowerCase().indexOf(q) !== -1);
     });
     var byInit = opts.group === 'initiative';
@@ -316,7 +371,8 @@
         if (on) selected = i;
         return '<li><button type="button" class="wk-row' + (i.stale ? ' is-stale' : '') + '" data-action="work-select" data-id="' + esc(i.id) + '" aria-pressed="' + on + '">' +
           '<span class="wk-t">' + esc(i.title) + (byInit ? '<span class="wk-who">' + esc(i.agent) + '</span>' : '') + '</span>' +
-          '<span class="wk-m">' + esc(i.updated_at ? ago(i.updated_at) : STATE_NAME[i.state]) + '</span>' +
+          // A stalled row's chip already says how long; saying it twice costs the title its room.
+          (i.stale ? '' : '<span class="wk-m">' + esc(i.updated_at ? ago(i.updated_at) : STATE_NAME[i.state]) + '</span>') +
           '<span class="wk-s">' + workChip(i) + '</span></button></li>';
       }).join('');
       var more = g.items.length > ROWS_PER_AGENT
@@ -485,7 +541,7 @@
       return { body: emptyHtml('Nothing finished ' + when + '.', 'Finished work lands here with its receipt.'), detail: '', empty: true };
     }
     var sel = opts.rsel ? data.items.filter(function f(r) { return r.id === opts.rsel; })[0] || null : null;
-    var detail = opts.rsel ? R.detailHtml(opts.receiptDetail, sel, { workspaceId: opts.workspaceId, phase: opts.receiptPhase, call: opts.receiptCall }) : qualityHtml(data.items);
+    var detail = opts.rsel ? R.detailHtml(opts.receiptDetail, sel, { workspaceId: opts.workspaceId, phase: opts.receiptPhase, call: opts.receiptCall, fold: opts.receiptFold }) : qualityHtml(data.items);
     return {
       summary: '<p class="pn-done-sum"><b>' + count(data.total, 'receipt', 'receipts') + '</b> of agent work' + (data.total > data.items.length ? ' · newest ' + data.items.length + ' shown' : '') + '</p>',
       body: R.listHtml(data, { sel: opts.rsel, page: opts.page, pageSize: DONE_PAGE }),
