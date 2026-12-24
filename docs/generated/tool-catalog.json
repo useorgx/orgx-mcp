@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-23T02:10:17.612Z",
+  "generatedAt": "2026-12-24T11:09:25.441Z",
   "sourceHash": "ea423d2fb118aa32",
   "version": "1.0.0",
   "totalTools": 167,
@@ -153,6 +153,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -709,6 +713,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -4855,6 +4863,10 @@
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
           },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
+          },
           "expected_artifacts": {
             "type": "array",
             "items": {
@@ -6682,6 +6694,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -12794,6 +12810,10 @@
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
           },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
+          },
           "expected_artifacts": {
             "type": "array",
             "items": {
@@ -15393,6 +15413,10 @@
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
           },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
+          },
           "expected_artifacts": {
             "type": "array",
             "items": {
@@ -17193,6 +17217,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -19067,6 +19095,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
