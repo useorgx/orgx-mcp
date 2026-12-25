@@ -16460,7 +16460,7 @@ const worker = {
   },
 };
 
-const sentryWorker = Sentry.withSentry<Env>(
+const sentryWorker = Sentry.withSentry<Env, unknown, unknown, ExportedHandler<Env>>(
   (env) => createSentryOptions(env),
   worker
 );
