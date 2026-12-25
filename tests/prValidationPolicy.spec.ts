@@ -76,6 +76,7 @@ function cacheEffects(action: Yaml, invocation: Yaml, caller: Scope) {
 
 const exactCommands: Record<string, string> = {
   'Install dependencies': 'pnpm install --frozen-lockfile',
+  'Check latency budgets and read-only operator tools': 'node --test scripts/latency/latency.test.mjs',
   'Refresh widget build version': 'node scripts/generate-widget-build-info.mjs',
   'Type-check': 'pnpm exec tsc --noEmit',
   'Run Vitest suite': 'pnpm exec vitest run --testTimeout=30000 --hookTimeout=30000',
@@ -84,7 +85,8 @@ const exactCommands: Record<string, string> = {
 };
 const checkNames = [
   'Set up pnpm', 'Set up Node.js', 'Validate server.json', 'Validate portable ChatGPT package',
-  'Install dependencies', 'Refresh widget build version', 'Type-check',
+  'Install dependencies', 'Check latency budgets and read-only operator tools',
+  'Refresh widget build version', 'Type-check',
   'Install Chromium for browser-backed tests', 'Run Vitest suite', 'Verify Work Ledger widget navigation',
   'Verify upstream API is reachable without redirects', 'Verify Wrangler build (dry-run)',
 ];

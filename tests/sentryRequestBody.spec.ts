@@ -16,8 +16,9 @@ function wrap(handler: (request: Request) => Promise<Response>, overrides: Parti
   const send = vi.fn(async () => ({ statusCode: 200 }));
   const worker = Sentry.withSentry(() => ({
     ...options,
-    enableLogs: false,
     tracesSampleRate: 0,
+    // Sentry 11 reuses one client per isolate; each case here needs its own.
+    cacheClient: false,
     transport: () => ({
       send,
       flush: async () => true,
@@ -48,7 +49,7 @@ function post(body: BodyInit, headers: Record<string, string> = {}, signal?: Abo
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('real Sentry request body admission', () => {
-  it('observes the old default body read before handler entry as a regression control', async () => {
+  it('reads the body before handler entry when capture is turned on (regression control)', async () => {
     const request = post('{"fixture":"private-body"}');
     const clone = vi.spyOn(request, 'clone');
     const worker = wrap(async (incoming) => {
@@ -57,7 +58,7 @@ describe('real Sentry request body admission', () => {
         .toMatchObject({ data: '{"fixture":"private-body"}' });
       expect(await incoming.text()).toBe('{"fixture":"private-body"}');
       return new Response(null, { status: 204 });
-    }, { integrations: [] });
+    }, { integrations: [Sentry.httpServerIntegration({ maxRequestBodySize: 'medium' })] });
     try {
       expect((await worker.fetch(request)).status).toBe(204);
     } finally { await worker.dispose(); }
@@ -70,11 +71,11 @@ describe('real Sentry request body admission', () => {
       expect(clone).not.toHaveBeenCalled();
       expect(incoming.bodyUsed).toBe(false);
       const client = Sentry.getClient()!;
-      expect(client.getIntegrationByName('HttpServer')).toMatchObject({ maxRequestBodySize: 'none' });
-      expect(client.getIntegrationByName('InboundFilters')).toBeDefined();
+      expect(client.getIntegrationByName('HttpServer')).toMatchObject({ requestOptions: { maxRequestBodySize: 'none' } });
+      expect(client.getIntegrationByName('EventFilters')).toBeDefined();
       expect(client.getIntegrationByName('RequestData')).toBeDefined();
       expect(client.getDataCollectionOptions().httpBodies).toEqual([]);
-      expect(Sentry.getIsolationScope().getScopeData().sdkProcessingMetadata.normalizedRequest).not.toHaveProperty('data');
+      expect(Sentry.getIsolationScope().getScopeData().sdkProcessingMetadata.normalizedRequest?.data).toBeUndefined();
       const bounded = await boundMcpRequestBody(incoming);
       expect(bounded.response).toBeUndefined();
       expect(await bounded.request.text()).toBe('{"fixture":"private-body"}');
@@ -179,7 +180,7 @@ describe('real Sentry request body admission', () => {
       if (++arrivals === 2) release();
       await bothEntered;
       expect(Sentry.getIsolationScope().getScopeData().tags.fixture_request).toBe(id);
-      expect(Sentry.getIsolationScope().getScopeData().sdkProcessingMetadata.normalizedRequest).not.toHaveProperty('data');
+      expect(Sentry.getIsolationScope().getScopeData().sdkProcessingMetadata.normalizedRequest?.data).toBeUndefined();
       return new Response(await guarded.request.text());
     });
     const requests = ['first', 'second'].map((id) => post(JSON.stringify({ fixture: id }), { 'x-fixture-request': id }));
