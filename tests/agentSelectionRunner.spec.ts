@@ -33,6 +33,27 @@ const tools = [
 ];
 
 describe('agent selection runner', () => {
+  it('hides private app callbacks from the model and rejects app-only fixtures', async () => {
+    const select = vi.fn(async () => ({ selected_tool: 'alpha', arguments: {} }));
+    const fixture = { id: 'read', prompt: 'Read', expected_tool: 'alpha', forbidden_tool: 'beta' };
+    const options = {
+      tools: [
+        tools[0],
+        { ...tools[1], _meta: { ui: { visibility: ['model', 'app'] } } },
+        { ...tools[0], name: 'callback', _meta: { ui: { visibility: ['app'] } } },
+      ],
+      providers: [{ id: 'stub', select }],
+      iterations: 1,
+    };
+    await runSelectionSuite({ ...options, fixtures: [fixture] });
+    expect(select).toHaveBeenCalledWith({ prompt: 'Read', tools: options.tools.slice(0, 2) });
+    await expect(runSelectionSuite({
+      ...options,
+      fixtures: [{ ...fixture, expected_tool: 'callback' }],
+    })).rejects.toThrow('read:callback');
+    expect(select).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps profile-specific intents out of incompatible tools/list runs', () => {
     const fixtures = [
       { id: 'public', profiles: ['v2', 'full'] },

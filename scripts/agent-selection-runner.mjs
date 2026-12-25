@@ -551,7 +551,12 @@ export async function runSelectionSuite({
   if (!Array.isArray(providers) || providers.length === 0) {
     throw new Error('runSelectionSuite requires at least one provider adapter.');
   }
-  const toolsByName = new Map(tools.map((tool) => [tool.name, tool]));
+  // App-only callbacks travel over tools/list but are hidden from model adapters.
+  const visibleTools = tools.filter((tool) => {
+    const visibility = tool._meta?.ui?.visibility;
+    return visibility == null || (Array.isArray(visibility) && visibility.includes('model'));
+  });
+  const toolsByName = new Map(visibleTools.map((tool) => [tool.name, tool]));
   const missing = fixtures.flatMap((fixture) =>
     [fixture.expected_tool, fixture.forbidden_tool]
       .filter((name) => !toolsByName.has(name))
@@ -574,7 +579,7 @@ export async function runSelectionSuite({
 
   const runs = await mapConcurrent(jobs, concurrency, async ({ provider, fixture, runIndex }) => {
     try {
-      const result = await provider.select({ prompt: fixture.prompt, tools });
+      const result = await provider.select({ prompt: fixture.prompt, tools: visibleTools });
       const selectedTool = result.selected_tool;
       const selectedDefinition = toolsByName.get(selectedTool);
       const argumentErrors = selectedDefinition
@@ -633,8 +638,8 @@ export async function runSelectionSuite({
     generated_at: new Date().toISOString(),
     profile,
     manifest: {
-      tool_count: tools.length,
-      tool_ids: tools.map((tool) => tool.name).sort(),
+      tool_count: visibleTools.length,
+      tool_ids: visibleTools.map((tool) => tool.name).sort(),
       ...manifest,
     },
     providers: providers.map((provider) => ({
