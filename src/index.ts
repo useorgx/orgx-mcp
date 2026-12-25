@@ -3294,54 +3294,56 @@ export class OrgXMcp extends McpAgent<
     const budget = this.enrichmentBudget(OPTIONAL_READ_TIMEOUT_MS);
     if (budget <= 0) return params.data;
     return (await withOptionalReadDeadline(async (signal) => {
+      const deadline = performance.now() + budget;
+      const invocation = currentReadInvocationBudget();
+      let failed = false;
+      const stopped = () => failed || signal.aborted || invocation?.signal.aborted || performance.now() >= deadline;
       const scope = artifactProofScope({
         ...params,
         sessionWorkspaceId: this.sessionContext?.workspaceId,
         sessionInitiativeId: this.sessionContext?.initiativeId,
       });
-      const { workspaceId } = scope;
-      const initiativeIds = new Set(scope.initiativeIds);
+      const { workspaceId, initiativeIds } = scope;
       const started = params.started;
       const workspace = started?.workspaceId === workspaceId ? started : undefined;
       // A speculative read that timed out or failed (resolved to null) must not
       // trigger a second serial round-trip for the same query.
-      const reuse = async (pending: Promise<Record<string, unknown>[] | null> | undefined,
+      const reuse = (pending: Promise<Record<string, unknown>[] | null> | undefined,
         query: Parameters<OrgXMcp['fetchEntityCollection']>[0]) => {
         const key = buildEntityCollectionSearchParams(query).toString();
         const bundled = params.readout?.[key];
         if (Array.isArray(bundled) && bundled.every(row => row && typeof row === 'object' && !Array.isArray(row))) {
           return bundled as Record<string, unknown>[];
         }
-        if (pending !== undefined) {
-          const rows = await pending;
-          if (signal.aborted) return [];
-          return rows ?? [];
-        }
-        if (signal.aborted) return [];
-        return this.fetchEntityCollection(query);
+        if (pending !== undefined) return pending.then(rows => signal.aborted ? [] : rows ?? []);
+        if (stopped()) return [];
+        return this.fetchEntityCollection(query).catch(error => {
+          failed = true;
+          throw error;
+        });
       };
 
       const [initiativeRecords, workspaceRecords, tasks] = await Promise.all([
         (async () => {
-          const records: Record<string, unknown>[] = [];
-          if (initiativeIds.size > 0) {
-            const initiativeIdList = Array.from(initiativeIds);
-            for (let offset = 0; offset < initiativeIdList.length; offset += 8) {
-              if (signal.aborted) return records;
-              const groups = await Promise.all(
-                initiativeIdList.slice(offset, offset + 8).map((initiativeId) =>
-                  reuse(started?.initiativeId === initiativeId ? started.direct : undefined, {
-                    type: 'artifact', userId: params.userId, initiativeId, signal,
-                    limit: params.toolId === 'get_agent_status' ? 24 : 8,
-                    ...(params.toolId === 'get_initiative_pulse'
-                      ? { orderBy: 'updated_at', orderDirection: 'desc' as const } : {}),
-                  })
-                )
-              );
-              records.push(...groups.flat());
+          // Refill free slots immediately. A bundled result needs no slot,
+          // and source order determines which duplicate artifact wins.
+          const groups: Record<string, unknown>[][] = [];
+          let next = 0;
+          const read = async () => {
+            while (next < initiativeIds.length && !stopped()) {
+              const index = next++;
+              const initiativeId = initiativeIds[index];
+              const rows = reuse(started?.initiativeId === initiativeId ? started.direct : undefined, {
+                type: 'artifact', userId: params.userId, initiativeId, signal,
+                limit: params.toolId === 'get_agent_status' ? 24 : 8,
+                ...(params.toolId === 'get_initiative_pulse'
+                  ? { orderBy: 'updated_at', orderDirection: 'desc' as const } : {}),
+              });
+              groups[index] = Array.isArray(rows) ? rows : await rows;
             }
-          }
-          return records;
+          };
+          await Promise.all(Array.from({ length: Math.min(8, initiativeIds.length) }, read));
+          return groups.flat();
         })(),
         (async () => {
           if (workspaceId && params.toolId === 'get_agent_status') {
@@ -3352,7 +3354,7 @@ export class OrgXMcp extends McpAgent<
                 type: 'artifact', userId: params.userId, limit: 100, signal,
               })
             );
-          } else if (workspaceId && params.toolId === 'get_morning_brief' && initiativeIds.size === 0) {
+          } else if (workspaceId && params.toolId === 'get_morning_brief' && initiativeIds.length === 0) {
             return this.fetchEntityCollection({
               type: 'artifact', userId: params.userId, workspaceId, limit: 8, signal,
             });
@@ -3363,6 +3365,7 @@ export class OrgXMcp extends McpAgent<
           ? reuse(workspace?.tasks, { type: 'task', userId: params.userId, workspaceId, limit: 100, signal })
           : Promise.resolve([]),
       ]);
+      if (stopped()) return params.data;
       // Preserve deterministic precedence regardless of completion order:
       // the scoped legacy head follows initiative records, as before.
       const artifactMap = new Map<string, Record<string, unknown>>();

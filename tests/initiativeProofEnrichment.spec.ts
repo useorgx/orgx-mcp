@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withReadInvocationBudget } from '../src/readInvocationBudget';
 import { OPTIONAL_READ_TIMEOUT_MS } from '../src/optionalRead';
 
 vi.mock('agents/mcp', () => ({ McpAgent: class { static serve() { return { fetch: vi.fn() }; } static serveSSE() { return { fetch: vi.fn() }; } } }));
@@ -45,18 +46,25 @@ describe('real worker initiative proof enrichment', () => {
     const data = { agents: [{ agent_id: 'engineering-agent', initiative_id: INIT, current_tasks: [{ task_id: TASK }] }] };
     const pending = instance.maybeEnrichWithArtifactProof({ toolId: 'get_agent_status', args: { view: 'overview' }, data, userId: 'authenticated-user' });
     const artifact = { id: 'proof', title: 'Legacy proof', version: 9, entity_type: 'task', entity_id: TASK, status: 'in_review' };
+    const additional = ['second', 'third', 'fourth'].map(id => ({ ...artifact, id }));
     try {
       await vi.advanceTimersByTimeAsync(800);
       expect([...releases.keys()].sort()).toEqual(['initiative', 'legacy', 'tasks']);
       expect(instance.fetchEntityCollection).toHaveBeenCalledWith({ type: 'task', userId: 'authenticated-user', workspaceId: WORKSTREAM, limit: 100, signal: expect.any(AbortSignal) });
+      expect(instance.fetchEntityCollection).toHaveBeenCalledWith({
+        type: 'artifact', userId: 'authenticated-user', limit: 100, signal: expect.any(AbortSignal),
+      });
     } finally {
-      releases.get('legacy')?.([artifact, { ...artifact, id: 'foreign', entity_id: 'foreign-task' }]);
+      releases.get('legacy')?.([artifact, ...additional, {
+        ...artifact, id: 'foreign', entity_id: 'foreign-task', agent_id: 'engineering-agent',
+      }]);
       releases.get('tasks')?.([{ id: TASK, title: 'Completed task', status: 'completed', assigned_agent_id: 'engineering-agent' }]);
       releases.get('initiative')?.([{ ...artifact, title: 'Older direct proof', version: 8 }]);
     }
     expect(await pending).toMatchObject({ agents: [{
-      completed_tasks: [{ id: TASK }], artifact_count: 1,
-      artifacts: [{ id: 'proof', title: 'Legacy proof', version: 9 }],
+      completed_tasks: [{ id: TASK }], artifact_count: 4,
+      proof_cards: [{ id: 'proof' }, { id: 'second' }, { id: 'third' }],
+      artifacts: [{ id: 'proof', title: 'Legacy proof', version: 9 }, ...additional],
     }] });
   });
 
@@ -77,6 +85,75 @@ describe('real worker initiative proof enrichment', () => {
     expect(peak).toBe(8);
     expect(instance.fetchEntityCollection).toHaveBeenCalledTimes(21);
   });
+  it('refills free proof slots behind a straggler and keeps source precedence', async () => {
+    const instance = await worker([]);
+    vi.useFakeTimers();
+    const ids = [INIT, ...Array.from({ length: 16 }, (_, i) => `initiative-${i}`)];
+    const row = (id: string) => ({ id: 'shared-proof', title: id, agent_id: 'design-agent' });
+    const readout = Object.fromEntries(ids.slice(1, 8).map(id => [
+      `type=artifact&limit=24&initiative_id=${id}`, [row(id)],
+    ]));
+    const starts: string[] = [];
+    let release!: () => void;
+    const slow = new Promise<void>(resolve => { release = resolve; });
+    instance.fetchEntityCollection.mockImplementation(async ({ initiativeId }: { initiativeId?: string }) => {
+      if (!initiativeId) return [];
+      starts.push(initiativeId);
+      if (initiativeId === INIT) await slow;
+      return [row(initiativeId)];
+    });
+    const input = {
+      toolId: 'get_agent_status', args: {}, userId: 'actor', readout,
+      data: { agents: [{ agent_id: 'design-agent', tasks: ids.map(initiative_id => ({ initiative_id })) }] },
+    };
+    const pending = instance.maybeEnrichWithArtifactProof(input);
+    try {
+      expect(starts).toEqual([INIT, ...ids.slice(8, 15)]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(starts).toEqual([INIT, ...ids.slice(8)]);
+    } finally {
+      release();
+    }
+    expect(await pending).toMatchObject({ agents: [{
+      artifact_count: 1, artifacts: [row(ids.at(-1)!)],
+    }] });
+  });
+
+  it('stops refilling slots on a dropped request and keeps the primary result intact', async () => {
+    const instance = await worker([]);
+    const data = { agents: Array.from({ length: 18 }, (_, i) => ({ initiative_id: `initiative-${i}` })) };
+    instance.fetchEntityCollection.mockImplementation(async ({ initiativeId }: { initiativeId?: string }) => {
+      if (initiativeId === INIT) throw new Error('Connection dropped');
+      return [];
+    });
+    const result = await instance.maybeEnrichWithArtifactProof({
+      toolId: 'get_agent_status', args: {}, data, userId: 'actor',
+    });
+    expect(result).toBe(data);
+    const calls = instance.fetchEntityCollection.mock.calls;
+    expect(calls.filter(([query]) => query.initiativeId)).toHaveLength(8);
+    expect(calls.every(([query]) => query.signal.aborted)).toBe(true);
+  });
+
+  it('does not start more initiatives when the caller cancels between reads', async () => {
+    const instance = await worker([]);
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const data = { agents: Array.from({ length: 18 }, (_, i) => ({ initiative_id: `initiative-${i}` })) };
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    instance.fetchEntityCollection.mockImplementation(async () => { await gate; return []; });
+    const pending = withReadInvocationBudget('orgx_get_agent_status', {}, { signal: controller.signal }, () =>
+      instance.maybeEnrichWithArtifactProof({ toolId: 'get_agent_status', args: {}, data, userId: 'actor' }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(instance.fetchEntityCollection).toHaveBeenCalledTimes(10);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ kind: 'cancelled' });
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(instance.fetchEntityCollection).toHaveBeenCalledTimes(10);
+  });
+
   it('unions the authoritative current descendant proof with a smaller old direct subset', async () => {
     const current = source();
     const instance = await worker(Array.from({ length: 3 }, (_, i) => ({ id: `old-${i}`, name: `Old direct proof ${i}`, entity_type: 'initiative', entity_id: INIT, status: 'in_review', updated_at: '2026-10-09T00:23:00Z' })));
