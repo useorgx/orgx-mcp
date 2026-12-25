@@ -1,3 +1,4 @@
+import { indexAgentEvidence } from './agentStatusEvidenceIndex';
 import { projectAgentStatusTasks } from './agentStatusTaskProjection';
 import { compareArtifactTimestamps } from './widgetArtifactHierarchy';
 
@@ -409,13 +410,6 @@ function artifactOwnerTokens(artifact: Record<string, unknown>): Set<string> {
   return tokens;
 }
 
-function intersects(left: Set<string>, right: Set<string>): boolean {
-  for (const token of left) {
-    if (right.has(token)) return true;
-  }
-  return false;
-}
-
 function durableTaskId(record: Record<string, unknown>): string | null {
   return recordString(record, ['task_id', 'taskId', 'id', 'entity_id', 'entityId']);
 }
@@ -427,18 +421,6 @@ function artifactTaskId(record: Record<string, unknown>): string | null {
     (taskState(entityType) === 'task'
       ? recordString(record, ['entity_id', 'entityId'])
       : null)
-  );
-}
-
-function matchesArtifact(
-  artifact: Record<string, unknown>,
-  identity: Set<string>,
-  taskIds: Set<string>
-): boolean {
-  const artifactTask = artifactTaskId(artifact);
-  return (
-    (!!artifactTask && taskIds.has(artifactTask)) ||
-    intersects(identity, artifactOwnerTokens(artifact))
   );
 }
 
@@ -580,6 +562,9 @@ export function enrichAgentStatusWithDurableEvidence(
     .map(asRecord)
     .filter((item): item is Record<string, unknown> => Boolean(item));
 
+  const tasksForAgent = indexAgentEvidence(tasks, taskOwnerTokens, (row) => [durableTaskId(row)]);
+  const artifactsForAgent = indexAgentEvidence(artifacts, artifactOwnerTokens, (row) => [artifactTaskId(row)]);
+
   return {
     ...data,
     agents: data.agents.map((rawAgent) => {
@@ -613,19 +598,10 @@ export function enrichAgentStatusWithDurableEvidence(
       }
       const matchedTasks = uniqueByStableKey([
         ...existingTasks,
-        ...tasks.filter((task) => {
+        ...tasksForAgent(identity, existingTaskIds).filter((task) => {
           const id = durableTaskId(task);
-          if (
-            id &&
-            reconciledStoredStatus.get(id) ===
-              taskState(task.status ?? task.state ?? task.phase)
-          ) {
-            return false;
-          }
-          return (
-            (!!id && existingTaskIds.has(id)) ||
-            intersects(identity, taskOwnerTokens(task))
-          );
+          return !id || reconciledStoredStatus.get(id) !==
+            taskState(task.status ?? task.state ?? task.phase);
         }),
       ])
         .map(asRecord)
@@ -634,9 +610,7 @@ export function enrichAgentStatusWithDurableEvidence(
       const taskIds = new Set(
         matchedTasks.map(durableTaskId).filter((id): id is string => Boolean(id))
       );
-      const matchedArtifacts = artifacts.filter((artifact) =>
-        matchesArtifact(artifact, identity, taskIds)
-      );
+      const matchedArtifacts = artifactsForAgent(identity, taskIds);
       const activeTasks = matchedTasks.filter((task) =>
         ACTIVE_TASK_STATES.has(
           taskState(task.status ?? task.state ?? task.phase)

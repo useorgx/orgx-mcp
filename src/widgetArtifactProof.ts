@@ -1,3 +1,4 @@
+import { indexAgentEvidence } from './agentStatusEvidenceIndex';
 import { buildEntityLink, buildLiveUrl } from './deepLinks';
 import { documentExcerpt } from './documentExcerpt';
 import { compactAgentWorkload } from './agentReadoutOverview';
@@ -474,36 +475,14 @@ function collectAgentIdentityTokens(agent: Record<string, unknown>): Set<string>
   return tokens;
 }
 
-function artifactMatchesAgent(
-  artifact: NormalizedArtifact,
-  taskIds: Set<string>,
-  identityTokens: Set<string>
-): boolean {
-  if (artifact.task_id && taskIds.has(artifact.task_id)) return true;
-  if (
-    artifact.entity_type === 'task' &&
-    artifact.entity_id &&
-    taskIds.has(artifact.entity_id)
-  ) {
-    return true;
-  }
-
-  const artifactTokens = new Set(
-    [
-      artifact.created_by_id,
-      artifact.created_by_name,
-      firstString(artifact.metadata, ['agent_id', 'agentId']),
-      firstString(artifact.metadata, ['agent_name', 'agentName']),
-      firstString(artifact.metadata, ['domain', 'agent_domain', 'agentDomain']),
-    ]
-      .map((value) => toSlug(value))
-      .filter(Boolean)
-  );
-
-  for (const token of identityTokens) {
-    if (artifactTokens.has(token)) return true;
-  }
-  return false;
+function artifactOwnerTokens(artifact: NormalizedArtifact): string[] {
+  return [
+    artifact.created_by_id,
+    artifact.created_by_name,
+    firstString(artifact.metadata, ['agent_id', 'agentId']),
+    firstString(artifact.metadata, ['agent_name', 'agentName']),
+    firstString(artifact.metadata, ['domain', 'agent_domain', 'agentDomain']),
+  ].map(toSlug).filter(Boolean);
 }
 
 function attachArtifactLinks(
@@ -753,13 +732,17 @@ export function enrichAgentStatusWithArtifacts(
     .map(normalizeArtifactRecord)
     .filter((item): item is NormalizedArtifact => Boolean(item));
 
+  const artifactsForAgent = indexAgentEvidence(artifacts, artifactOwnerTokens, (artifact) => [
+    artifact.task_id,
+    artifact.entity_type === 'task' ? artifact.entity_id : null,
+  ]);
+
   const nextAgents = data.agents.map((rawAgent) => {
     const agent = asRecord(rawAgent);
     if (!agent) return rawAgent;
     const taskIds = collectAgentTaskIds(agent);
     const identityTokens = collectAgentIdentityTokens(agent);
-    const matchedArtifacts = artifacts
-      .filter((artifact) => artifactMatchesAgent(artifact, taskIds, identityTokens))
+    const matchedArtifacts = artifactsForAgent(identityTokens, taskIds)
       .map((artifact) =>
         attachArtifactLinks(
           artifact,
