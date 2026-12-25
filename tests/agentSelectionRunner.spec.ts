@@ -164,6 +164,23 @@ describe('agent selection runner', () => {
     });
   });
 
+  it('rejects an empty evaluation or the correct tool pointed at the wrong record', async () => {
+    expect(evaluateSelectionThresholds({ metrics: { fixtures: [] } }).passed).toBe(false);
+    const report = await runSelectionSuite({
+      tools,
+      fixtures: [{ id: 'lookup', prompt: 'Find the right record', expected_tool: 'beta',
+        expected_arguments: { query: 'right' }, forbidden_tool: 'alpha' }],
+      providers: [{ id: 'offline', select: async () => ({ selected_tool: 'beta', arguments: { query: 'wrong' } }) }],
+      iterations: 1,
+    });
+    expect(report.metrics.calls_per_success).toBeNull();
+    expect(report.metrics.fixtures[0]).toMatchObject({
+      expected_tool_rate: 1, argument_validity_rate: 1,
+      expected_arguments_match_rate: 0, calls_to_first_success: null,
+    });
+    expect(evaluateSelectionThresholds(report).passed).toBe(false);
+  });
+
   it('validates nested required fields, enums, arrays, and additional properties', () => {
     const schema = {
       type: 'object',

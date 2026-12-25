@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   evaluateSelectionThresholds,
+  selectionFixtureFile,
   fetchMcpToolsList,
   fixturesForProfile,
   providersFromEnvironment,
@@ -26,7 +27,7 @@ if (!process.env.AGENT_SELECTION_DESCRIPTION_VARIANTS) {
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, '..');
 const fixtureFile = JSON.parse(
-  await readFile(resolve(root, 'tests', 'fixtures', 'agentIntents.json'), 'utf8')
+  await readFile(resolve(root, 'tests', 'fixtures', selectionFixtureFile(process.env.AGENT_SELECTION_PROFILE)), 'utf8')
 );
 const variantFile = JSON.parse(
   await readFile(resolve(root, process.env.AGENT_SELECTION_DESCRIPTION_VARIANTS), 'utf8')
