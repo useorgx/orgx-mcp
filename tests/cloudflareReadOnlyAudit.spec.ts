@@ -187,7 +187,7 @@ function assertAuditPolicy(value: any) {
   assert.equal(job.steps[3].run, 'node scripts/cloudflare-read-only-audit.mjs');
   assert.equal(job.steps[3]['timeout-minutes'], 1);
   assert.deepEqual(job.steps[3].env, { CLOUDFLARE_API_TOKEN: '${{ secrets.CF_API_TOKEN }}' });
-  assert.equal(job.steps[4].uses, 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02');
+  assert.equal(job.steps[4].uses, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9');
   assert.equal(job.steps[4].if, 'always()');
   assert.deepEqual(job.steps[4].with, { name: 'cloudflare-aggregate-metrics', path: OUTPUT_PATH, 'if-no-files-found': 'ignore', 'retention-days': 1 });
   const outsideAudit = structuredClone(value); delete outsideAudit.jobs.audit.steps[3].env;
