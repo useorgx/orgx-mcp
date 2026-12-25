@@ -3,7 +3,7 @@ import { recoverSessionlessMcpRequest } from './sessionlessMcpBootstrap';
 export { SESSIONLESS_BOOTSTRAP_CLIENT } from './sessionlessMcpBootstrap';
 import { summarizeValidationIssues, type ValidationTelemetrySummary } from './mcpValidationTelemetry';
 import { McpResponseTiming } from './mcpResponseTiming';
-import { readToolPerformance } from './toolPerformance';
+import { readOriginTrace, readToolPerformance } from './toolPerformance';
 import { workerTimingPerformance } from './workerRequestTiming';
 import {
   MCP_COMPATIBILITY_RETIREMENT_POLICY,
@@ -766,8 +766,9 @@ async function captureMcpToolCallVisibility<Env>(
     ? undefined : observation.firstResults?.get(toolCall.jsonrpcId);
   const connectionMs = optOut ? undefined : observation.connectionMs;
   const records = observation.logicalResponseRecords ?? [];
-  const performanceFields = readToolPerformance(records.length <= 1 ? records :
-    records.filter((value) => asRecord(value).id === toolCall.jsonrpcId && 'result' in asRecord(value)));
+  const matchingRecords = records.length <= 1 ? records :
+    records.filter((value) => asRecord(value).id === toolCall.jsonrpcId && 'result' in asRecord(value));
+  const performanceFields = readToolPerformance(matchingRecords);
   if (firstResultMs === undefined) delete performanceFields.api_upstream_wall_ms;
   const transportMetadata = {
     ...buildMcpCompatibilityMetadata({
@@ -781,7 +782,7 @@ async function captureMcpToolCallVisibility<Env>(
     ...metadata,
     pairing_attempt_id: auth.pairingAttemptId,
     request_uuid: response.headers.get('x-orgx-request-id') ?? crypto.randomUUID(),
-    trace_id: response.headers.get('x-orgx-trace-id'),
+    trace_id: response.headers.get('x-orgx-trace-id') ?? (optOut ? null : readOriginTrace(matchingRecords) ?? null),
     span_id: response.headers.get('x-orgx-span-id'),
     http_status: response.status,
     journey_phase: 'complete',
