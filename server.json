@@ -116,13 +116,13 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/workspace-map.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/workspace-map.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Read OrgX Workspace Context...",
         "openai/toolInvocation/invoked": "Read OrgX Workspace Context finished",
         "openai/readOnlyHint": true,
         "openai/visibility": "public",
         "ui": {
-          "resourceUri": "ui://widget/workspace-map.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/workspace-map.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -259,12 +259,12 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/search-results.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/search-results.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Search OrgX...",
         "openai/toolInvocation/invoked": "Search OrgX finished",
         "openai/readOnlyHint": false,
         "ui": {
-          "resourceUri": "ui://widget/search-results.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/search-results.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -392,12 +392,12 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/entity-card.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/entity-card.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Inspect OrgX Work...",
         "openai/toolInvocation/invoked": "Inspect OrgX Work finished",
         "openai/readOnlyHint": true,
         "ui": {
-          "resourceUri": "ui://widget/entity-card.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/entity-card.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -471,12 +471,12 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/work-ledger.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/work-ledger.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Read OrgX Operator Brief...",
         "openai/toolInvocation/invoked": "Read OrgX Operator Brief finished",
         "openai/readOnlyHint": true,
         "ui": {
-          "resourceUri": "ui://widget/work-ledger.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/work-ledger.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -557,12 +557,12 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/morning-brief.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/morning-brief.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Get OrgX Next Actions...",
         "openai/toolInvocation/invoked": "Get OrgX Next Actions finished",
         "openai/readOnlyHint": false,
         "ui": {
-          "resourceUri": "ui://widget/morning-brief.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/morning-brief.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -622,12 +622,12 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/agent-status.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/agent-status.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Read OrgX Agent Status...",
         "openai/toolInvocation/invoked": "Read OrgX Agent Status finished",
         "openai/readOnlyHint": false,
         "ui": {
-          "resourceUri": "ui://widget/agent-status.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/agent-status.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -678,12 +678,12 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/initiative-pulse.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/initiative-pulse.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Read OrgX Initiative Progress...",
         "openai/toolInvocation/invoked": "Read OrgX Initiative Progress finished",
         "openai/readOnlyHint": false,
         "ui": {
-          "resourceUri": "ui://widget/initiative-pulse.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/initiative-pulse.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -900,11 +900,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/plan-session-live.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/plan-session-live.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Start OrgX Plan...",
         "openai/toolInvocation/invoked": "Start OrgX Plan finished",
         "ui": {
-          "resourceUri": "ui://widget/plan-session-live.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/plan-session-live.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -957,11 +957,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/plan-session-live.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/plan-session-live.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Read OrgX Plan...",
         "openai/toolInvocation/invoked": "Read OrgX Plan finished",
         "ui": {
-          "resourceUri": "ui://widget/plan-session-live.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/plan-session-live.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -1049,11 +1049,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/plan-session-live.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/plan-session-live.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Save OrgX Plan...",
         "openai/toolInvocation/invoked": "Save OrgX Plan finished",
         "ui": {
-          "resourceUri": "ui://widget/plan-session-live.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/plan-session-live.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -1173,11 +1173,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/plan-session-live.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/plan-session-live.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Complete OrgX Plan...",
         "openai/toolInvocation/invoked": "Complete OrgX Plan finished",
         "ui": {
-          "resourceUri": "ui://widget/plan-session-live.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/plan-session-live.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -1487,11 +1487,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/scaffolded-initiative.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/scaffolded-initiative.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Validate OrgX Initiative Plan...",
         "openai/toolInvocation/invoked": "Validate OrgX Initiative Plan finished",
         "ui": {
-          "resourceUri": "ui://widget/scaffolded-initiative.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/scaffolded-initiative.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -1812,11 +1812,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/scaffolded-initiative.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/scaffolded-initiative.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Create OrgX Initiative Hierarchy...",
         "openai/toolInvocation/invoked": "Create OrgX Initiative Hierarchy finished",
         "ui": {
-          "resourceUri": "ui://widget/scaffolded-initiative.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/scaffolded-initiative.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -2726,11 +2726,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/task-spawned.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/task-spawned.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Estimate OrgX Agent Task...",
         "openai/toolInvocation/invoked": "Estimate OrgX Agent Task finished",
         "ui": {
-          "resourceUri": "ui://widget/task-spawned.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/task-spawned.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -2939,11 +2939,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/task-spawned.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/task-spawned.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Start OrgX Agent Task...",
         "openai/toolInvocation/invoked": "Start OrgX Agent Task finished",
         "ui": {
-          "resourceUri": "ui://widget/task-spawned.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/task-spawned.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -3155,11 +3155,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/task-spawned.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/task-spawned.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Hand Off OrgX Task...",
         "openai/toolInvocation/invoked": "Hand Off OrgX Task finished",
         "ui": {
-          "resourceUri": "ui://widget/task-spawned.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/task-spawned.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -3608,11 +3608,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/decisions.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/decisions.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Capture OrgX Decision...",
         "openai/toolInvocation/invoked": "Capture OrgX Decision finished",
         "ui": {
-          "resourceUri": "ui://widget/decisions.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/decisions.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -3667,11 +3667,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/decisions.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/decisions.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "List Pending OrgX Decisions...",
         "openai/toolInvocation/invoked": "List Pending OrgX Decisions finished",
         "ui": {
-          "resourceUri": "ui://widget/decisions.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/decisions.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -3727,11 +3727,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/decisions.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/decisions.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Open OrgX Decision Review...",
         "openai/toolInvocation/invoked": "Open OrgX Decision Review finished",
         "ui": {
-          "resourceUri": "ui://widget/decisions.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/decisions.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -3944,9 +3944,9 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/artifact-review.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/artifact-review.skybridge.html?v=9022624fc0ce",
         "ui": {
-          "resourceUri": "ui://widget/artifact-review.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/artifact-review.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -8184,9 +8184,9 @@
             ]
           }
         ],
-        "openai/outputTemplate": "ui://widget/proof-receipt.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/proof-receipt.skybridge.html?v=9022624fc0ce",
         "ui": {
-          "resourceUri": "ui://widget/proof-receipt.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/proof-receipt.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -12256,9 +12256,9 @@
             ]
           }
         ],
-        "openai/outputTemplate": "ui://widget/proof-receipt.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/proof-receipt.skybridge.html?v=9022624fc0ce",
         "ui": {
-          "resourceUri": "ui://widget/proof-receipt.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/proof-receipt.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -12460,11 +12460,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/plan-session-live.skybridge.html?v=260c98d57dcf",
+        "openai/outputTemplate": "ui://widget/plan-session-live.skybridge.html?v=9022624fc0ce",
         "openai/toolInvocation/invoking": "Record OrgX Plan Edit Summary...",
         "openai/toolInvocation/invoked": "Record OrgX Plan Edit Summary finished",
         "ui": {
-          "resourceUri": "ui://widget/plan-session-live.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/plan-session-live.html?v=9022624fc0ce",
           "visibility": [
             "model",
             "app"
@@ -12652,7 +12652,7 @@
       ],
       "_meta": {
         "ui": {
-          "resourceUri": "ui://widget/orgx-panel.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/orgx-panel.html?v=9022624fc0ce",
           "visibility": [
             "app"
           ]
@@ -12736,7 +12736,7 @@
       ],
       "_meta": {
         "ui": {
-          "resourceUri": "ui://widget/orgx-panel.html?v=260c98d57dcf",
+          "resourceUri": "ui://widget/orgx-panel.html?v=9022624fc0ce",
           "visibility": [
             "app"
           ]
