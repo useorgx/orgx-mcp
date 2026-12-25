@@ -22,3 +22,15 @@ export function readToolPerformance(records: unknown[]): Record<string, number> 
       ? [[key, value]] : [];
   }));
 }
+
+/** Join a single observed result to its upstream attempts even when a host strips _meta. */
+export function readOriginTrace(records: unknown[]): string | undefined {
+  if (records.length !== 1) return;
+  const envelope = records[0] as { result?: unknown } | null;
+  const result = (envelope?.result ?? envelope) as {
+    _meta?: { 'orgx/diagnostics'?: { trace_id?: unknown } };
+  } | null;
+  const trace = result?._meta?.['orgx/diagnostics']?.trace_id;
+  return typeof trace === 'string' && /^[a-f0-9]{32}$/.test(trace) && !/^0+$/.test(trace)
+    ? trace : undefined;
+}

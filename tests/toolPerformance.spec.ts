@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readToolPerformance } from '../src/toolPerformance';
+import { readOriginTrace, readToolPerformance } from '../src/toolPerformance';
 
 describe('tool performance response projection', () => {
   it('accepts only finite, nonnegative numeric measurements', () => {
@@ -23,4 +23,14 @@ describe('tool performance response projection', () => {
     const record = { result: { _meta: { 'orgx/performance': { api_calls: 1 } } } };
     expect(readToolPerformance([record, record])).toEqual({});
   });
+});
+
+it('correlates only single-result canonical upstream traces', () => {
+  const record = (trace_id: unknown) => ({result:{_meta:{'orgx/diagnostics':{trace_id}}}});
+  const trace = 'a'.repeat(32);
+  expect(readOriginTrace([record(trace)])).toBe(trace);
+  for (const value of ['0'.repeat(32), 'private', null, {}, trace+'a']) {
+    expect(readOriginTrace([record(value)])).toBeUndefined();
+  }
+  expect(readOriginTrace([record(trace), record(trace)])).toBeUndefined();
 });

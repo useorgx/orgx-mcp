@@ -1805,6 +1805,8 @@ export class OrgXMcp extends McpAgent<
         : undefined;
 
     const initWrites: Promise<unknown>[] = [];
+    // Persist the final scope once. Never publish an intermediate workspace
+    // paired with the previous initiative during a dual-scope initialization.
     if ((propsWorkspaceId && propsWorkspaceId !== this.sessionContext.workspaceId) ||
         (propsInitiativeId && propsInitiativeId !== this.sessionContext.initiativeId)) {
       this.sessionContext = {
