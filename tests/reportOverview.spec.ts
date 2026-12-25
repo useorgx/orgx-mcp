@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { projectChronicleOverview } from '../src/reportOverview';
+import { projectChronicleOverview, projectLedgerOverview } from '../src/reportOverview';
 import { executeReceiptOperation } from '../src/receiptOperationTools';
 
 const workspaceId = '11111111-1111-4111-8111-111111111111';
@@ -48,5 +48,11 @@ describe('compact reporting projections', () => {
     const full = await executeReceiptOperation('orgx_list_work_receipts', { ...args, detail: 'full' }, { workspaceId, request });
     expect(full.results).toEqual(data.results);
     expect(request.mock.calls[0]).toEqual(request.mock.calls[1]);
+  });
+
+  it('cuts one long paragraph at a word instead of sending an empty summary', () => {
+    const { results } = projectLedgerOverview({ results: [{ summary: 'word '.repeat(100) }] }) as { results: Array<{ summary: string }> };
+    expect(results[0].summary).toMatch(/^word .*word…$/);
+    expect(results[0].summary.length).toBeLessThanOrEqual(241);
   });
 });

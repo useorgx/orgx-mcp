@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nextTaskSchema } from '../nextTask';
 
 import {
   agentSchema,
@@ -28,6 +29,26 @@ import {
   reviewContractSchema,
   workspaceInfluenceSchema,
 } from './presentation';
+
+// Signals contain only advisory state. Keep this branch closed so a malformed
+// full row with task or evidence fields cannot pass as a compact response.
+const agentSignalSchema = z.object({
+  agent_id: z.string().min(1).max(128),
+  reconciliation_required: z.boolean(),
+  status: z.string().max(128).optional(),
+  activity_state: z.string().max(128).optional(),
+  observability_state: z.string().max(128).optional(),
+  status_source: z.string().max(128).optional(),
+  last_heartbeat_at: z.string().max(128).optional(),
+  blocked_task_count: z.number().int().nonnegative().optional(),
+  pending_task_count: z.number().int().nonnegative().optional(),
+}).strict();
+
+// Configuration checks have no task admission and cannot assert readiness.
+const taskReadinessSchema = z.object({
+  status: z.enum(['unverified', 'blocked']),
+  reason: nullableString,
+});
 
 const decideActionSchema = z.enum(['approve', 'reject']);
 const panelItemKindSchema = z.enum(['decision', 'approval', 'action', 'link']);
@@ -581,7 +602,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
     .strict(),
   get_agent_status: z
     .object({
-      agents: z.array(agentSchema),
+      agents: z.union([z.array(agentSchema), z.array(agentSignalSchema)]),
       summary: z.object({
         total: z.number().optional(),
         running: z.number().optional(),
@@ -750,6 +771,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
       entity_plan_count: z.number().optional(),
       entity_plan_preview_count: z.number().optional(),
       first_agent_work: resourceSchema.optional(),
+      next_task: nextTaskSchema.optional(),
       external_sync: resourceSchema.optional(),
       benchmark_metrics: resourceSchema.optional(),
       hierarchy: z
@@ -972,10 +994,22 @@ export const WIDGET_OUTPUT_SCHEMAS = {
   check_execution_readiness: z
     .object({
       has_credentials: z.boolean(),
+      agent_start: z.object({
+        allowed: z.boolean(),
+        reason: nullableString,
+        message: z.string(),
+        pricing_url: nullableString,
+      }).optional(),
       ready: z.boolean().optional(),
       missing: z.array(z.string()).optional(),
       unverified: z.array(z.string()).optional(),
       readiness_scope: z.literal('configuration_only').optional(),
+      e2b_configuration: z.object({
+        configured: z.boolean(),
+        reason: nullableString,
+        scope: z.literal('service_configuration'),
+        execution_verified: z.literal(false),
+      }).optional(),
       execution_readiness: z.object({
         schema: z.literal('orgx.execution-readiness.v1'),
         scope: z.object({ ownerId: z.string(), workspaceId: z.string().nullable() }),
@@ -1023,7 +1057,10 @@ export const WIDGET_OUTPUT_SCHEMAS = {
         has_executable_subscription: z.boolean(),
         has_interactive_route: z.boolean(),
         has_cloud_route: z.boolean(),
-        accounts: z.array(resourceSchema.extend({ reason: nullableString.optional() })),
+        accounts: z.array(resourceSchema.extend({
+          reason: nullableString.optional(),
+          task_readiness: taskReadinessSchema.optional(),
+        })),
       }),
       capabilities: z.object({
         api_sdk: z.boolean(),
@@ -1035,8 +1072,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
         cursor_background_agents: z.boolean(),
       }),
       // Defined and filled by OrgX, passed through as-is: one entry per
-      // execution target (runtime, harness or sandbox) with whether it can run
-      // now and why not. Open by design, so OrgX can add targets and fields
+      // execution target with configuration availability and separate task evidence. Open by design, so OrgX can add targets and fields
       // without another MCP server change.
       execution_targets: z
         .array(
@@ -1044,6 +1080,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
             .object({
               runtime: z.string(),
               available: z.boolean(),
+              task_readiness: taskReadinessSchema.optional(),
               reason: nullableString.optional(),
             })
             .passthrough()

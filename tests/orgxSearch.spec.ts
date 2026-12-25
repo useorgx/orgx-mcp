@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { getOpenAiOutputSchema } from '../src/openaiOutputSchemas';
 
 import {
   buildBroadSearchPagination,
+  memorySearchCoverage,
   buildOrgxSearchNextCall,
   filterEntitySearchRecords,
   normalizeEntitySearchPage,
@@ -137,5 +139,24 @@ describe('orgx search pagination', () => {
       records,
       dropped: 0,
     });
+  });
+});
+
+
+describe('memory search coverage', () => {
+  it('declares incomplete search fields in the strict published tool contract', () => {
+    const payload = { _v2_tool: 'orgx_search', type: 'all', search_mode: 'mixed_relevance', query: 'proof', count: 0, results: [], pagination: buildBroadSearchPagination(5, 0), next_call: null,
+      ...memorySearchCoverage({ complete: false, results: [], retrieval: { status: 'partial', unavailable_sources: ['keyword'] } }) };
+    expect(getOpenAiOutputSchema('orgx_search')?.safeParse(payload).success).toBe(true);
+  });
+
+  it('retains an incomplete empty search instead of establishing no matches', () => {
+    expect(memorySearchCoverage({ complete: false, results: [], retrieval: { status: 'partial', unavailable_sources: ['keyword'] } }))
+      .toMatchObject({ complete: false, degraded: true, retrieval: { status: 'partial', unavailable_sources: ['keyword'] } });
+  });
+  it('retains coverage from populated result metadata', () => {
+    expect(memorySearchCoverage({ results: [{ metadata: { retrieval: { status: 'partial', unavailable_sources: ['vector'] } } }] }))
+      .toMatchObject({ complete: false, retrieval: { unavailable_sources: ['vector'] } });
+    expect(memorySearchCoverage({ results: [] })).toEqual({});
   });
 });

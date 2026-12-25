@@ -20,9 +20,11 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { CallToolResultSchema, CreateTaskResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { JSDOM } from 'jsdom';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -62,7 +64,10 @@ import {
   widgetCspNeedsForUri,
 } from '../src/widgetConfig';
 import { createEmptyMcpSessionReentryState } from '../src/welcomeBackContext';
+import { getSharedJsonSchemaValidator } from '../src/cachedJsonSchemaValidator';
 import { MAX_TOOL_INPUT_ELEMENTS } from '../src/mcpInputLimits';
+import { WAIT_DECISION_TOOL_ID } from '../src/decisionTaskStore';
+import { PREVIEW_RUN_BOOTSTRAP_TOOL_ID, RUN_BOOTSTRAP_TOOL_ID } from '../src/runBootstrap';
 
 const apiMocks = vi.hoisted(() => ({
   callOrgxApiJson: vi.fn(),
@@ -132,7 +137,7 @@ type ListedTool = {
   description?: string;
   annotations?: Record<string, unknown>;
   outputSchema?: unknown;
-  inputSchema?: { properties?: Record<string, unknown> };
+  inputSchema?: { properties?: Record<string, unknown>; required?: string[] };
   _meta?: Record<string, unknown>;
 };
 
@@ -142,6 +147,7 @@ async function connectProfile(
   grantedScopes?: readonly string[],
   staleSession?: { previousProfile: string },
   freshSse = false,
+  sqlite?: DatabaseSync,
 ) {
   const { OrgXMcp } = await import('../src/index');
   const worker = Object.create(OrgXMcp.prototype) as Record<string, any>;
@@ -165,7 +171,10 @@ async function connectProfile(
     storage: {
       get: vi.fn(async (key: string) => stored.get(key)),
       put: vi.fn(async (key: string, value: unknown) => { stored.set(key, value); }),
-      sql: { exec: vi.fn(() => []) },
+      sql: { exec: sqlite ? (query: string, ...params: SQLInputValue[]) => {
+        const rows = sqlite.prepare(query).all(...params);
+        return Object.assign(rows, { toArray: () => rows });
+      } : vi.fn(() => []) },
     },
     waitUntil: vi.fn((promise: Promise<unknown>) => promise),
   };
@@ -191,11 +200,15 @@ async function connectProfile(
     workspace_id: WORKSPACE_ID,
   }));
   worker.fetchEntityCollection = vi.fn(async () => []);
+  worker.getSessionId = () => `surface-${profile}`;
 
   if (freshSse) await worker.updateProps(worker.props);
   await worker._doInit();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: clientName, version: '1.0.0' });
+  const client = new Client(
+    { name: clientName, version: '1.0.0' },
+    { jsonSchemaValidator: getSharedJsonSchemaValidator() },
+  );
   await worker.server.connect(serverTransport);
   await client.connect(clientTransport);
   return { client, worker };
@@ -300,6 +313,113 @@ async function listProfile(profile: string): Promise<ListedTool[]> {
 }
 
 describe('one public contract per profile', () => {
+  it('exposes task startup only to the extended OAuth profile with both write scopes', async () => {
+    const normalResponse = apiMocks.callOrgxApiJson.getMockImplementation()!;
+    const taskId = '44444444-4444-4444-8444-444444444444';
+    const launchId = '55555555-5555-4555-8555-555555555555';
+    const workstreamId = '66666666-6666-4666-8666-666666666666';
+    const digest = `sha256:${'b'.repeat(64)}`;
+    const launch = vi.fn(async () => Response.json({
+      data: {
+        launch_id: launchId, jobs: [{ status: 'dispatched' }],
+        startup_context: { schema_version: 'orgx.task-startup-context/v1', snapshot: {
+          scope: { workspace_id: WORKSPACE_ID, initiative_id: INITIATIVE_ID, task_id: taskId, workstream_id: workstreamId },
+        } },
+      },
+      meta: { mode: 'execute', workspaceId: WORKSPACE_ID, dispatched: true },
+    }, { status: 202 }));
+    apiMocks.callOrgxApiJson.mockImplementation(async (...args) => args[1] === '/api/v1/runs/bootstrap'
+      ? launch() : normalResponse(...args));
+    const clients: Client[] = [];
+    try {
+      const extended = await connectProfile('extended');
+      clients.push(extended.client);
+      extended.worker.env.ORGX_INTERNAL_SECRET = 'fixture-signing-secret';
+      const narrow = await connectProfile('extended', 'surface-launch-read', AUTHORIZATION_PRESETS.read.scopes);
+      clients.push(narrow.client);
+      const defaultProfile = await connectProfile('v2');
+      clients.push(defaultProfile.client);
+      const listed = (await extended.client.listTools()).tools;
+      expect(listed.find((tool) => tool.name === PREVIEW_RUN_BOOTSTRAP_TOOL_ID)?.annotations).toMatchObject({ readOnlyHint: true });
+      expect(listed.find((tool) => tool.name === RUN_BOOTSTRAP_TOOL_ID)?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+      for (const client of [narrow.client, defaultProfile.client]) {
+        const names = (await client.listTools()).tools.map((tool) => tool.name);
+        expect(names).not.toContain(PREVIEW_RUN_BOOTSTRAP_TOOL_ID);
+        expect(names).not.toContain(RUN_BOOTSTRAP_TOOL_ID);
+      }
+      const key = 'surface-start-1';
+      const result = await extended.client.callTool({ name: RUN_BOOTSTRAP_TOOL_ID, arguments: {
+        workspace_id: WORKSPACE_ID, initiative_id: INITIATIVE_ID, task_id: taskId,
+        expected_aggregate_version: 2, launch_plan_digest: digest, cost_ceiling_cents: 200, idempotency_key: key,
+      } });
+      expect(result.structuredContent).toMatchObject({ data: { launch_id: launchId } });
+      expect(launch).toHaveBeenCalledTimes(1);
+      const call = apiMocks.callOrgxApiJson.mock.calls.find((args) => args[1] === '/api/v1/runs/bootstrap');
+      expect(call?.[2]).toMatchObject({ method: 'POST', headers: { 'Idempotency-Key': key } });
+      expect(call?.[3]).toMatchObject({ userId: 'surface-contract-user', allowFallback: false });
+    } finally {
+      apiMocks.callOrgxApiJson.mockImplementation(normalResponse);
+      await Promise.all(clients.map((client) => client.close()));
+    }
+  });
+
+  it('exposes decision Tasks only for eligible sessions and reads the canonical scoped decision', async () => {
+    const sqlite = new DatabaseSync(':memory:');
+    const decisionId = '44444444-4444-4444-8444-444444444444';
+    const normalResponse = apiMocks.callOrgxApiJson.getMockImplementation()!;
+    let status = 'pending';
+    const readDecision = vi.fn((options: unknown) => {
+      expect(options).toMatchObject({ userId: 'surface-contract-user', orgxUserId: '33333333-3333-4333-8333-333333333333' });
+      return Response.json({ data: { id: decisionId, workspace_id: WORKSPACE_ID, status }, meta: { workspaceId: WORKSPACE_ID } });
+    });
+    apiMocks.callOrgxApiJson.mockImplementation(async (...args) => args[1] === `/api/v1/decisions/${decisionId}`
+      ? readDecision(args[3]) : normalResponse(...args));
+    const connections: Client[] = [];
+    try {
+      const extended = await connectProfile('extended', 'surface-tasks', undefined, undefined, false, sqlite);
+      const ordinary = await connectProfile('v2');
+      const unscoped = await connectProfile('extended', 'surface-tasks', []);
+      connections.push(extended.client, ordinary.client, unscoped.client);
+      expect(extended.client.getServerCapabilities()?.tasks).toHaveProperty('requests.tools.call');
+      expect(ordinary.client.getServerCapabilities()?.tasks).toBeUndefined();
+      expect(unscoped.client.getServerCapabilities()?.tasks).toBeUndefined();
+      const result = await extended.client.request({ method: 'tools/call', params: {
+        name: WAIT_DECISION_TOOL_ID, arguments: { workspace_id: WORKSPACE_ID, decision_id: decisionId },
+        task: { ttl: 60_000 },
+      } }, CreateTaskResultSchema);
+      expect(result.task.status).toBe('input_required');
+      expect(readDecision).toHaveBeenCalledTimes(1);
+      expect(await extended.client.experimental.tasks.getTask(result.task.taskId)).toMatchObject({ status: 'input_required' });
+      expect(readDecision).toHaveBeenCalledTimes(1);
+
+      const tasks = extended.client.experimental.tasks;
+      let wake: (() => void) | undefined;
+      apiMocks.callOrgxApiRaw.mockImplementationOnce(async (_env, path, _init, auth) => {
+        expect(path).toMatch(new RegExp(`^/api/v1/decisions/${decisionId}\\?stream_ms=`));
+        expect(auth).toMatchObject({ accept: 'text/event-stream', userId: 'surface-contract-user' });
+        const encoder = new TextEncoder();
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(`event: connected\ndata: {"workspaceId":"${WORKSPACE_ID}"}\n\n`));
+            wake = () => controller.enqueue(encoder.encode('id: ledger.resume\nevent: ledger_event\ndata: {}\n\n'));
+          },
+        }), { headers: { 'content-type': 'text/event-stream' } });
+      });
+      const waited = tasks.getTaskResult(result.task.taskId, CallToolResultSchema);
+      await vi.waitFor(() => expect(wake).toBeTypeOf('function'));
+      expect(readDecision).toHaveBeenCalledTimes(1);
+      status = 'approved';
+      wake!();
+      expect(await waited).toMatchObject({ structuredContent: { status: 'approved' } });
+      expect(await tasks.getTask(result.task.taskId)).toMatchObject({ status: 'completed' });
+      expect(readDecision).toHaveBeenCalledTimes(2);
+    } finally {
+      await Promise.all(connections.map((client) => client.close()));
+      apiMocks.callOrgxApiJson.mockImplementation(normalResponse);
+      sqlite.close();
+    }
+  });
+
   it('does not request conversation tracking metadata on the directory profile', async () => {
     for (const tool of await listProfile('claude-directory')) {
       expect(tool.inputSchema?.properties, tool.name).not.toHaveProperty('_context');
@@ -462,9 +582,17 @@ describe('one public contract per profile', () => {
       expect(tool.title?.trim(), tool.name).toBeTruthy();
       expect(tool.annotations?.title, tool.name).toBe(tool.title);
       expect(tool.description?.length, tool.name).toBeGreaterThan(0);
-      expect(tool.description, tool.name).not.toMatch(/NEXT:|DO NOT USE|USE WHEN:|use `?orgx_/i);
+      expect.soft(tool.description, tool.name).not.toMatch(/NEXT:|DO NOT USE|USE WHEN:|\borgx_\w+|\bfollow (?:validated )?next_calls?\b/i);
     }
   }, 30000);
+
+  it('claude-directory: exposes the optional update session ID as a string without resolving references', async () => {
+    const update = (await listProfile('claude-directory')).find(tool => tool.name === 'orgx_update_work');
+    expect(update?.inputSchema?.properties).toMatchObject({
+      session_id: { type: 'string', minLength: 1 },
+    });
+    expect(update?.inputSchema?.required ?? []).not.toContain('session_id');
+  });
 
   it('claude-directory: a read grant follows operation scope contracts and excludes work mutations', async () => {
     const { client, worker } = await connectProfile(
@@ -879,9 +1007,14 @@ describe('next-action capability assessment opt-in', () => {
         const [, path, init] = args;
         const body = JSON.parse(String((init as RequestInit | undefined)?.body ?? '{}'));
         if (path === '/api/tools/execute' && body.tool_id === 'recommend_next_action') {
+          const recommendation = {
+            id: 'scoring-recommendation', key: '77777777-7777-4777-8777-777777777777',
+            entityType: 'workstream', label: 'Review the queued task', ready: false,
+            metadata: { nextTaskId: '88888888-8888-4888-8888-888888888888', dispatchAuthorized: false },
+          };
           return Response.json({ ok: true, data: {
             entity_type: 'workspace', entity_id: WORKSPACE_ID, canonical_only: false,
-            recommendations: [], next_action: null, capability_gap_detector: provenance,
+            recommendations: [recommendation], next_action: recommendation, capability_gap_detector: provenance,
           } });
         }
         return priorImplementation(...args);
@@ -901,6 +1034,10 @@ describe('next-action capability assessment opt-in', () => {
         expect(body.user_id).toBe('33333333-3333-4333-8333-333333333333');
         expect(upstream[3]).toMatchObject({ userId: 'surface-contract-user' });
         expect(result.structuredContent).toMatchObject({ capability_gap_detector: provenance });
+        expect(result.structuredContent).toMatchObject({
+          next_action: { ready: false, metadata: { dispatchAuthorized: false } },
+          next_call: { tool: 'orgx_inspect', args: { type: 'task', id: '88888888-8888-4888-8888-888888888888' } },
+        });
         expect(input).toEqual({ workspace_id: WORKSPACE_ID,
           ...(optIn !== undefined ? { include_capability_suggestions: optIn } : {}) });
       } finally {

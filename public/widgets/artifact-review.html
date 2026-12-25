@@ -29,7 +29,6 @@
     body {
       margin: 0;
       padding: 12px 12px 18px;
-      min-height: 100vh;
       overflow-x: hidden;
       font-family: var(--ox-font);
       -webkit-font-smoothing: antialiased;
@@ -106,6 +105,8 @@
     .qv-checks { list-style: none; margin: 0; padding: 0; }
     .qv-check { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 9px 0; border-top: 1px solid var(--ox-border); }
     .qv-check:first-child { border-top: 0; }
+    /* The ruling stays in reach while the evidence scrolls. */
+    #reviewFooter, #handoffFooter { position: sticky; bottom: env(safe-area-inset-bottom, 0px); z-index: 3; background: var(--ox-panel-solid, var(--ox-panel)); border-radius: 0 0 16px 16px; }
     .qv-check > .ox-icon { margin-top: 1px; color: var(--ox-text-muted); }
     .qv-check[data-status="passed"] > .ox-icon { color: var(--ox-teal); }
     .qv-check[data-status="failed"] > .ox-icon { color: var(--ox-danger); }
@@ -251,6 +252,11 @@
       .hd .ox-open .ox-open__long { display: none; }
       .hd .ox-open { min-width: 44px; justify-content: center; }
 
+      .qv-checks.is-none { display: flex; flex-wrap: wrap; gap: 0 14px; padding-bottom: 8px; }
+      .qv-checks.is-none .qv-check { border: 0; padding: 4px 0; grid-template-columns: 18px auto; gap: 6px; }
+      .qv-checks.is-none .qv-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+      .qv-check[data-status="passed"] { padding: 7px 0; }
+      .qv-check[data-status="passed"] > span > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
       .qv-check[data-status="not-run"] { padding: 6px 0; align-items: center; }
       .qv-check[data-status="not-run"] > span > span { display: none; }
       .review-control { gap: 8px; }
@@ -350,6 +356,10 @@
           return lead + (CODE_COPY[code] || code.replace(/_/g, ' '));
         });
       }
+      // A full commit hash is 40 characters nobody reads; seven identify it. Links keep theirs.
+      function shortCommits(text) {
+        return String(text == null ? '' : text).replace(/(^|[\s(`])([0-9a-f]{7})[0-9a-f]{33}(?![\w/])/g, '$1$2');
+      }
       function looksRaw(text) {
         return /^[\s{[<"]/.test(text) || /^[\s{}[\]"',:]*$/.test(text) || /"\s*:/.test(text);
       }
@@ -403,7 +413,6 @@
 
         const failedFixture = fixtureState === 'urgent' || fixtureState === 'failed';
 
-        // Deterministic fixture payload for gallery / dev.
         const payload = {
           artifact: {
             id: 'ART-DEMO',
@@ -538,7 +547,6 @@
       }
 
       function formatRelative(iso) {
-        // Shared formatter: "2m ago", "Yesterday", then the date in the viewer's locale.
         return window.OrgXTime.relative(iso, { inline: true });
       }
 
@@ -1051,7 +1059,8 @@
           return renderDiff(code || content);
         }
 
-        if (code || (!documentFormat && (type.includes('code') || type.includes('pull_request')))) {
+        // A pull request's text is its written description, so it reads as a document below. Only real code is set as code.
+        if (code || (!documentFormat && type.includes('code'))) {
           return '<pre>' + escapeHtml(code || content) + '</pre>';
         }
 
@@ -1064,12 +1073,11 @@
         }
 
         if (type.includes('markdown') || type.includes('doc') || type.includes('report') || type.includes('brief') || content) {
-          return '<div class="artifact-preview__markdown ox-markdown">' + window.OrgXMarkdown.render(humanizeCodes(content), { linkAllowed: isAllowedArtifactLinkUrl }) + '</div>';
+          return '<div class="artifact-preview__markdown ox-markdown">' + window.OrgXMarkdown.render(shortCommits(humanizeCodes(content)), { linkAllowed: isAllowedArtifactLinkUrl }) + '</div>';
         }
 
         if (payload) return renderStructured(payload);
 
-        // Fallback: placeholder with summary
         return (
           '<div class="artifact-preview__placeholder">' +
           '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h10M7 12h7M7 16h10"/></svg>' +
@@ -1156,8 +1164,14 @@
         });
         const criteria = rec.criteria.length ? rec.criteria : rec.supportingLayers.length ? rec.supportingLayers : findings;
         const below = criteria.filter(function (c) { return evidenceRecordVerdict(c, evidence.threshold) === false; });
+        // A criterion with no score and no verdict was listed, not judged. It never counts as a pass.
+        const judged = criteria.filter(function (c) { return evidenceRecordVerdict(c, evidence.threshold) !== null; });
         const checks = [];
-        if (criteria.length) {
+        if (criteria.length && !judged.length) {
+          checks.push({ status: 'not-run', label: 'Judged against criteria', detail: criteria.length + (criteria.length === 1 ? ' criterion' : ' criteria') + ' set, none judged yet: ' + labelsOf(criteria, false, 3) });
+        } else if (judged.length < criteria.length && !below.length) {
+          checks.push({ status: 'missing', label: 'Judged against criteria', detail: judged.length + ' of ' + criteria.length + ' judged, all at or above the bar' });
+        } else if (criteria.length) {
           checks.push(below.length
             ? { status: 'failed', label: 'Judged against criteria', detail: below.length + ' of ' + criteria.length + ' below the bar: ' + labelsOf(below, true) }
             : { status: 'passed', label: 'Judged against criteria', detail: 'All ' + criteria.length + ' at or above the bar' + (labelsOf(criteria, true, 3) ? ': ' + labelsOf(criteria, true, 3) : '') });
@@ -1206,7 +1220,9 @@
             '<span class="qv-mark" style="left:' + bar + '%" title="' + bar + ' needed"></span></div>' +
             '<div class="qv-scale"><span>' + (score === null ? 'Older version' : 'Scored') + ' <b>' + shownScore + '</b></span><span><b>' + bar + '</b> needed</span></div></div>'
           : '';
-        const checks = buildChecks(anatomy, evidence).map(function (c) {
+        const checkList = buildChecks(anatomy, evidence);
+        const noneRun = checkList.every(function (c) { return c.status === 'not-run'; });
+        const checks = checkList.map(function (c) {
           return '<li class="qv-check" data-status="' + c.status + '">' + oxIcon(CHECK_ICON[c.status], 18) +
             '<span><b>' + escapeHtml(c.label) + '</b><span>' + escapeHtml(c.detail) + '</span></span>' +
             '<span class="qv-state">' + CHECK_WORD[c.status] + '</span></li>';
@@ -1215,7 +1231,8 @@
           '<section class="qv" data-quality-gauge data-quality-state="' + escapeAttribute(evidence.state) + '" aria-label="Quality check">' +
           '<div class="qv-verdict">' + oxIcon(verdict.icon, 20) + '<div><p class="qv-title">' + escapeHtml(verdict.title) + '</p><p class="qv-detail">' + escapeHtml(verdict.detail) + '</p></div></div>' +
           meter +
-          '<p class="qv-checks-label">What was checked</p><ul class="qv-checks">' + checks + '</ul>' +
+          // Four rows that all say "Not run" are one fact: on a phone they share a line.
+          '<p class="qv-checks-label">' + (noneRun ? 'Nothing has been checked yet' : 'What was checked') + '</p><ul class="qv-checks' + (noneRun ? ' is-none' : '') + '">' + checks + '</ul>' +
           renderQualityAnatomy(artifact, evidence, reviewContract, anatomy) +
           '</section>'
         );
@@ -1527,7 +1544,7 @@
             : '') +
           '<div class="composer" id="artifact-change-composer" data-composer hidden>' +
           '<label for="composer-input">What needs to change?</label>' +
-          '<textarea id="composer-input" data-composer-input maxlength="' + CHANGE_NOTE_MAX + '" aria-describedby="composer-count" placeholder="Be specific — this creates a decision entity linked to the artifact."></textarea>' +
+          '<textarea id="composer-input" data-composer-input maxlength="' + CHANGE_NOTE_MAX + '" aria-describedby="composer-count" placeholder="Say what should be different. The agent works from these words."></textarea>' +
           '<span class="composer__count" id="composer-count" data-composer-count hidden></span>' +
           '</div>' +
           '<div class="review-feedback" role="status" aria-live="polite" data-review-feedback></div>'
@@ -1538,8 +1555,6 @@
       const CHANGE_NOTE_MAX = 2000;
       function formatCount(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 
-      // The footer's slotted controls: approve, request changes, and the
-      // change-request composer's cancel and file. Rendered once per card.
       function renderFooterControls(evidence) {
         if (!evidence || evidence.canReview === false) return '';
         const approvalDisabled = Boolean(evidence.blocksApproval);
@@ -1571,7 +1586,6 @@
           oxIcon(mode === 'resolve' ? 'blocked' : 'artifact', 18) +
           '<span class="kind">' + (KIND_LABEL[mode] || 'Artifact') + '</span>' +
           '<span class="src" title="' + escapeAttribute(humanizeCodes(artifact.name || '')) + '"><b>' + escapeHtml(humanizeCodes(artifact.name || 'Artifact')) + '</b>' +
-          // The version once: "Launch narrative — v4" is not followed by "· v4".
           (new RegExp('\\bv' + (artifact.version || 1) + '$').test(String(artifact.name || '')) ? '' : ' · v' + escapeHtml(String(artifact.version || 1))) + ' · ' + escapeHtml(status) + '</span>' +
           '<span class="sp"></span>' +
           renderAuthor(artifact, form) +
@@ -1580,12 +1594,6 @@
         );
       }
 
-      /* ── Footer modes (SM3) ──────────────────────────────────────────
-         decide   approve (one click) + request changes, or request changes first
-                  when approval is held by policy
-         compose  file decision + cancel
-         sending  the control that was pressed stays, busy and locked
-         failed   the same controls return; the note and the review stay */
       let footerMode = 'decide';
       let footerAction = null;
       function setFooterMode(mode, action, evidence) {
@@ -1636,10 +1644,10 @@
           decide: held
             ? { variant: 'confirms-in-orgx', state: 'draft', heading: 'Held', detail: 'approval opens at the bar' }
             : { variant: 'finishes-here', state: 'needs-you', heading: 'Finishes here', detail: 'recorded in OrgX' },
-          compose: { variant: 'finishes-here', state: 'needs-you', heading: 'Request changes', detail: 'the author is notified' },
+          compose: { variant: 'finishes-here', state: 'needs-you', heading: 'Request changes', detail: 'save your note with this version' },
           sending: footerAction === 'changes'
             ? { variant: 'finishes-here', state: 'sending', heading: 'Filing change request', detail: 'linking guidance to the artifact' }
-            : { variant: 'finishes-here', state: 'sending', heading: 'Recording approval', detail: 'advancing the artifact' },
+            : { variant: 'finishes-here', state: 'sending', heading: 'Recording approval', detail: 'saving this decision in OrgX' },
           failed: footerAction === 'changes'
             ? { variant: 'finishes-here', state: 'failed', heading: 'Not sent', detail: 'your note is preserved' }
             : { variant: 'finishes-here', state: 'failed', heading: 'Not sent', detail: 'your review is still open' },
@@ -1653,9 +1661,6 @@
         footer.setAttribute('state', frame.state);
       }
 
-      // Approval is one click. approveArtifact disables the button before its
-      // first await, so a double click records one approval; a failure hands
-      // the button back.
       function bindApprove(button, onCommit) {
         button.addEventListener('click', function () {
           if (button.disabled || button.getAttribute('aria-busy') === 'true') return;
@@ -1663,8 +1668,6 @@
         });
       }
 
-      // Play the decisive exit on the live stage, then re-render the
-      // resolved state. Exit curve = the decision is leaving the surface.
       function resolveStage(next) {
         const stage = document.querySelector('[data-stage]');
         if (!stage || !stage.animate) { next(); return; }
@@ -1789,7 +1792,7 @@
         setFooterMode('sending', 'approve', evidence);
         if (feedback) {
           feedback.dataset.tone = '';
-          feedback.textContent = 'Recording approval and advancing the artifact…';
+          feedback.textContent = 'Recording approval for this version…';
         }
         try {
           const result = await callTool('orgx_widget_approve_artifact', artifactReviewArgs(artifact));
@@ -1827,6 +1830,8 @@
         }
       }
 
+      function noteKeyFor(artifact) { return 'orgx.review.note.v1:' + (artifact.id || '') + ':' + (artifact.version || 1); }
+
       async function submitChangeRequest(artifact, notes) {
         const generation = renderGeneration;
         const button = document.querySelector('[data-composer-submit]');
@@ -1850,10 +1855,17 @@
           const settled = await settleCommand(result);
           if (generation !== renderGeneration) return;
           const updated = confirmedReviewArtifact(artifact, settled, 'changes_requested');
+          try { window.sessionStorage.setItem(noteKeyFor(artifact), ''); } catch (_) { /* memory only */ }
+          // The ruling is durable even if the separate revision dispatch failed.
+          // Never offer another submission with a spent review capability.
+          const rework = asRecord(settled.rework);
+          const dispatchFailed = settled.rework_state === 'failed' || Boolean(settled.rework_error)
+            || asRecord(rework.dispatched).ok === false || asRecord(asRecord(settled.continuation).dispatched).ok === false
+            || ['task_not_found', 'workspace_unresolved'].includes(rework.skipped);
           resolveStage(function () {
             if (generation !== renderGeneration) return;
             activeReviewContract = null;
-            render(updated);
+            render(updated, { dispatchFailed, notes });
           });
         } catch (err) {
           if (generation !== renderGeneration) return;
@@ -1882,7 +1894,17 @@
         }
       }
 
-      function bindLinks(stage) {
+      function bindLinks(stage, artifact) {
+        const handoff = stage.querySelector('#handoffFooter');
+        if (handoff && artifact.id) {
+          const openArtifact = function () {
+            openWidgetLink(buildArtifactLink(artifact));
+            // Opening OrgX changes nothing here: hand the kit's pressed control back.
+            handoff.setAttribute('state', handoff.getAttribute('state') || '');
+          };
+          handoff.addEventListener('ox-primary', openArtifact);
+          handoff.addEventListener('ox-action', openArtifact);
+        }
         const deepLink = stage.querySelector('[data-deeplink]');
         if (deepLink) {
           deepLink.addEventListener('click', function (e) {
@@ -1899,7 +1921,7 @@
         }
       }
 
-      function render(artifact) {
+      function render(artifact, revision) {
         renderGeneration += 1;
         artifact = normalizeArtifact(artifact);
         const stage = document.querySelector('[data-stage]');
@@ -1961,18 +1983,26 @@
 
         if (isResolved) {
           const approved = artifact.status === 'approved';
+          const failed = !approved && revision && revision.dispatchFailed;
+          const tone = failed ? 'amber' : 'teal';
+          const message = failed
+            ? 'OrgX saved your note but couldn’t send the request to the author. Open the artifact to follow up.'
+            : approved ? 'OrgX recorded approval for this version.' : 'OrgX recorded the change request for this version.';
           stage.innerHTML = (
-            '<article class="wcard ox-surface" data-edge="teal">' +
-            renderHeader(artifact, 'teal', 'proactive', 'sign') +
-            '<div class="bd">' +
+            '<article class="wcard ox-surface" data-edge="' + tone + '">' +
+            renderHeader(artifact, tone, failed ? 'asking' : 'proactive', 'sign') +
+            '<div class="bd" role="status">' +
             frontDoorHtml +
-            '<h2 class="review-question">' + (approved ? 'Approval recorded' : 'Revision requested') + '</h2>' +
-            '<p class="review-summary">' + (approved ? 'Signed off. Execution can continue from this version.' : 'Guidance filed. The author owns the next revision.') + '</p>' +
+            '<h2 class="review-question">' + (approved ? 'Approval recorded' : failed ? 'Feedback saved' : 'Revision requested') + '</h2>' +
+            '<p class="review-summary">' + message + '</p>' +
+            (revision && revision.notes ? '<p class="ruling-note"><b>Reviewer note</b> · ' + escapeHtml(revision.notes) + '</p>' : '') +
             '</div>' +
-            '<ox-footer variant="finishes-here" state="done" heading="' + (approved ? 'Approved' : 'Changes requested') + '" detail="v' + escapeAttribute(String(artifact.version || 1)) + ' · ' + (approved ? 'artifact advanced' : 'author notified') + '" action-label=""></ox-footer>' +
+            (failed
+              ? '<ox-footer id="handoffFooter" variant="confirms-in-orgx" state="needs-you" heading="Revision not sent" detail="follow up in OrgX" primary-label="Open in OrgX ↗"></ox-footer>'
+              : '<ox-footer variant="finishes-here" state="done" heading="' + (approved ? 'Approved' : 'Changes requested') + '" detail="v' + escapeAttribute(String(artifact.version || 1)) + ' · review recorded" action-label=""></ox-footer>') +
             '</article>'
           );
-          bindLinks(stage);
+          bindLinks(stage, artifact);
           reportSize();
           return;
         }
@@ -2008,6 +2038,7 @@
           : mode === 'resolve' ? 'What’s blocking, and what clears it?'
           : mode === 'inspect' ? 'What does this record show?'
           : evidence.canReview === false ? 'What does the current evidence establish?'
+          : !canReview ? 'What still has to happen before you can sign?'
           : 'Is this version good enough to sign?';
         const consequence = rulingRecorded
           ? 'The ruling stays recorded. Quality, visual proof and later outcomes stay separate.'
@@ -2017,7 +2048,8 @@
               ? 'This is evidence for other work. Nothing here needs your signature.'
               : evidence.canReview === false
                 ? 'Your role can read this evidence; the ruling is recorded in OrgX.'
-                : 'Approving releases this version to the next step. Requesting changes sends your note to ' + ((artifact.author && artifact.author.name) || 'the author') + '.';
+                : !canReview ? 'You can’t sign this version from here. Open it in OrgX to see what is missing or decide.'
+                : 'Your decision applies to this version. If you request changes, OrgX saves your note with it.';
         // A blocker with no score skips the quality check entirely: there is nothing to grade.
         const showQuality = !(mode === 'resolve' && evidence.score === null) && !(mode === 'inspect' && evidence.state === 'not_scored');
         // When the verdict below explains a hold, a summary that only restates it ("Quality is below
@@ -2100,6 +2132,14 @@
         if (changesCard && composer) changesCard.addEventListener('click', openComposer);
         if (composerCancel) composerCancel.addEventListener('click', closeComposer);
         const composerCount = stage.querySelector('[data-composer-count]');
+        // Unsent words survive a re-render or a re-created frame, for this version only.
+        function keepNote() {
+          try { window.sessionStorage.setItem(noteKeyFor(artifact), composerInput.value); } catch (_) { /* memory only */ }
+        }
+        if (composerInput && canReview && artifact.id) {
+          try { composerInput.value = window.sessionStorage.getItem(noteKeyFor(artifact)) || ''; } catch (_) { /* memory only */ }
+          composerInput.addEventListener('input', keepNote);
+        }
         function syncNoteCount() {
           if (!composerInput || !composerCount) return 0;
           const length = (composerInput.value || '').trim().length;
@@ -2147,16 +2187,6 @@
             anatomyToggle.setAttribute('aria-expanded', String(anatomyOpen));
           });
         }
-        const handoff = stage.querySelector('#handoffFooter');
-        if (handoff && artifact.id) {
-          const openArtifact = function () {
-            openWidgetLink(buildArtifactLink(artifact));
-            // Opening OrgX changes nothing here: hand the kit's pressed control back.
-            handoff.setAttribute('state', handoff.getAttribute('state') || '');
-          };
-          handoff.addEventListener('ox-primary', openArtifact);
-          handoff.addEventListener('ox-action', openArtifact);
-        }
         const preview = stage.querySelector('[data-preview]');
         const previewToggle = stage.querySelector('[data-preview-toggle]');
         function togglePreview() {
@@ -2203,7 +2233,7 @@
           closeComposer();
         };
 
-        bindLinks(stage);
+        bindLinks(stage, artifact);
         reportSize();
       }
 

@@ -441,6 +441,7 @@
 
     var injectHtml = (html) => {
       const content = document.getElementById('content');
+      // A partial search says so once, in the footer beside the retry.
       content.innerHTML = html;
     };
 
@@ -1274,6 +1275,11 @@
         return;
       }
       window.OrgXWidgetRuntime.reportSearchWidgetEvent('rendered');
+      if (!normalizedResults.length && (data.complete === false || (data.retrieval && data.retrieval.status === 'partial'))) {
+        injectHtml('<div id="search-availability" role="status">' + stateCard('Search', 'Search incomplete', data.message || 'The OrgX search did not finish. Retry before concluding that nothing is on file.', 'amber', '',
+          '<span class="sr-state-actions"><button class="sr-btn" type="button" onclick="retrySearch()"' + (retrying ? ' disabled' : '') + '>Retry search</button></span>') + '</div>');
+        return;
+      }
       if (!normalizedResults.length) {
         var hasFilters = !!(filters.type || (filters.range && filters.range !== 'any'));
         var emptyCard = stateCard('Search', 'No results on this page', data.search_guidance ? data.search_guidance.message + ' ' + data.search_guidance.hint : data.query ? 'Nothing in OrgX matches “' + data.query + '” closely. Try fewer or broader words' + (hasFilters ? ', or clear the filters.' : '.') : 'Try fewer or broader words, or a different scope.', 'mute', '',
@@ -1316,7 +1322,10 @@
           : '');
 
       var hasMore = !!(data.pagination && data.pagination.has_more && data.next_call && data.next_call.tool === 'orgx_search');
-      var footer = loadingMore
+      var partialSearch = data.complete === false || (data.retrieval && data.retrieval.status === 'partial');
+      var footer = partialSearch
+        ? '<ox-footer id="search-availability" role="status" variant="reads" state="stale" heading="Some sources didn’t answer" detail="there may be more to find"><button type="button" slot="action" class="sr-btn" onclick="retrySearch()">Retry search</button></ox-footer>'
+        : loadingMore
         ? '<ox-footer variant="reads" state="refreshing" heading="Loading more…" detail="your results stay"></ox-footer>'
         : loadMoreError
           ? `<ox-footer variant="reads" state="failed" heading="Couldn’t load more" detail="your results are kept" action-label="Load more results"></ox-footer>`
@@ -1356,6 +1365,7 @@
     if(isDemo) applyBootPayload(data);
     else initWidget({
       bridge: 'mcp-apps-sdk',
+      dataAvailabilityNotice: false,
       observeChatGPTGlobals: true,
       onFailure: function(failure) { applyBootPayload(failure); return true; },
       getData: function(result) {

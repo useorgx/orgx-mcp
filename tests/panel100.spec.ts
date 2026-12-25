@@ -217,7 +217,10 @@ describe('Work at scale', () => {
 
   it('filters by state and shows the selected task in the detail pane, stale work called stale', async () => {
     const m = await openWork();
-    click(m, '[data-action="work-filter"][data-id="running"]');
+    // Silent work is Stalled, never counted as Running.
+    expect(doc(m).querySelector('[data-action="work-filter"][data-id="running"]')).toBeNull();
+    expect(doc(m).querySelector('.pn-work-summary')!.textContent).toContain('1 stalled');
+    click(m, '[data-action="work-filter"][data-id="stalled"]');
     await m.flush();
     expect(Array.from(doc(m).querySelectorAll('.wk-t')).map((n) => n.textContent)).toEqual(['Upgrade the Mac']);
     click(m, '[data-action="work-select"][data-id="t2"]');
@@ -226,6 +229,7 @@ describe('Work at scale', () => {
     expect(detail.querySelector('.md-title')!.textContent).toBe('Upgrade the Mac');
     expect(detail.textContent).toContain('Eli · Engineering');
     expect(detail.textContent).toContain('It may be stalled.');
+    expect(detail.textContent).not.toMatch(/for [^.]* ago/);
     expect(detail.querySelector('[data-url="https://useorgx.com/tasks/t2"]')).not.toBeNull();
   });
 });

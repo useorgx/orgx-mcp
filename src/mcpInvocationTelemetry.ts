@@ -16,6 +16,7 @@ export type ScaffoldStageName =
   | 'stream_snapshot'
   | 'fallback_dispatch'
   | 'external_sync_enqueue'
+  | 'next_task'
   | 'response_build';
 
 export type ScaffoldTelemetryTrace = {

@@ -10,7 +10,7 @@ import { FLYWHEEL_TOOL_DEFINITIONS } from './flywheelTools';
 import { OAUTH_SCOPES_SUPPORTED } from './authorizationPolicy';
 import { MCP_ACTIVATION_MILESTONES } from './mcpActivationTracker';
 import { TOOL_PROFILE_NAMES } from './toolProfiles';
-import { OAUTH_JOURNEY_STAGES, OAUTH_JOURNEY_REASONS, OAUTH_REDIRECT_ROUTE_SEGMENTS } from './oauthJourneyContract';
+import { OAUTH_JOURNEY_STAGES, OAUTH_JOURNEY_REASONS, OAUTH_REDIRECT_ROUTE_SEGMENTS, OAUTH_CONNECTING_CLIENTS } from './oauthJourneyContract';
 import { DEPRECATED_TOOL_IDS } from './deprecatedTools';
 import {
   boundedMcpCompatibilityMappingId, boundedMcpCompatibilityToolId,
@@ -49,6 +49,8 @@ const clients = ['openai-mcp (Codex)', 'openai-mcp', 'codex', 'chatgpt', 'openai
 const enumProperties: Record<string, readonly string[]> = {
   stage: OAUTH_JOURNEY_STAGES,
   reason: OAUTH_JOURNEY_REASONS,
+  connecting_client: OAUTH_CONNECTING_CLIENTS,
+  agent_start_reason: ['plan_restricted', 'plan_unavailable', 'model_access_missing'],
   event_outcome: ['success', 'failure', 'attempt', 'unknown'],
   status: ['success', 'error'],
   tool_family: ['chatgpt', 'stream', 'plan_session', 'client_integration', 'bootstrap',
@@ -110,11 +112,12 @@ const enumProperties: Record<string, readonly string[]> = {
 const numericProperties = new Set([
   'elapsed_ms',
   'tool_execution_ms', 'api_calls', 'api_attempts', 'api_fallbacks',
-  'api_failures', 'api_timeouts', 'api_headers_ms', 'api_body_ms',
+  'api_failures', 'api_timeouts', 'api_headers_ms', 'api_body_ms', 'api_upstream_wall_ms',
   ...ORIGIN_PERFORMANCE_KEYS,
   'latency_ms', 'http_status', 'argument_count', 'estimated_argument_bytes',
   'step_index', 'auth_ms', 'session_ms', 'session_contract_ms', 'request_normalization_ms', 'handler_ms',
   'response_headers_ms', 'response_shaping_ms', 'first_response_byte_ms',
+  'first_result_ms', 'connection_ms', 'worker_first_result_ms', 'worker_connection_ms',
   'full_response_ms', 'response_size_bytes', 'response_size_header_bytes',
   'worker_pre_transport_ms', 'worker_response_headers_ms', 'worker_full_response_ms', 'worker_first_response_byte_ms',
   'edge_rate_limit_ms', 'edge_rate_limit_backend_ms', 'edge_rate_limit_identity_ms',
@@ -134,7 +137,7 @@ const booleanProperties = new Set([
   'provider_mismatch', 'routed',
   'legacy_tool_call',
   'mcp_response_observed',
-  'cold', 'warm', 'agent_picked', 'has_workspace',
+  'cold', 'warm', 'agent_picked', 'has_workspace', 'agent_start_allowed',
 ]);
 const uuidProperties = new Set(['request_id', 'session_id', 'run_id', 'workspace_id', 'initiative_id', 'request_uuid',
   'attempt_id', 'connection_id', 'event_id', 'pairing_attempt_id']);

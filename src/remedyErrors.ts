@@ -21,7 +21,20 @@
  * the effect through a different tool.
  */
 
-import { DISPATCH_EFFECT_NAMES } from './dispatchContract';
+import { DISPATCH_EFFECT_NAMES, DISPATCH_TOOL_IDS } from './dispatchContract';
+
+// A caller key alone is not a durable replay witness for dispatch admission.
+const DISPATCH_RECOVERY_TOOL_IDS = new Set([
+  ...DISPATCH_TOOL_IDS,
+  'orgx_start_agent_task',
+  'orgx_handoff_task',
+  'orgx_create_and_start_agent_task',
+  'orgx_delegate_work',
+]);
+
+export function isDispatchRecoveryTool(toolId: string): boolean {
+  return DISPATCH_RECOVERY_TOOL_IDS.has(toolId);
+}
 
 export const REMEDY_CODES = [
   'approval_required',
@@ -517,7 +530,17 @@ export function buildRemedy(
         retry_after_seconds: retryAfter,
       });
     }
-    case 'outcome_unknown':
+    case 'outcome_unknown': {
+      if (isDispatchRecoveryTool(toolId)) {
+        return withoutUndefined({
+          code,
+          reason: 'OrgX did not confirm the dispatch result. The work may already have started.',
+          remedy: 'Do not repeat the dispatch. Read back the task or returned operation first; if its state remains unclear, ask an operator to reconcile it.' +
+            (idempotencyKey ? ` Keep idempotency_key "${idempotencyKey}" as a correlation reference; it does not establish that replay is safe.` : ''),
+          safe_to_retry: false,
+          suggested_next_calls: reconciliationCalls(toolId, args, facts),
+        });
+      }
       return withoutUndefined({
         code,
         reason: 'The write was sent but OrgX did not confirm the result (timeout or upstream failure). It may or may not have been applied.',
@@ -527,6 +550,7 @@ export function buildRemedy(
         safe_to_retry: Boolean(idempotencyKey),
         suggested_next_calls: reconciliationCalls(toolId, args, facts),
       });
+    }
     case 'forbidden':
       return withoutUndefined({
         code,

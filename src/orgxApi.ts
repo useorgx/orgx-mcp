@@ -1,5 +1,6 @@
-import { ApiRequestObservation, currentApiReferences, observedApiFetch, recordApiBody } from './apiDiagnostics';
+import { ApiRequestObservation, beginApiBodyWait, currentApiReferences, observedApiFetch, recordApiBody } from './apiDiagnostics';
 import { markTransportFailure, transportFailureKind } from './remedyErrors';
+import { currentReadInvocationBudget } from './readInvocationBudget';
 
 export interface OrgxApiEnv {
   ORGX_API_URL: string;
@@ -13,6 +14,9 @@ export interface OrgxApiEnv {
 
 const DEFAULT_ORGX_API_TIMEOUT_MS = 30_000;
 const DEFAULT_ORGX_API_PRIMARY_TIMEOUT_MS = 5_000;
+// The app can spend six seconds collecting partial chronicle results after
+// workspace admission. Leave room for admission and delivery before retrying.
+const CHRONICLE_API_PRIMARY_TIMEOUT_MS = 8_000;
 const ACTOR_TOKEN_TTL_MS = 5 * 60 * 1000;
 const ACTOR_TOKEN_CACHE_SKEW_MS = 30_000;
 const ACTOR_TOKEN_CACHE_MAX_ENTRIES = 500;
@@ -166,11 +170,16 @@ function parseTimeoutMs(value: string | undefined, fallback: number): number {
 
 function getRequestTimeoutMs(
   env: OrgxApiEnv,
-  hasFallbackRemaining: boolean
+  hasFallbackRemaining: boolean,
+  url: URL,
+  method: string
 ): number {
   const timeout = parseTimeoutMs(env.ORGX_API_TIMEOUT_MS, DEFAULT_ORGX_API_TIMEOUT_MS);
+  const primaryDefault = method === 'GET' && url.pathname === '/api/operator/chronicle'
+    ? CHRONICLE_API_PRIMARY_TIMEOUT_MS
+    : DEFAULT_ORGX_API_PRIMARY_TIMEOUT_MS;
   return hasFallbackRemaining
-    ? Math.min(timeout, parseTimeoutMs(env.ORGX_API_PRIMARY_TIMEOUT_MS, DEFAULT_ORGX_API_PRIMARY_TIMEOUT_MS))
+    ? Math.min(timeout, parseTimeoutMs(env.ORGX_API_PRIMARY_TIMEOUT_MS, primaryDefault))
     : timeout;
 }
 
@@ -215,6 +224,7 @@ async function readResponseTextWithTimeout(
     else timeoutId = setTimeout(expire, timeoutMs);
   });
 
+  const finishWait = beginApiBodyWait(response);
   try {
     while (true) {
       const { done, value } = await Promise.race([timeout, aborted, reader.read()]);
@@ -227,6 +237,7 @@ async function readResponseTextWithTimeout(
     bodyFailed = !timedOut && !cancelled;
     throw bodyFailed ? markTransportFailure(error, 'network') : error;
   } finally {
+    finishWait?.();
     if (timeoutId) clearTimeout(timeoutId);
     if (onAbort) signal?.removeEventListener('abort', onAbort);
     if (timedOut || cancelled) {
@@ -373,6 +384,8 @@ export async function callOrgxApiRaw(
     runId?: string | null;
     workspaceId?: string | null;
     scopes?: readonly string[] | null;
+    /** Cap the shared headers/body/fallback budget for this operation. */
+    timeoutMs?: number;
     /**
      * Retry a configured secondary API origin when the primary is unavailable.
      * Disable this for non-idempotent operations that must fail closed rather
@@ -391,11 +404,15 @@ async function callObservedOrgxApi(
   opts: Parameters<typeof callOrgxApiRaw>[3],
   bufferJson = false
 ): Promise<Response> {
+  const invocation = currentReadInvocationBudget();
+  const signal = invocation
+    ? init?.signal ? AbortSignal.any([init.signal, invocation.signal]) : invocation.signal
+    : init?.signal;
   const headers = new Headers(init?.headers);
-  const observation = new ApiRequestObservation(headers);
+  const observation = new ApiRequestObservation(headers, path === '/api/v1/context-pack');
   return observation.run(async () => {
     try {
-      return await callOrgxApiRawImplementation(env, path, { ...init, headers }, opts, bufferJson);
+      return await callOrgxApiRawImplementation(env, path, { ...init, signal, headers }, opts, bufferJson);
     } catch (error) {
       observation.failure(undefined, error instanceof OrgXApiError ? error.statusCode : undefined);
       throw error;
@@ -466,7 +483,11 @@ async function callOrgxApiRawImplementation(
   let lastRetryableFailure: string | null = null;
   let lastRetryableStatus: number | undefined;
   // One budget covers headers, body and fallback rather than restarting at each phase.
-  const deadline = performance.now() + parseTimeoutMs(env.ORGX_API_TIMEOUT_MS, DEFAULT_ORGX_API_TIMEOUT_MS);
+  const configuredTimeoutMs = parseTimeoutMs(env.ORGX_API_TIMEOUT_MS, DEFAULT_ORGX_API_TIMEOUT_MS);
+  const timeoutMs = typeof opts?.timeoutMs === 'number' && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0
+    ? Math.min(configuredTimeoutMs, Math.max(1, Math.floor(opts.timeoutMs)))
+    : configuredTimeoutMs;
+  const deadline = Math.min(performance.now() + timeoutMs, currentReadInvocationBudget()?.deadline ?? Infinity);
 
   for (const [index, baseUrl] of baseUrls.entries()) {
     const isFallbackAttempt = index > 0;
@@ -477,13 +498,20 @@ async function callOrgxApiRawImplementation(
     const controller = new AbortController();
     let timedOut = false;
     const attemptStarted = performance.now();
-    const requestTimeoutMs = Math.min(getRequestTimeoutMs(env, hasFallbackRemaining), deadline - attemptStarted);
+    const requestTimeoutMs = Math.min(
+      getRequestTimeoutMs(env, hasFallbackRemaining, url, (init.method ?? 'GET').toUpperCase()),
+      deadline - attemptStarted
+    );
     if (requestTimeoutMs <= 0) {
       throw markTransportFailure(createApiError(
         'The request took too long. Please try again.',
         `Request deadline exhausted before contacting ${url.toString()}`
       ), 'timeout');
     }
+    if (init.signal?.aborted) throw createApiError(
+      'The request was cancelled.',
+      'OrgX API request cancelled before contacting an upstream'
+    );
     const timeout = setTimeout(() => {
       timedOut = true;
       controller.abort(`timeout after ${requestTimeoutMs}ms`);
@@ -566,23 +594,29 @@ async function callOrgxApiRawImplementation(
     }
 
     if (!response.ok) {
-      const text = truncateForErrorBody(
-        await readResponseTextWithTimeout(
-          response,
-          requestTimeoutMs - (performance.now() - attemptStarted),
-          url.toString(),
-          upstreamSignal
-        ).catch((error) => {
-          if (error instanceof OrgXApiError) throw error;
-          return 'Unable to read error body';
-        })
-      );
+      const body = await readResponseTextWithTimeout(
+        response,
+        requestTimeoutMs - (performance.now() - attemptStarted),
+        url.toString(),
+        upstreamSignal
+      ).catch((error) => {
+        if (error instanceof OrgXApiError && error.statusCode === undefined) {
+          throw createApiError(error.message, error.internalDetails, response.status);
+        }
+        if (error instanceof OrgXApiError) throw error;
+        return 'Unable to read error body';
+      });
+      const text = truncateForErrorBody(body);
       let parsedMessage: string | null = null;
       let structure: OrgXApiErrorStructure = {
         retryAfterSeconds: parseRetryAfterSeconds(response.headers.get('retry-after')),
       };
       try {
-        const parsed = JSON.parse(text) as {
+        // A validation report may exceed the log excerpt. Read the bounded
+        // JSON document before truncation so the field paths survive a 422.
+        const validationReport = response.status === 422 &&
+          url.pathname === '/api/v1/agent-work-receipts/validate' && body.length <= 262_144;
+        const parsed = JSON.parse(validationReport ? body : text) as {
           error?: string | { code?: string; message?: string };
           message?: string;
         };
@@ -703,6 +737,7 @@ export async function callOrgxApiJson(
     userEmail?: string | null;
     orgxUserId?: string | null;
     allowFallback?: boolean;
+    timeoutMs?: number;
   } & GatewayDelegationClaims
 ) {
   return callObservedOrgxApi(env, path, init, {
@@ -714,6 +749,7 @@ export async function callOrgxApiJson(
     workspaceId: opts?.workspaceId,
     scopes: opts?.scopes,
     allowFallback: opts?.allowFallback,
+    timeoutMs: opts?.timeoutMs,
   }, true);
 }
 

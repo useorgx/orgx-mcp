@@ -60,7 +60,7 @@ function refusal(code: string, message: string, details?: Record<string, unknown
 function mount(
   decisions: unknown[],
   tokens: Record<string, string>,
-  opts: { decide?: Decide; refresh?: () => unknown } = {}
+  opts: { decide?: Decide; refresh?: () => unknown; reviews?: Record<string, unknown> } = {}
 ) {
   const callTool = vi.fn((name: string, args: Args) => {
     if (name === 'orgx_widget_decide') {
@@ -81,7 +81,7 @@ function mount(
   if (!scope.CSS?.escape) scope.CSS = { ...(scope.CSS ?? {}), escape: (value: string) => value.replace(/["\\\]]/g, '\\$&') };
   mountWidget('decisions', { payload: { decisions }, callTool });
   (window as unknown as { openai: Record<string, unknown> }).openai.toolResponseMetadata = {
-    'orgx/widgetApproval': { approval_tokens: tokens },
+    'orgx/widgetApproval': { approval_tokens: tokens, command_reviews: opts.reviews },
   };
   return callTool;
 }
@@ -112,8 +112,15 @@ afterEach(() => {
 describe('decisions widget actions', () => {
   it('preserves canonical uncertainty arrays alongside the recommendation', async () => {
     mount([decision(D1, { review_packet: { question: 'Confirm the rollout?', current: { state: 'pending' }, recommendation: { status: 'ready', action: 'Wait for the client.' }, uncertainty: ['Client acceptance has not been recorded.', 'The rollout window is unconfirmed.'] } })], {});
-    await vi.waitFor(() => expect(document.body.textContent).toContain('Client acceptance has not been recorded.'));
-    expect(document.body.textContent).toContain('The rollout window is unconfirmed.');
+    // Boot includes shared-runtime initialization, 220ms minimum loading and
+    // a 200ms skeleton fade. This checks packet content, not startup latency;
+    // allow the cold first mount to finish under full-suite CPU contention.
+    await vi.waitFor(() => {
+      expect(document.querySelector('.skeleton-wrapper')).toBeNull();
+      expect(document.body.textContent).toContain('Client acceptance has not been recorded.');
+      expect(document.body.textContent).toContain('The rollout window is unconfirmed.');
+      expect(document.body.textContent).toContain('Wait for the client.');
+    }, { timeout: 5_000 });
   });
   it('renders a singular core review packet without calling an empty queue caught up', async () => {
     mountWidget('decisions', { payload: { data: { decision_id: D1, decision: decision(D1), requires_human_review: true, review_url: 'https://useorgx.com/decisions/' + D1 }, meta: { apiVersion: '1' } }, callTool: vi.fn() });
@@ -143,6 +150,15 @@ describe('decisions widget actions', () => {
       'orgx_widget_decide',
       { decision_id: D1, kind: 'decision', action: 'approve', approval_token: 'tok-1' },
     ]);
+  });
+
+  it('shows a verbatim command and requires the paired token even when the summary differs', async () => {
+    const command = 'gh pr merge 1 && echo "Done. Approve  now <b>."';
+    const item = decision(D1, { summary: 'Review? Command: gh pr merge 2', widget_actions: contract({ labels: { approve: 'Allow once', reject: 'Deny' } }) });
+    const calls = mount([item], {}, { reviews: { [D1]: { command, token: 'exact-token' } } });
+    await vi.waitFor(() => expect(document.querySelector('.dq-cmd code')?.textContent).toBe(command));
+    press();
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledWith('orgx_widget_decide', expect.objectContaining({ approval_token: 'exact-token' })));
   });
 
   it('offers Decide in OrgX only when there is no token', async () => {
@@ -702,7 +718,7 @@ describe('decisions widget: decide in OrgX reasons', () => {
     await vi.waitFor(() => expect(document.querySelector('.decide-in-orgx')).not.toBeNull());
     expect(document.querySelector('.decide-in-orgx .d')!.textContent).toBe(copy);
     expect(document.querySelector('.decide-in-orgx .t')!.textContent).toBe(
-      reason === 'requester_cannot_approve' ? 'Open in OrgX' : 'Decide in OrgX'
+      ({ requester_cannot_approve: 'Open in OrgX', integration_connection_required: 'Connect in OrgX', action_review_incomplete: 'Decline in OrgX' } as Record<string, string>)[reason] ?? 'Decide in OrgX'
     );
     expect(footer()).toBeNull();
   });

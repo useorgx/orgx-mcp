@@ -171,6 +171,7 @@
     else if (type === 'desktop') out.platform = 'desktop';
     if (ua && ua.capabilities && typeof ua.capabilities === 'object') out.deviceCapabilities = ua.capabilities;
     if (o.displayMode === 'inline' || o.displayMode === 'fullscreen' || o.displayMode === 'pip') out.displayMode = o.displayMode;
+    if (Array.isArray(o.availableDisplayModes)) out.availableDisplayModes = o.availableDisplayModes;
     var insets = o.safeArea && o.safeArea.insets && typeof o.safeArea.insets === 'object' ? o.safeArea.insets : null;
     if (insets) out.safeAreaInsets = insets;
     return out;
@@ -264,7 +265,13 @@
     };
   }
   function canFullscreen() {
-    return state.modes.indexOf('fullscreen') !== -1 && state.displayMode !== 'fullscreen';
+    if (state.displayMode === 'fullscreen') return false;
+    // ChatGPT can offer the native mode API without an MCP mode list.
+    // An explicit host list (even an empty one) always takes precedence.
+    if (state.modes.length || Array.isArray(state.context && state.context.availableDisplayModes)) {
+      return state.modes.indexOf('fullscreen') !== -1;
+    }
+    return Boolean(global.openai && typeof global.openai.requestDisplayMode === 'function');
   }
   function reducedMotion() {
     try { return Boolean(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (_) { return false; }

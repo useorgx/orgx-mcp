@@ -10,6 +10,8 @@ import {
 } from './contractTools';
 import { SECURITY_SCHEMES, SCAFFOLD_INITIATIVE_WIDGET_META, OUTPUT_TEMPLATE_URIS, WIDGET_URIS } from './toolDefinitions';
 import { jsonValueSchema } from './openaiOutputSchemas/shared';
+import { nextTaskSchema } from './nextTask';
+import { initiativeNumberFields, isNumberUpdate, numberStepSchema, outcomeNumberInputSchema, validateNumberUpdate } from './outcomeNumber';
 import { idempotencyKeySchema } from './idempotencyKeySchema';
 import { validateWorkUpdateSelection, workOutputArtifactSchema } from './workOutputAttachment';
 import { qualityBarPatchFields, workspaceProfileFields, validateProfileWorkUpdate } from './profileWorkUpdate';
@@ -154,7 +156,7 @@ function operation(
     securitySchemes: options.securitySchemes ?? source.securitySchemes ?? SECURITY_SCHEMES.entityWriteRequiresAuth,
     _meta: {
       ...source._meta,
-      ...(canonicalToolId === 'scaffold_initiative' ? SCAFFOLD_INITIATIVE_WIDGET_META : {}),
+      ...(canonicalToolId === 'scaffold_initiative' || id === 'orgx_complete_work_with_proof' ? SCAFFOLD_INITIATIVE_WIDGET_META : {}),
       ...(canonicalToolId === 'review_artifact' ? {
         'openai/outputTemplate': OUTPUT_TEMPLATE_URIS.artifactReview,
         ui: { resourceUri: WIDGET_URIS.artifactReview },
@@ -182,6 +184,11 @@ function query(path: string, args: Record<string, unknown>): string {
 function bodyArgs(args: Record<string, unknown>): Record<string, unknown> {
   const { _context, idempotency_key, ...body } = args;
   return body;
+}
+
+/** The number is saved by its own call once the initiative exists; the hierarchy body does not carry it. */
+function hierarchyBody({ number, ...args }: Record<string, unknown>): Record<string, unknown> {
+  return bodyArgs(args);
 }
 
 function retryHeaders(args: Record<string, unknown>): Record<string, string> | undefined {
@@ -224,6 +231,18 @@ const completionProofArtifactSchema = z.object({
   try { normalizeProofRevisionDescription(artifact); }
   catch (error) { context.addIssue({ code: 'custom', path: ['description'], message: error instanceof Error ? error.message : 'Invalid OrgX proof revision description.' }); }
 }).refine((value) => Boolean(value.artifact_url || value.external_url), 'A durable artifact_url or external_url is required.');
+
+/** Mirrors the app's WorkCheckInputSchema (lib/server/expectations/workCheckInput.ts). */
+const WORK_SOURCE_TEXT_MAX = 60_000;
+const workCheckSchema = z.object({
+  work: z.string().trim().min(1).max(25_000).describe('The finished work itself, as text. For code, use the test output or the diff.'),
+  said: z.string().trim().min(1).max(2000).optional().describe('What you are about to tell the person about it, word for word.'),
+  sources: z.array(z.object({
+    label: z.string().trim().min(1).max(120).describe('What the person calls it, such as "your sheet" or "the test log".'),
+    text: z.string().trim().min(1).max(WORK_SOURCE_TEXT_MAX),
+  }).strict()).max(6).optional().describe('What the work was made from: the sheet, notes, log or brief. Copy the parts it used exactly as they are.'),
+}).strict().refine((value) => (value.sources ?? []).reduce((sum, source) => sum + source.text.length, 0) <= WORK_SOURCE_TEXT_MAX,
+  { message: `Sources can hold up to ${WORK_SOURCE_TEXT_MAX} characters together. Send the parts the work used.`, path: ['sources'] });
 
 export { InitiativePlanSchema as INITIATIVE_PLAN_SCHEMA } from './generated/scaffoldWorkflow';
 
@@ -308,12 +327,18 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
     'Read the authorized workspace, optional initiative context, typed references, open goals with the initiatives serving them, capture health, the responsibilities handed to OrgX (each as a readable operating agreement with the clauses still missing, and for active ones on a cadence whether the current cycle is due), a capability report (per connector and runner: supported, connected, authorized, working now, unattended, verifiable, each with a reason) and the quality bars in use. Start setup here. Does not select a workspace or create a session.',
     {
       workspace_id: workspaceId, initiative_id: id.optional(),
+      projection: z.enum(['onboarding', 'full']).optional().describe('Use onboarding with workspace_id alone for a small first read with links, runner readiness and next actions. Omit for full context.'),
       bars: z.enum(['in_use', 'all']).optional().describe('Quality bars to list: in_use (default) lists bars with recent work, waiting on the person first; all lists every bar.'),
       responsibility_id: z.string().uuid().optional().describe('A responsibility process_id from responsibilities: adds its responsibility_brief (next action and who it waits on, whether this cycle is due, dated history, rules in force, learned rules waiting for the person to confirm (tell them, never confirm for them), limits, the review_path where the person turns it on, and a checkpoint).'),
       since: z.string().datetime({ offset: true }).optional().describe('With responsibility_id: only history after this time, and how many changes there were. Pass the last brief\'s checkpoint to resume where any agent left off.'),
     }, {
       annotations: readOnly, securitySchemes: SECURITY_SCHEMES.entityReadRequiresAuth,
-      backendRequest: (args) => ({ method: 'GET', path: query('/api/v1/workflows/workspace-context', args) }),
+      // Old API deployments ignore the header. The Worker still projects the
+      // result locally, so rollout order cannot expand a first read.
+      backendRequest: ({ projection, ...args }) => ({
+        method: 'GET', path: query('/api/v1/workflows/workspace-context', args),
+        ...(projection === 'onboarding' ? { headers: { 'X-OrgX-Context-Projection': 'onboarding' } } : {}),
+      }),
     }),
   operation('orgx_search', 'orgx_search', 'Search OrgX',
     'Search authorized OrgX records. To list records, set type and omit query. Query is text, not a command: use status and created_from/created_to for filters. Typed search pages collections; mixed search covers a bounded memory relevance window. Request logs, source files, and external systems are not searched here. Mixed relevance searches record metered MCP allowance usage without changing work records. Follow next_call for pagination. Full context is available through orgx_inspect, priorities through orgx_get_next_actions, and receipt ledger searches through orgx_list_work_receipts.',
@@ -330,12 +355,12 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       executionKind: 'client', annotations: readOnly,
     }),
   operation('orgx_get_next_actions', 'orgx_recommend', 'Get OrgX Next Actions',
-    'Read actionable priorities and blockers for the selected work scope. Model-generated capability suggestions are skipped by default; set include_capability_suggestions=true for the deeper assessment, which may take longer. The compatibility implementation records metered MCP allowance usage without changing work records.',
+    'Read actionable priorities and blockers for the selected work scope. Follow next_call to inspect the leading recommendation’s work record and acceptance checks. Model-generated capability suggestions are skipped by default; set include_capability_suggestions=true for the deeper assessment, which may take longer. The compatibility implementation records metered MCP allowance usage without changing work records.',
     project('orgx_recommend', ['entity_type', 'entity_id', 'initiative_id', 'workspace_id', 'limit', 'include_capability_suggestions', 'session_id']), { fixedArgs: { mode: 'next_action' } }),
   operation('orgx_get_agent_status', 'get_agent_status', 'Read OrgX Agent Status',
     'Read active and optionally idle agents in the workspace or initiative. Successful calls record metered MCP allowance usage without changing work records.',
     project('get_agent_status', ['agent_id', 'workspace_id', 'initiative_id', 'include_idle', 'view'], {
-      view: z.enum(['overview', 'full']).default('overview').describe('Overview uses compact artifact heads. Full includes artifact details.'),
+      view: z.enum(['overview', 'full', 'signals']).default('overview').describe('Signals returns advisory agent states and counts only. Overview includes compact artifact heads. Full includes artifact details.'),
     }), { executionKind: 'chatgpt' }),
   operation('orgx_get_initiative_progress', 'get_initiative_pulse', 'Read OrgX Initiative Progress',
     'Read hierarchy progress, health, blockers, and review gates for one initiative. Successful calls record metered MCP allowance usage without changing work records.',
@@ -354,7 +379,7 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       },
     }),
   operation('orgx_check_execution_readiness', 'check_execution_readiness', 'Check OrgX Execution Readiness',
-    'Read whether the authorized workspace has execution credentials and configuration before dispatching agent work. Never dispatches a run.',
+    'Read whether OrgX can run an agent for this account (agent_start: plan and model access, with the next step when it cannot), plus execution configuration. The ready field is evidence only and stays false before a run is admitted, so do not wait for it. Never dispatches a run.',
     { workspace_id: workspaceId }, { executionKind: 'client', annotations: readOnly }),
   operation('orgx_start_plan', 'orgx_plan', 'Start OrgX Plan',
     'Create a durable planning draft with a title and optional initial markdown. The required retry key replays the same unedited draft; conflicting content or a draft edited since creation returns a conflict. Does not create executable work or dispatch agents.',
@@ -393,10 +418,10 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
     hierarchyInput, { executionKind: 'scaffold', annotations: readOnly, securitySchemes: SECURITY_SCHEMES.entityReadRequiresAuth,
       backendRequest: (args) => ({ method: 'POST', path: '/api/v1/workflows/validate-initiative-plan', body: bodyArgs(args) }) }),
   operation('orgx_create_initiative_hierarchy', 'scaffold_initiative', 'Create OrgX Initiative Hierarchy',
-    'Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained.',
-    { ...hierarchyInput, plan_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(), idempotency_key: retryKey }, {
+    'Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained. Pass number when the person said what it should change.',
+    { ...hierarchyInput, number: outcomeNumberInputSchema.optional(), plan_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(), idempotency_key: retryKey }, {
       fixedArgs: { visibility: 'private' }, executionKind: 'scaffold', annotations: appendOnly,
-      backendRequest: (args) => ({ method: 'POST', path: '/api/v1/workflows/scaffold-initiative', body: bodyArgs(args), headers: retryHeaders(args) }),
+      backendRequest: (args) => ({ method: 'POST', path: '/api/v1/workflows/scaffold-initiative', body: hierarchyBody(args), headers: retryHeaders(args) }),
     }),
   operation('orgx_create_initiative', 'orgx_write', 'Create OrgX Initiative',
     'Create one initiative in its initial state without launching work or publishing a live link. Supply objectives when workspace policy requires them.',
@@ -419,11 +444,12 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       fixedArgs: { operation: 'create', type: 'task' }, annotations: appendOnly, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
     }),
   operation('orgx_update_work', 'orgx_write', 'Update OrgX Work Content',
-    'Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description and facts (owner only). fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context.',
-    { type: z.enum([...workType.options, 'workspace', 'quality_bar']), id, fields: z.union([WORK_CONTENT_PATCH_SCHEMA, qualityBarPatchFields, workspaceProfileFields]).optional(), artifact: workOutputArtifactSchema.optional(), workspace_id: workspaceId, idempotency_key: retryKey, session_id: id.optional() }, {
+    'Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.',
+    { type: z.enum([...workType.options, 'workspace', 'quality_bar']), id, fields: z.union([WORK_CONTENT_PATCH_SCHEMA, qualityBarPatchFields, workspaceProfileFields, initiativeNumberFields]).optional(), artifact: workOutputArtifactSchema.optional(), workspace_id: workspaceId, idempotency_key: retryKey, session_id: id.describe('Optional OrgX conversation-session context.').optional() }, {
       fixedArgs: { operation: 'update' }, annotations: { ...modifiesRecords, openWorldHint: true }, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
       transformArgs: (args) => {
         validateWorkUpdateSelection(args);
+        if (isNumberUpdate(args)) { validateNumberUpdate(args); return args; }
         validateProfileWorkUpdate(args);
         if (args.type !== 'workspace' && args.type !== 'quality_bar' && args.fields !== undefined)
           WORK_CONTENT_PATCH_SCHEMA.parse(args.fields);
@@ -493,17 +519,20 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       executionKind: 'client', annotations: { ...appendOnly, openWorldHint: true },
     }),
   operation('orgx_complete_work_with_proof', 'orgx_act', 'Complete OrgX Work With Proof',
-    'Register typed proof, verify completion requirements, and apply the allowed work completion transition. May return proof recorded with completion blocked or awaiting review. Verification and human acceptance remain separate facts.',
+    'Register typed proof, verify completion requirements, and apply the allowed work completion transition. May return proof recorded with completion blocked or awaiting review. Verification and human acceptance remain separate facts. For a task whose result is text, numbers or test output, send check before telling the person it is done: OrgX compares the work with its source, with what you said, and with the corrections the person has made before. If a check fails, fix the work and send it again with a new retry key. The initiative card shows the result.',
     { ...project('orgx_act', ['type', 'id', 'artifact', 'verification', 'quality_score', 'note', 'idempotency_key', 'session_id'], {
-      type: workType, id: z.string().uuid(), artifact: completionProofArtifactSchema,
+      type: workType, id: z.string().uuid(),
+      artifact: completionProofArtifactSchema.optional().describe('Linked proof. Required unless check carries the finished work of a task.'),
       verification: z.array(z.string().trim().min(1).max(2000)).max(30).optional().describe('Verification notes. A client with a cached schema can encode one producer modality_proof as orgx:modality-proof:v1: followed by the same closed JSON envelope; OrgX validates it before recording.'),
       note: z.string().trim().max(4000).optional(),
-    }), workspace_id: workspaceId }, {
+    }), check: workCheckSchema.optional().describe('Tasks only. The finished work and its source, to be compared. Source text is read once and not stored.'), workspace_id: workspaceId }, {
       fixedArgs: { action: 'complete_with_proof' },
       transformArgs: (args) => {
         const artifact = args.artifact as { description?: string } | undefined;
         if (args.type !== 'task' && isProofRevisionDescription(artifact?.description))
           throw new Error('OrgX proof revision descriptions apply only to tasks.');
+        if (args.type !== 'task' && args.check) throw new Error('check applies only to tasks.');
+        if (!args.artifact && !args.check) throw new Error('Send artifact, or check with the finished work of a task.');
         return args;
       },
       annotations: { ...modifiesRecords, openWorldHint: true }, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
@@ -660,6 +689,7 @@ export const WORKFLOW_OUTPUT_SCHEMAS: Readonly<Record<string, z.AnyZodObject>> =
       created: z.object({
         workstreams: z.number(), milestones: z.number(), tasks: z.number(), dependency_edges: z.number(), agents_assigned: z.number(),
       }).strict(),
+      next_task: nextTaskSchema.optional(), number: numberStepSchema.optional(),
     }).strict(),
     meta: workflowApiMetaSchema,
   }).strict(),

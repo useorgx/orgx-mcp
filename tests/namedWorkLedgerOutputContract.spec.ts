@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv';
+import { getSharedJsonSchemaValidator } from '../src/cachedJsonSchemaValidator';
 import { describe, expect, it, vi } from 'vitest';
 import { buildAgentWorkReceiptImportRequest } from '../src/agentWorkReceiptV1';
 import { getToolOutputSchema } from '../src/openaiOutputSchemas';
@@ -29,13 +29,19 @@ async function connect(extraToolIds: string[] = [], session: { sessionContext?: 
   worker.resolveReportingSourceClient = () => ({ name: 'named-ledger-reader', version: '1' });
   worker.buildAuthRequiredResponse = () => null; worker.withOrgx = (callback: () => unknown) => callback();
   worker.withClientContext = (shape: unknown) => shape;
-  const server = new McpServer({ name: 'named-ledger-contract', version: '1' }); worker.server = server;
+  const server = new McpServer(
+    { name: 'named-ledger-contract', version: '1' },
+    { jsonSchemaValidator: getSharedJsonSchemaValidator() },
+  ); worker.server = server;
   const visible = new Set(['orgx_list_work_receipts', 'orgx_get_work_receipt', 'orgx_attach_artifact', ...extraToolIds]);
   installToolResultGuidanceWrapper(server, visible);
   // The same production registration method used by _doInit, with the real
   // compatibility handler captured behind the fixed artifact operation.
   worker.registerPublicOperations(visible, new Map([['orgx_attach', { config: {}, handler: (args: Record<string, unknown>) => worker.executeContractTool('orgx_attach', args) }]]));
-  const client = new Client({ name: 'named-ledger-reader', version: '1' });
+  const client = new Client(
+    { name: 'named-ledger-reader', version: '1' },
+    { jsonSchemaValidator: getSharedJsonSchemaValidator() },
+  );
   const [reader, writer] = InMemoryTransport.createLinkedPair();
   await server.connect(writer); await client.connect(reader);
   return { server, client, worker };
@@ -157,7 +163,7 @@ describe('registered portable receipt input compatibility', () => {
       const descriptor = (await client.listTools()).tools.find((tool) => tool.name === name)!;
       const args = { receipt: document, ...(name === 'orgx_submit_work_receipt' ? { idempotency_key: 'portable-compatible-v1' } : {}) };
       for (const fullMatch of [false, true]) {
-        const validation = new AjvJsonSchemaValidator().getValidator(patternConsumerSchema(descriptor.inputSchema, fullMatch))(args);
+        const validation = getSharedJsonSchemaValidator().getValidator(patternConsumerSchema(descriptor.inputSchema, fullMatch))(args);
         expect(validation.valid, JSON.stringify(validation)).toBe(true);
       }
       const result = await client.callTool({ name, arguments: args });
@@ -175,8 +181,8 @@ describe('registered portable receipt input compatibility', () => {
     try {
       const descriptor = (await client.listTools()).tools.find((tool) => tool.name === 'orgx_validate_work_receipt')!;
       const args = { receipt: portableReceipt() };
-      const standard = new AjvJsonSchemaValidator().getValidator(patternConsumerSchema(descriptor.inputSchema, false, true))(args);
-      const fullMatch = new AjvJsonSchemaValidator().getValidator(patternConsumerSchema(descriptor.inputSchema, true, true))(args);
+      const standard = getSharedJsonSchemaValidator().getValidator(patternConsumerSchema(descriptor.inputSchema, false, true))(args);
+      const fullMatch = getSharedJsonSchemaValidator().getValidator(patternConsumerSchema(descriptor.inputSchema, true, true))(args);
       expect(standard.valid).toBe(true);
       expect(fullMatch.valid).toBe(false);
       expect(fullMatch.errorMessage).toContain('pattern');
@@ -193,7 +199,7 @@ describe('registered portable receipt input compatibility', () => {
       else (document.actor as { id: string }).id = ' \t\r\n\u00a0\u2028';
       const descriptor = (await client.listTools()).tools.find((tool) => tool.name === 'orgx_validate_work_receipt')!;
       const args = { receipt: document };
-      for (const fullMatch of [false, true]) expect(new AjvJsonSchemaValidator().getValidator(patternConsumerSchema(descriptor.inputSchema, fullMatch))(args).valid).toBe(false);
+      for (const fullMatch of [false, true]) expect(getSharedJsonSchemaValidator().getValidator(patternConsumerSchema(descriptor.inputSchema, fullMatch))(args).valid).toBe(false);
       expect((await client.callTool({ name: descriptor.name, arguments: args })).isError).toBe(true);
       expect(api.callOrgxApiJson).not.toHaveBeenCalled();
     } finally { await Promise.allSettled([client.close(), server.close()]); }

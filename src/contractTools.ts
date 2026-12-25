@@ -1,6 +1,8 @@
 import { METRIC_REGISTRY_IDS } from './generated/metricObserverRegistrationPolicy';
 import { z } from 'zod';
 import { taskPredictionInputShape } from './taskPredictionContract';
+import { WAIT_DECISION_TOOL_ID } from './decisionTaskStore';
+import { PREVIEW_RUN_BOOTSTRAP_TOOL_ID, RUN_BOOTSTRAP_TOOL_ID, runBootstrapPreviewShape, runBootstrapShape } from './runBootstrap';
 
 import {
   FOUNDER_TEAM_ARTIFACT_TYPE_SUMMARY,
@@ -62,6 +64,33 @@ const planAttachmentTargetSchema = z.object({
 });
 
 export const CONTRACT_TOOL_DEFINITIONS = [
+  {
+    id: PREVIEW_RUN_BOOTSTRAP_TOOL_ID,
+    title: 'Preview OrgX Task Startup',
+    description: 'USE WHEN: checking the launch plan, readiness, blockers, and estimated cost for one existing task. NEXT: review readiness and use the returned digest when requesting a start under an approved spend ceiling. This preview does not dispatch work.',
+    inputSchema: runBootstrapPreviewShape,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    securitySchemes: SECURITY_SCHEMES.handoffRequiresAuth,
+  },
+  {
+    id: RUN_BOOTSTRAP_TOOL_ID,
+    title: 'Start a Confirmed OrgX Task',
+    description: 'USE WHEN: starting one reviewed task with its exact preview digest, current aggregate version, explicit approved spend ceiling, and a stable idempotency key. Can debit the approved budget and dispatch work. NEXT: use the returned job and scoped startup context. Reconcile unconfirmed results before requesting another start. DO NOT USE: to estimate a task or obtain approval to spend.',
+    inputSchema: runBootstrapShape,
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+    securitySchemes: SECURITY_SCHEMES.handoffRequiresAuth,
+  },
+  {
+    id: WAIT_DECISION_TOOL_ID,
+    title: 'Wait for an OrgX Decision',
+    description: 'Creates a resumable MCP Task for one decision. USE WHEN: a task-capable MCP client needs to wait for an existing decision in the active workspace. NEXT: save the task ID, use tasks/get for status, and read tasks/result for the observed decision outcome.',
+    inputSchema: {
+      decision_id: z.string().uuid().describe('Canonical decision UUID'),
+      workspace_id: z.string().uuid().describe('Active OrgX workspace UUID'),
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    securitySchemes: SECURITY_SCHEMES.entityReadRequiresAuth,
+  },
   {
     id: 'orgx_bootstrap',
     title: 'Bootstrap OrgX Contract',

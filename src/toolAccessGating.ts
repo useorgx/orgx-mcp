@@ -92,6 +92,10 @@ export function checkSessionTokenToolAccess(
 
 type ToolAccessFeature = 'spawn_agent_task' | 'start_autonomous_session';
 
+/** The route every plan has. Same words as OrgX's own spawn refusal. */
+export const OWN_CLIENT_ROUTE =
+  'You can still do this task in this client, on any plan: read it with orgx_inspect, do the work here with the tools and files you already have, then finish it with orgx_complete_work_with_proof.';
+
 type ToolAccessRule = {
   minimumTier: Exclude<AccountTier, 'free'>;
   source: string;
@@ -242,7 +246,11 @@ export function buildPlanRestrictedToolResult(
     content: [
       {
         type: 'text',
-        text: `${access.error}\nUpgrade: ${access.upgrade_cta.url}`,
+        text: [
+          access.error,
+          ...(access.feature === 'spawn_agent_task' ? [OWN_CLIENT_ROUTE] : []),
+          `Upgrade: ${access.upgrade_cta.url}`,
+        ].join('\n'),
       },
     ],
     structuredContent: {

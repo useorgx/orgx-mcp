@@ -27,6 +27,9 @@ const RAW_MARKERS =
   /\{\s*"|\brequest_id\b|\breq_[A-Za-z0-9]{8,}|\(status=\d{3}\)|\(cause=|\bat [\w.<>]+ \(|PGRST\d+|\bSQLSTATE\b|\bstack\b:/;
 const DATABASE_TEXT =
   /\brelation "|\bcolumn "|syntax error at|violates (?:foreign key|unique|check|not-null)|duplicate key value|permission denied for|Database (?:client )?not (?:configured|available)|ECONNREFUSED|ETIMEDOUT|fetch failed/i;
+const RUN_ORDER = /^(?:read[- ]only|only (?:claude|gpt|gemini|grok)-[\w.-]+?)\.?$/i;
+const FULL_COMMIT = /\b([0-9a-f]{7})[0-9a-f]{33}\b/g;
+const BLOCKED_RUN = /^Run blocked before job completion:\s*[0-9a-f-]{36}\s*(?:[—–-]\s*(.+))?$/i;
 const TITLE_MAX = 120;
 
 /**
@@ -94,7 +97,13 @@ export function legibleRecordTitle(title: unknown): unknown {
     if (!label) return 'Agent run';
     return prefix ? `${prefix}: ${label}` : label;
   }
-  return /\*\*|`|^#{1,6}\s/.test(raw) ? stripMarkdown(raw) : title;
+  // Standing orders handed to a run ("Read only.") say nothing about the work.
+  if (RUN_ORDER.test(raw)) return 'Agent run';
+  let text = /\*\*|`|^#{1,6}\s/.test(raw) ? stripMarkdown(raw) : raw;
+  // A pasted brief as a title: its first line, cut at a word.
+  if (raw.length > TITLE_MAX + 1) text = clip(stripMarkdown(raw.split('\n', 1)[0]), TITLE_MAX);
+  text = text.replace(FULL_COMMIT, '$1');
+  return text === raw ? title : text;
 }
 
 /**
@@ -108,6 +117,14 @@ export function legibleRecordSummary(summary: unknown): unknown {
   const continuation = CONTINUATION_CODE.exec(raw);
   if (continuation) {
     return CONTINUATION_COPY[continuation[1].toLowerCase()] ?? 'Approval recorded, but no work resumed.';
+  }
+  const blocked = BLOCKED_RUN.exec(raw);
+  if (blocked) {
+    const why = blocked[1]?.trim().replace(/\.$/, '');
+    if (!why || isRawErrorText(why)) return 'The run stopped before it finished.';
+    return /^pre-completion verification failed$/i.test(why)
+      ? 'The run stopped before it finished: its last check failed.'
+      : `The run stopped before it finished: ${why}.`;
   }
   if (PROMPT_SCAFFOLD.test(raw)) return null;
   if (!isRawErrorText(raw)) return summary;
@@ -151,6 +168,8 @@ export function legibleSearchRecord(record: Record<string, unknown>): Record<str
   for (const key of SUMMARY_KEYS) {
     if (key in record) set(key, legibleRecordSummary(record[key]));
   }
+  // The same sentence twice in one row: the title already said it.
+  if (typeof record.summary === 'string' && record.summary === record.title && next?.['title'] === undefined) set('summary', null);
   // A description that is only a prompt scaffold carries nothing a reader needs.
   if (typeof record.description === 'string' && PROMPT_SCAFFOLD.test(record.description)) {
     set('description', null);

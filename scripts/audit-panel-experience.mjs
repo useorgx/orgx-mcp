@@ -22,7 +22,7 @@ try {
       window.__calls = [];
       window.openai = {
         theme, toolOutput: fixture.snapshot,
-        toolResponseMetadata: { 'orgx/widgetApproval': { approval_tokens: Object.fromEntries(fixture.snapshot.queue.map((item) => [item.id, 'synthetic-token'])) } },
+        toolResponseMetadata: { 'orgx/widgetApproval': { approval_tokens: {}, command_reviews: { [fixture.snapshot.focus.id]: { command: 'gh pr merge 17 --repo example/fixture --squash', token: 'synthetic-token' } } } },
         setWidgetHeight() {},
         async callTool(name, args) {
           window.__calls.push({ name, args });
@@ -81,7 +81,7 @@ try {
       window.__calls = [];
       window.openai = {
         theme: 'light', toolOutput: fixture.snapshot,
-        toolResponseMetadata: { 'orgx/widgetApproval': { approval_tokens: Object.fromEntries(fixture.snapshot.queue.map((item) => [item.id, 'synthetic-token'])) } },
+        toolResponseMetadata: { 'orgx/widgetApproval': { approval_tokens: {}, command_reviews: { [fixture.snapshot.focus.id]: { command: 'gh pr merge 17 --repo example/fixture --squash', token: 'synthetic-token' } } } },
         setWidgetHeight() {},
         async callTool(name, args) {
           window.__calls.push({ name, args });
