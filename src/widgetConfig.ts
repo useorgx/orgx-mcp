@@ -401,6 +401,7 @@ export const MCP_APPS_SHARED_COMPONENT_PATHS: ReadonlyArray<string> = [
   'shared/panel/panel-packet.js',
   'shared/panel/panel-outputs.js',
   'shared/panel/panel-goals.js',
+  'shared/panel/panel-memory.js',
   'shared/panel/panel-app.js',
 ];
 

@@ -17,6 +17,18 @@ function summaryRow(row: Record<string, unknown>) {
   return { ...row, summary: reportExcerpt(row.summary), summary_truncated: true };
 }
 
+/**
+ * A receipt list row has nothing but its summary to say what the work was, so
+ * one long paragraph is cut at a word instead of being left out.
+ */
+function receiptRow(row: Record<string, unknown>) {
+  const next = summaryRow(row);
+  if (next.summary || typeof row.summary !== 'string' || !row.summary.trim()) return next;
+  const cut = row.summary.slice(0, 240);
+  const space = cut.lastIndexOf(' ');
+  return { ...next, summary: `${(space > 144 ? cut.slice(0, space) : cut).trimEnd()}…` };
+}
+
 function artifactRow(row: Record<string, unknown>) {
   const { metadata, content, preview_markdown, ...head } = row;
   return summaryRow(head);
@@ -55,7 +67,7 @@ export function projectChronicleOverview(data: Record<string, unknown>): Record<
 export function projectLedgerOverview(data: Record<string, unknown>) {
   return {
     ...data,
-    ...(Array.isArray(data.results) ? { results: mapRows(data.results, summaryRow) } : {}),
+    ...(Array.isArray(data.results) ? { results: mapRows(data.results, receiptRow) } : {}),
     ...(Array.isArray(data.items) ? { items: mapRows(data.items, summaryRow) } : {}),
   };
 }

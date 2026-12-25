@@ -795,13 +795,7 @@
     if (activeProtocol === 'chatgpt') {
       startChatGPT();
     } else if (activeProtocol === 'mcp-apps-sdk' || activeProtocol === 'mcp-apps') {
-      render(null);
-      // Some ChatGPT clients deliver globals but never complete the SDK
-      // handshake; others deliver only SDK notifications. Observe both.
-      if (chatGptFallback && options.observeChatGPTGlobals === true) {
-        chatGptActionsFallback = true;
-        startChatGPT();
-      }
+      // Start the host handshake before any synchronous paint or globals.
       var activeBridge = getBridge(activeProtocol === 'mcp-apps-sdk');
       activeBridge.toolResultCallback = function onToolResult(result) {
         receiveResult(result);
@@ -816,6 +810,13 @@
         document.documentElement.setAttribute('data-protocol', 'chatgpt');
         startChatGPT();
       });
+      if (currentData === null) render(null);
+      // Some ChatGPT clients deliver globals but never complete the SDK
+      // handshake; others deliver only SDK notifications. Observe both.
+      if (chatGptFallback && options.observeChatGPTGlobals === true) {
+        chatGptActionsFallback = true;
+        startChatGPT();
+      }
     } else {
       render(null);
     }

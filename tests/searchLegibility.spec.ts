@@ -6,6 +6,7 @@ import {
   legibleRecordTitle,
   legibleSearchFailure,
   legibleSearchRecord,
+  legibleSearchRecords,
 } from '../src/searchLegibility';
 
 // Shapes copied from real orgx_search results (Nov 2026).
@@ -130,5 +131,18 @@ describe('search failures', () => {
     expect(backendErrorText({ error: { message: 'nested' } })).toBe('nested');
     expect(backendErrorText({ message: 'msg', error: 'code' })).toBe('msg');
     expect(backendErrorText(null)).toBeNull();
+  });
+
+  it('turns a pasted brief, a standing order and a blocked-run code into words', () => {
+    const id = '13100dc0-652d-4942-8ddb-1216eb1f7605';
+    const [brief, order, commit] = legibleSearchRecords([
+      { title: `Create a baseline for the core loop before planning any performance or learning work.\n\nWhy now: ${'x '.repeat(9000)}` },
+      { title: 'Read only.', summary: `Run blocked before job completion: ${id} — Pre-completion verification failed` },
+      { title: 'Merged at d50517cf441963cdb59e73046dacf90de85ae51b' },
+    ]);
+    expect(brief.title).toBe('Create a baseline for the core loop before planning any performance or learning work.');
+    expect(order).toMatchObject({ title: 'Agent run', summary: 'The run stopped before it finished: its last check failed.' });
+    expect(commit.title).toBe('Merged at d50517c');
+    expect(legibleSearchRecords([brief, order, commit])).toEqual([brief, order, commit]);
   });
 });

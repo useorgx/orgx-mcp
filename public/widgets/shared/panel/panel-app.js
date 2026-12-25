@@ -58,8 +58,13 @@
       // beside; an explicit ?mode= in the URL always wins over the binding.
       threadBound: params.has('mode'),
       listOpen: false,
+      queueAll: false,
+      // The decision this frame was opened on, when the chat named one.
+      askedFor: null,
       evidenceOpen: false,
       composer: null,
+      // Send-back words typed and not sent, by decision: they outlive a tab change or a look at another decision.
+      backDrafts: {},
       selections: {},
       rejectPicks: {},
       answers: {},
@@ -156,6 +161,10 @@
       // Work: grouped by agent or by initiative, and the note to the agent being written.
       workGroup: 'agent',
       steer: null,
+      // Work: the retry / stop in flight on one task, and what OrgX said.
+      workAct: null,
+      // Work receipt: which long lists are open (checks, evidence).
+      receiptFold: {},
       // Needs you: the ladder of levels per decision, the evidence detail, the bulk selection and its undo window.
       ladderOpen: {},
       evidenceRaw: false,
@@ -317,7 +326,7 @@
       artifact_reference_invalid: 'The artifact under review could not be opened here. Review it in OrgX.',
       specialized_lifecycle: 'This type runs its own review in OrgX.',
       requester_cannot_approve: 'You requested this action, so another approver decides it.',
-      action_review_incomplete: 'The full action could not be verified here. Review it in OrgX or request a shorter, complete command.',
+      action_review_incomplete: 'It can only be declined, because the whole command was not saved.',
       widget_approvals_disabled: 'Deciding from chat is off for this workspace.',
       action_authority_denied: 'Your role can’t approve this from chat. OrgX shows who can.',
       token_mismatch: 'This view belongs to another account or workspace. Open it in OrgX.',
@@ -330,6 +339,10 @@
       protected_decision_type: 'This one needs the full review in OrgX.',
       artifact_review_lifecycle: 'This one needs the full review in OrgX.',
     };
+    /** The button names what the person can do there, not always "decide". */
+    function handoffWords(reason) {
+      return { requester_cannot_approve: 'Open in OrgX', action_review_incomplete: 'Decline in OrgX', integration_connection_required: 'Connect in OrgX' }[reason] || 'Decide in OrgX';
+    }
     function decideInOrgxDetail(reason) {
       return DECIDE_IN_ORGX_COPY[reason] || (ui.chatCannotDecide ? DECIDE_IN_ORGX_COPY.chat_unavailable : 'Approval uses your signed-in OrgX session.');
     }
@@ -397,9 +410,25 @@
       var m = /^(.*?\S)\s+((?:Approve|Approving|Allow|Deny|Reject|Decline)\b.*)$/.exec(text);
       return m ? { cmd: m[1].replace(/\.$/, ''), tail: m[2] } : { cmd: String(text).replace(/\.$/, ''), tail: '' };
     }
+    /**
+     * Lists and commands arrive as blocks with their own line breaks. Take them
+     * out whole before the rest is read as sentences, so a list stays a list
+     * and a command is never cut at a full stop inside it.
+     */
+    function takeBlocks(text, parts) {
+      return String(text || '').split(/\n\s*\n/).filter(function keep(block) {
+        var m = /^([^\n]{2,60}):\n([\s\S]+)$/.exec(block.trim());
+        if (!m) return true;
+        if (/^command$/i.test(m[1])) { parts.commands.push(m[2].trim()); return false; }
+        var items = m[2].split('\n');
+        if (!items.every(function li(x) { return /^[-•]\s+\S/.test(x); })) return true;
+        parts.lists.push({ k: m[1], items: items.map(function strip(x) { return x.replace(/^[-•]\s+/, ''); }) });
+        return false;
+      }).join('\n');
+    }
     function structureBody(text) {
-      var parts = { lede: [], facts: [], commands: [], ifApproved: '' };
-      sentences(text).forEach(function sort(line) {
+      var parts = { lede: [], facts: [], commands: [], lists: [], ifApproved: '' };
+      sentences(takeBlocks(text, parts)).forEach(function sort(line) {
         var bare = line.replace(/[.!]$/, '');
         var m = /^([A-Z][\w’' -]{2,28}?)\s*:\s+(.+)$/.exec(line);
         var label = m ? m[1].trim() : '';
@@ -586,7 +615,7 @@
       return recommended.slice(0, sel.mode === 'multiple' ? sel.max : 1);
     }
     function hasDraft(id) {
-      return Boolean((ui.forms[id] && ui.forms[id].touched) || (ui.reviews[id] && ui.reviews[id].touched) ||
+      return Boolean(String(ui.backDrafts[id] || '').trim() || String(ui.notes[id] || '').trim() || (ui.forms[id] && ui.forms[id].touched) || (ui.reviews[id] && ui.reviews[id].touched) ||
         Array.isArray(ui.selections[id]) && ui.selections[id].length || String(ui.answers[id] || '').trim());
     }
     function formFor(f, c) {
@@ -877,7 +906,7 @@
       withDeadline(R.callToolResult('orgx_panel_snapshot', { view: 'workspaces' }), READ_DEADLINE_MS).then(function onList(result) {
         if (gen !== ui.generation) return;
         var data = result && result.data;
-        if (isSnapshot(data)) accept(data, result.meta || null, 'refresh');
+        if (isSnapshot(data)) accept(data, result.meta || null, 'background');
         ui.workspaces = data && data.workspaces ? data.workspaces : { status: 'unavailable', items: [] };
         ui.wsPhase = ui.workspaces.status === 'ok' ? 'ready' : 'failed';
         render();
@@ -971,11 +1000,36 @@
       });
     }
 
+    var QUEUE_SHORT = 5;
+    var foldedRows = {};
+    function foldClass(ids) { return ids.every(function on(id) { return foldedRows[id]; }) ? ' is-folded' : ''; }
+    /** Where the open decision sits in the queue, or -1. */
+    function stepAt(s) {
+      if (!s.focus) return -1;
+      return shownQueueItems(s).map(function id(item) { return item.id; }).indexOf(s.focus.id);
+    }
+    /** One column only: move through the queue from the top, without scrolling to the list. */
+    function stepperHtml(s) {
+      var at = stepAt(s);
+      var items = shownQueueItems(s);
+      if (at === -1 || items.length < 2 || ui.bulkMode) return '';
+      var busy = ui.readState.phase === 'loading';
+      var step = function step(to, label, d) {
+        var item = items[to];
+        return '<button type="button" class="pn-step-b" data-action="step" data-value="' + (to > at ? 'next' : 'prev') + '"' + (item ? ' data-id="' + esc(item.id) + '"' : '') +
+          (!item || busy ? ' disabled' : '') + ' aria-label="' + label + '"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg></button>';
+      };
+      return '<div class="pn-step" role="group" aria-label="Move through your queue">' + step(at - 1, 'Previous decision', 'M10 3.5L5.5 8l4.5 4.5') +
+        '<span class="pn-step-n">' + (at + 1) + ' of ' + items.length + '</span>' + step(at + 1, 'Next decision', 'M6 3.5L10.5 8 6 12.5') + '</div>';
+    }
     function attentionLine(s) {
       var pending = s.attention.pending;
       if (!pending) return '<ox-attention-line tone="calm" count="0"></ox-attention-line>';
       var oldest = ago(s.attention.oldest_at);
-      return '<ox-attention-line tone="' + (s.attention.blocking ? 'blocking' : 'needs-you') + '" count="' + pending + '"' +
+      // One column shares this line with the queue's previous and next, so it says less.
+      var shared = root.clientWidth && root.clientWidth < 700 && stepAt(s) !== -1 && s.queue.length > 1;
+      if (shared) oldest = '';
+      return '<ox-attention-line tone="' + (s.attention.blocking && !shared ? 'blocking' : 'needs-you') + '" count="' + pending + '"' +
         (oldest && oldest !== 'just now' ? ' oldest="' + esc(oldest) + '"' : '') + '></ox-attention-line>';
     }
 
@@ -1270,7 +1324,7 @@
       }
       var reason = f.decide_in_orgx_reason;
       return '<button type="button" class="primary-btn" data-action="open" data-url="' + esc(f.url) + '">' +
-        (reason === 'requester_cannot_approve' ? 'Open in OrgX' : 'Decide in OrgX') + ' <span aria-hidden="true">↗</span><span class="sr-only">(opens OrgX)</span></button>' +
+        handoffWords(reason) + ' <span aria-hidden="true">↗</span><span class="sr-only">(opens OrgX)</span></button>' +
         '<p class="handoff-detail">' + esc(decideInOrgxDetail(reason)) + '</p>';
     }
 
@@ -1307,13 +1361,13 @@
      * work, so the panel says what it knows instead of inventing an identity.
      */
     function askerAvatar(kind, name, size) {
-      if (kind === 'floor') return '<span class="ax ax-floor ax-' + size + '" title="Stopped by the OrgX floor">' + GLYPH.floor + '</span>';
+      if (kind === 'floor') return '<span class="ax ax-floor ax-' + size + '" title="Paused by OrgX before it ran">' + GLYPH.floor + '</span>';
       if (kind === 'unnamed') return '<span class="ax ax-agent ax-' + size + '" title="An agent (not named)">' + GLYPH.agent + '</span>';
       // A named asker with no recorded kind is still shown as who they are, never as the OrgX mark.
       return Views ? Views.avatar(kind === 'agent' || (!kind && name) ? name || '' : '', size) : '';
     }
     function askerPhrase(f) {
-      if (f.asker_kind === 'floor') return 'Stopped by the OrgX floor' + (f.session_label ? ' · ' + f.session_label : '');
+      if (f.asker_kind === 'floor') return 'Paused by OrgX' + (f.session_label ? ' · ' + f.session_label : '');
       if (f.asker_kind === 'unnamed') return 'An agent asks';
       return f.asker ? f.asker + ' asks' : '';
     }
@@ -1330,7 +1384,7 @@
       if (why.policy) lines.push(['Policy', why.policy]);
       if (why.authority) lines.push(['Why you', why.authority]);
       (why.uncertainty || []).forEach(function u(text) { lines.push(['Uncertain', text]); });
-      if (f.session_label && f.asker_kind === 'floor') lines.push(['Where', 'The floor paused an action in an ' + f.session_label + ' before it ran.']);
+      if (f.session_label && f.asker_kind === 'floor') lines.push(['Where', 'OrgX paused this before it ran: ' + f.session_label + '.']);
       var refs = [];
       if (why.run_url) refs.push('<button type="button" class="pn-chip" data-action="open" data-url="' + esc(why.run_url) + '">Source run ↗</button>');
       if (why.initiative_url) refs.push('<button type="button" class="pn-chip" data-action="open" data-url="' + esc(why.initiative_url) + '">Initiative ↗</button>');
@@ -1357,19 +1411,14 @@
       var evidenceSlot = '';
       var head = splitHeadline(f.question);
       // The asker's own summary (why, the command) follows what the title left over.
-      var body = structureBody([head.body, f.detail].filter(Boolean).join('\n'));
+      var body = structureBody([head.body, f.detail].filter(Boolean).join('\n\n'));
       var command = ui.commandReviews[f.id];
       if (command) body.commands = [command];
       body.facts.forEach(function fact(x) {
         facts.push('<div class="fact"><dt>' + esc(x.k) + '</dt><dd>' + inline(x.v) + '</dd></div>');
       });
       if (f.recommendation && f.recommendation.action) {
-        facts.push('<div class="fact"><dt>Recommendation</dt><dd>' + esc(f.recommendation.action) +
-          // OrgX's own checks recommend by rule; "unverified" is about a model's receipt.
-          (f.recommendation.status === 'unverified' && f.asker_kind !== 'system' ? ' <span class="sub">(unverified)</span>' : '') + '</dd></div>');
-      } else if (f.recommendation && kindOf(f) === 'decision') {
-        // Said, quietly: no recommendation is information for a decision.
-        facts.push('<div class="fact"><dt>Recommendation</dt><dd class="quiet">No recommendation yet</dd></div>');
+        facts.push('<div class="fact"><dt>Recommendation</dt><dd>' + esc(f.recommendation.action) + '</dd></div>');
       }
       var outs = Packet ? Packet.outsHtml(f, { approved: f.consequence_if_approved || body.ifApproved, inline: inline }) : '';
       if ((f.consequence_if_approved || body.ifApproved) && !outs) {
@@ -1398,6 +1447,7 @@
         (Packet ? Packet.crumbsHtml(f, { open: Boolean(ui.ladderOpen[f.id]), goalOf: goalOf, linkStatus: f.initiative_id ? ui.goalLinks[f.initiative_id] : null }) : '') +
         (body.lede.length ? '<p class="q-body">' + inline(body.lede.join(' ')) + '</p>' : '') +
         body.commands.map(function cmd(c) { return '<div class="q-cmd"><span>' + (command ? 'Full command · runs once' : 'Command') + '</span><pre><code>' + esc(c) + '</code></pre></div>'; }).join('') +
+        body.lists.map(function list(l) { return '<div class="q-list"><p>' + esc(l.k) + '</p><ul>' + l.items.map(function li(x) { return '<li>' + inline(x) + '</li>'; }).join('') + '</ul></div>'; }).join('') +
         (facts.length ? '<dl class="facts">' + facts.join('') + '</dl>' : '') + (bar ? '' : outs) +
         (evidenceSlot || evidenceHtml(f)) + whyHtml(f) +
         // The work this decision would let through, read before deciding, not after.
@@ -1406,6 +1456,11 @@
         shareHtml(f) + (Launch && !ui.rulings[f.id] && !bar ? Launch.chipsHtml('packet', { title: head.headline }) : '') + '</section>';
     }
 
+    /** The repository a paused session works in: what tells two "deploy?" rows apart. */
+    function placeOf(item) {
+      var m = item.asker_kind === 'floor' ? / in ([\w.-]+)$/.exec(item.session_label || '') : null;
+      return m ? m[1] : '';
+    }
     function rowHtml(item, opts) {
       var grouped = Boolean(opts && opts.grouped);
       var ruling = ui.rulings[item.id];
@@ -1413,8 +1468,8 @@
         return other.id !== item.id && splitHeadline(other.title).headline === splitHeadline(item.title).headline;
       });
       var calmUrgency = item.urgency === 'medium' || item.urgency === 'low';
-      var meta = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since), item.initiative_title].filter(Boolean).join(' · ');
-      var metaLead = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since)].filter(Boolean).join(' · ');
+      var meta = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since), placeOf(item), item.initiative_title].filter(Boolean).join(' · ');
+      var metaLead = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since), placeOf(item)].filter(Boolean).join(' · ');
       var metaHtml = function metaLine(prefix) {
         return esc(prefix + metaLead) + (item.initiative_title ? (prefix + metaLead ? ' · ' : '') + initiativeHtml(item.initiative_title) : '');
       };
@@ -1441,6 +1496,13 @@
         acts = '<div class="row-acts">' +
           (c.reject ? '<button type="button" class="mini" data-action="sendback" data-id="' + esc(item.id) + '" aria-label="' + esc(c.reject.label + ': ' + item.title) + '">' + esc(c.reject.label) + '</button>' : '') +
           '<button type="button" class="mini approve" data-action="approve" data-id="' + esc(item.id) + '" aria-label="' + esc(c.approve.label + ': ' + item.title) + '">' + esc(c.approve.label) + '</button></div>';
+      } else if (!tokenFor(item.id) && !(ui.composer && ui.composer.id === item.id)) {
+        // Never leave a queue row with vanished actions when a token is absent or spent:
+        // offer a direct OrgX handoff or open-in-detail recovery button.
+        var handoffLabel = handoffWords(item.decide_in_orgx_reason) + ' ↗';
+        acts = item.url
+          ? '<div class="row-acts is-out"><button type="button" class="mini ghost" data-action="open" data-url="' + esc(item.url) + '" aria-label="' + esc(handoffLabel + ': ' + item.title) + '" title="' + esc(handoffLabel) + '"><span class="out-w">' + handoffLabel + '</span><span class="out-i" aria-hidden="true">↗</span></button></div>'
+          : '<div class="row-acts"><button type="button" class="mini ghost" data-action="select" data-id="' + esc(item.id) + '">Review</button></div>';
       }
       var error = ui.actionError && ui.actionError.id === item.id ? actionErrorHtml('flex:1 1 100%') : '';
       // The open decision's send-back note is written in the focus card above;
@@ -1452,11 +1514,11 @@
       var arrived = ui.seenRows && !ui.seenRows[item.id];
       if (grouped) {
         // Inside a group the title is the group's; the line is what differs.
-        return '<li class="row grow' + (arrived ? ' arrive' : '') + (current ? ' is-current' : '') + '" data-row="' + esc(item.id) + '"' + (current ? ' aria-current="true"' : '') + '><button type="button" class="row-main" data-action="select" data-id="' + esc(item.id) + '"' + (opening ? ' aria-disabled="true"' : '') + ' aria-label="' + esc(item.title + ' ' + (item.detail || '') + '. ' + meta) + '">' +
+        return '<li class="row grow' + foldClass([item.id]) + (arrived ? ' arrive' : '') + (current ? ' is-current' : '') + '" data-row="' + esc(item.id) + '"' + (current ? ' aria-current="true"' : '') + '><button type="button" class="row-main" data-action="select" data-id="' + esc(item.id) + '"' + (opening ? ' aria-disabled="true"' : '') + ' aria-label="' + esc(item.title + ' ' + (item.detail || '') + '. ' + meta) + '">' +
           (opts.sub || distinguisherHtml(item)) + '<span class="row-meta"><span>' + metaHtml('') + '</span></span></button>' + acts +
           rowComposer + error + '</li>';
       }
-      return '<li class="row' + (arrived ? ' arrive' : '') + (current ? ' is-current' : '') + '" data-row="' + esc(item.id) + '"' + (current ? ' aria-current="true"' : '') + '><button type="button" class="row-main" data-action="select" data-id="' + esc(item.id) + '"' + (opening ? ' aria-disabled="true"' : '') + ' aria-label="' + esc(item.title + '. ' + meta) + '">' +
+      return '<li class="row' + foldClass([item.id]) + (arrived ? ' arrive' : '') + (current ? ' is-current' : '') + '" data-row="' + esc(item.id) + '"' + (current ? ' aria-current="true"' : '') + '><button type="button" class="row-main" data-action="select" data-id="' + esc(item.id) + '"' + (opening ? ' aria-disabled="true"' : '') + ' aria-label="' + esc(item.title + '. ' + meta) + '">' +
         '<span class="row-av" aria-hidden="true">' + askerAvatar(item.asker_kind, item.asker, 'row') + '</span>' +
         // Repeated titles step back to one muted line; what differs leads.
         (repeatedTitle && distinguisherHtml(item)
@@ -1487,7 +1549,7 @@
         // Commands that share a long prefix ("cd ~/Code/worktrees/<a> && …") show from where they differ.
         var cut = lines.every(function cmd(l) { return l.cmd; }) ? sharedCut(lines.map(function t(l) { return l.text; })) : 0;
         var gid = 'grp-' + members[0].id;
-        return '<li class="qgroup" aria-labelledby="' + gid + '"><p class="qgroup-h" id="' + gid + '"><span class="row-av" aria-hidden="true">' + askerAvatar(members[0].asker_kind, members[0].asker, 'row') + '</span><span class="qgroup-t">' + esc(key) + '</span>' +
+        return '<li class="qgroup' + foldClass(members.map(function id(m) { return m.id; })) + '" aria-labelledby="' + gid + '"><p class="qgroup-h" id="' + gid + '"><span class="row-av" aria-hidden="true">' + askerAvatar(members[0].asker_kind, members[0].asker, 'row') + '</span><span class="qgroup-t">' + esc(key) + '</span>' +
           '<span class="qgroup-n">' + members.length + '</span></p><ul class="qgroup-rows" role="list">' +
           members.map(function member(item, i) { return rowHtml(item, { grouped: true, sub: distinguisherHtml(item, lines[i], cut) }); }).join('') + '</ul></li>';
       }).join('');
@@ -1664,7 +1726,7 @@
         var wv = workView();
         return html + Views.workHtml(wv.work, wv.phase, startLinkHtml(wv.work && wv.work.items.length ? 'Start or delegate more work' : 'Start work'),
           { sel: ui.workSel, filter: ui.workFilter, query: ui.workQuery, expanded: ui.workExpanded, group: ui.workGroup, pop: ui.pop,
-            initiativeName: initiativeName, waiting: waitingOnYou(s), steer: ui.steer });
+            initiativeName: initiativeName, waiting: waitingOnYou(s), steer: ui.steer, act: ui.workAct });
       }
       if (ui.tab === 'outputs' && Outputs) {
         return html + Outputs.html(ui.outputs, ui.outputsPhase, {
@@ -1686,6 +1748,7 @@
           rsel: ui.receiptSel,
           receiptDetail: ui.receiptSel ? ui.receiptDetail[ui.receiptSel] || null : null,
           receiptPhase: ui.receiptSel && !ui.receiptDetail[ui.receiptSel] ? 'loading' : 'ready',
+          receiptFold: ui.receiptFold,
           receiptCall: ui.receiptSel ? ui.receiptCalls[ui.receiptSel] || (!isGallery && !receiptTokenFor(ui.receiptSel) ? { phase: 'unavailable' } : undefined) : undefined,
           session: ui.session,
           sel: ui.openReceipt,
@@ -1708,11 +1771,18 @@
       var picked = eligible.filter(function on(item) { return ui.bulkSel[item.id]; });
       var selectBtn = eligible.length >= 2 && !ui.bulkPending
         ? '<button type="button" class="text-btn queue-sel" data-action="bulk-mode" aria-pressed="' + ui.bulkMode + '">' + (ui.bulkMode ? (picked.length === eligible.length ? 'Select none' : 'Select all ' + eligible.length) : 'Select') + '</button>' : '';
+      // A phone reads the decision first; a long queue under it folds after five.
+      var others = shownQueueItems(s).filter(function other(item) { return !(s.focus && s.focus.id === item.id); }).map(function id(item) { return item.id; });
+      var longQueue = !ui.bulkMode && others.length > QUEUE_SHORT + 1;
+      foldedRows = {};
+      if (longQueue) others.slice(QUEUE_SHORT).forEach(function fold(id) { foldedRows[id] = true; });
       var queueList = ui.bulkMode ? bulkRowsHtml(s, eligible) : queueRowsHtml(shownQueueItems(s));
       html += '<div class="pn-split' + (ui.bulkMode ? ' is-selecting' : '') + '">' +
-        '<div class="pn-att">' + attentionLine(s) + '</div>' +
+        '<div class="pn-att">' + attentionLine(s) + stepperHtml(s) + '</div>' +
         '<div class="pn-detail">' + (s.focus && !(ui.bulkPending && ui.bulkPending.ids.indexOf(s.focus.id) !== -1) ? packetHtml(s.focus, 'h2') : '') + '</div>' +
-        (s.queue.length > 1 || !s.focus ? '<div class="pn-list"><h2 class="queue-head">Your queue <span class="queue-n">' + s.attention.pending + '</span>' + selectBtn + '</h2><ul class="queue">' + queueList + '</ul>' +
+        (s.queue.length > 1 || !s.focus ? '<div class="pn-list' + (stepAt(s) !== -1 && !ui.bulkMode ? ' has-open' : '') + (longQueue && !ui.queueAll ? ' is-short' : '') + '"><h2 class="queue-head"><span class="qh-all">Your queue <span class="queue-n">' + s.attention.pending + '</span></span>' +
+          '<span class="qh-rest">Also waiting <span class="queue-n">' + Math.max(0, s.attention.pending - 1) + '</span></span>' + selectBtn + '</h2><ul class="queue">' + queueList + '</ul>' +
+          (longQueue ? '<button type="button" class="text-btn queue-more" data-action="queue-all" aria-expanded="' + ui.queueAll + '">' + (ui.queueAll ? 'Show fewer' : 'Show ' + (others.length - QUEUE_SHORT) + ' more') + '</button>' : '') +
           (ui.bulkMode && picked.length && Packet ? Packet.bulkBarHtml(picked.length, ui.bulkNote ? { note: true, text: ui.bulkNote.text } : null) : '') +
           (hidden ? '<p class="sub">' + hidden + ' more in OrgX. <button type="button" class="text-btn" data-action="open" data-url="' + esc(window.OrgXLinks.decisions({ status: 'pending' })) + '">All decisions ↗</button></p>' : '') + '</div>' : '') +
         '</div>';
@@ -2120,6 +2190,50 @@
       new MutationObserver(queueFloat).observe(root, { attributes: true, subtree: true, attributeFilter: ['state', 'heading', 'detail', 'disabled', 'primary-label', 'hold'] });
     }
 
+    /**
+     * What the person opens starts at its own top. Opening decision six from
+     * the bottom of a phone's queue used to leave the page where the row was,
+     * with the new question scrolled out of sight above.
+     */
+    var landedOn = null;
+    /** The decision being put back after the frame was re-made: it returns to its scroll, not its top. */
+    var returningTo = null;
+    var pushedFrom = {};
+    function scrollY() { return window.scrollY || window.pageYOffset || 0; }
+    function jumpTo(y) {
+      try { if (typeof window.scrollTo === 'function') window.scrollTo({ top: Math.max(0, y), left: 0, behavior: 'instant' }); } catch (_) { try { window.scrollTo(0, y); } catch (__) { /* no scroll */ } }
+    }
+    function openedKey() {
+      if (ui.tab === 'work') return ui.workSel ? 'work:' + ui.workSel : null;
+      if (ui.tab === 'outputs') return ui.outSel ? 'outputs:' + ui.outSel : null;
+      if (ui.tab === 'done' && ui.doneLens === 'work') return ui.receiptSel ? 'done:' + ui.receiptSel : null;
+      return null;
+    }
+    function landOnOpened(was) {
+      if (ui.mode !== 'global' || !ui.snapshot) return;
+      if (ui.tab === 'needs') {
+        var focusId = ui.snapshot.focus ? ui.snapshot.focus.id : null;
+        var before = landedOn;
+        landedOn = focusId;
+        if (focusId && focusId === returningTo) { returningTo = null; restoreScroll('needs'); return; }
+        if (!before || !focusId || before === focusId) return;
+        var detail = root.querySelector('.pn-detail');
+        if (detail && detail.getBoundingClientRect().top < 0) jumpTo(0);
+        return;
+      }
+      // One column: the detail takes the list's place, and closing it gives the list back where it was.
+      var key = openedKey();
+      var held = pushedFrom[ui.tab];
+      if (key && (!held || held.key !== key)) {
+        pushedFrom[ui.tab] = { key: key, y: held ? held.y : was };
+        var pane = root.querySelector('.pn-md-detail');
+        if (pane && pane.getBoundingClientRect().top < 0) jumpTo(0);
+      } else if (!key && held) {
+        delete pushedFrom[ui.tab];
+        jumpTo(held.y);
+      }
+    }
+
     var bootLeaving = false;
     function render() {
       // The first content after the cold start arrives as one move: the stage
@@ -2140,6 +2254,8 @@
           .map(function pair(k) { return '[' + k + '="' + (window.CSS && CSS.escape ? CSS.escape(active.getAttribute(k)) : active.getAttribute(k)) + '"]'; }).join('')
         : '';
       root.setAttribute('data-mode', ui.mode);
+      // Read before the swap: a shorter page clamps the scroll as soon as it is measured.
+      var wasAt = scrollY();
       if (ui.auth) {
         root.setAttribute('data-tone', 'none');
         root.innerHTML = signedOutHtml();
@@ -2150,6 +2266,9 @@
         root.setAttribute('data-tone', toneFor(ui.snapshot));
         root.innerHTML = ui.mode === 'thread' ? threadHtml(ui.snapshot) : globalHtml(ui.snapshot);
       }
+      landOnOpened(wasAt);
+      settleScroll();
+      queuePlace();
       showDelayedRead();
       root.setAttribute('aria-busy', ui.readState.phase === 'loading' || (!ui.snapshot && !ui.auth && ui.readState.phase !== 'failed') ? 'true' : 'false');
       applyEvidenceClamp(false);
@@ -2214,10 +2333,63 @@
     var TAB_NAMES = { needs: 'Needs you', work: 'Work', outputs: 'Outputs', goals: 'Goals', done: 'Done', start: 'Start' };
     // Where each tab was scrolled to, so coming back lands where you left.
     var scrollMemo = {};
-    function rememberScroll() { try { scrollMemo[ui.tab] = window.scrollY || window.pageYOffset || 0; } catch (_) { /* no scroll */ } }
+    function rememberScroll() { scrollMemo[ui.tab] = scrollY(); }
+    // A view that is still loading is too short to land in: keep the place until its rows arrive.
+    var scrollWanted = null;
     function restoreScroll(tab) {
       var y = scrollMemo[tab] || 0;
-      try { if (typeof window.scrollTo === 'function') window.scrollTo({ top: y, left: 0, behavior: 'instant' }); } catch (_) { try { window.scrollTo(0, y); } catch (__) { /* no scroll */ } }
+      jumpTo(y);
+      scrollWanted = y > 0 && Math.abs(scrollY() - y) > 2 ? { tab: tab, y: y, until: Date.now() + 8000 } : null;
+    }
+    function settleScroll() {
+      if (!scrollWanted) return;
+      if (scrollWanted.tab !== ui.tab || Date.now() > scrollWanted.until) { scrollWanted = null; return; }
+      jumpTo(scrollWanted.y);
+      if (Math.abs(scrollY() - scrollWanted.y) <= 2) scrollWanted = null;
+    }
+    ['wheel', 'touchstart', 'keydown'].forEach(function own(type) {
+      window.addEventListener(type, function taken() { scrollWanted = null; }, { passive: true });
+    });
+
+    // ── Where you were, across a re-created frame (panel-memory.js) ──
+    var Memory = isGallery ? null : window.OrgXPanelMemory;
+    var placeTimer = null;
+    var placeRestored = false;
+    function rememberPlace() {
+      window.clearTimeout(placeTimer);
+      placeTimer = null;
+      if (!Memory || !placeRestored || ui.mode !== 'global') return;
+      var scroll = Object.assign({}, scrollMemo);
+      scroll[ui.tab] = scrollWanted ? scrollWanted.y : scrollY();
+      Memory.save(ui, scroll);
+    }
+    function queuePlace() {
+      if (!Memory || placeTimer) return;
+      placeTimer = window.setTimeout(rememberPlace, 300);
+    }
+    window.addEventListener('scroll', queuePlace, { passive: true });
+    /** Once per frame, on the first good snapshot. A decision the chat asked for wins over the one left open. */
+    function restorePlace() {
+      if (placeRestored || !Memory || !ui.snapshot || ui.snapshot.state !== 'ok') return;
+      placeRestored = true;
+      if (ui.mode !== 'global') return;
+      var picked = ui.snapshot.selection || {};
+      ui.askedFor = picked.status === 'selected' && picked.requested_id || null;
+      var back = Memory.restore(ui, ui.snapshot, viewOrder(), { askedFor: ui.askedFor });
+      if (!back) return;
+      scrollMemo = back.scroll;
+      var tab = ui.tab;
+      later(function reopen() {
+        if (ui.auth || !ui.snapshot || ui.tab !== tab) return;
+        if (back.focus && !(ui.snapshot.focus && ui.snapshot.focus.id === back.focus)) {
+          returningTo = back.focus;
+          fetchSnapshot(back.focus, 'restore');
+        }
+        setTab(tab, true);
+        restoreScroll(tab);
+        if (tab === 'outputs' && ui.outSel) fetchOutputSummary(ui.outSel);
+        if (tab === 'done' && ui.receiptSel) { var open = ui.receiptSel; ui.receiptSel = null; openWorkReceipt(open); }
+      }, 0);
     }
     /** The tabs in order, then Start (opened from +, not a tab). */
     function viewOrder() {
@@ -2307,7 +2479,7 @@
       observeRead('history', 'range', R.callToolResult('orgx_panel_snapshot', { view: 'history', range: asked })).then(function onHistory(result) {
         if (gen !== ui.generation) return;
         var data = result && result.data;
-        if (isSnapshot(data)) accept(data, result.meta || null, 'refresh');
+        if (isSnapshot(data)) accept(data, result.meta || null, 'background');
         ui.history[asked] = data && data.history ? data.history : { status: 'unavailable', range: asked, items: [] };
         ui.historyPhase = 'ready';
         if (ui.doneRange === asked) render();
@@ -2367,7 +2539,7 @@
         if (gen !== ui.generation) return;
         if (receiptsInflight === range) receiptsInflight = null;
         var data = result && result.data;
-        if (isSnapshot(data)) accept(data, result.meta || null, 'refresh');
+        if (isSnapshot(data)) accept(data, result.meta || null, 'background');
         ui.receipts[range] = Receipts.normalizeList(data, receiptRangeQuery(range));
         rememberRows(ui.receipts[range]);
         adoptReceiptTokens(result && result.meta);
@@ -2384,6 +2556,7 @@
 
     function openWorkReceipt(id) {
       ui.receiptSel = !id || ui.receiptSel === id ? null : id;
+      ui.receiptFold = {};
       render();
       var open = ui.receiptSel;
       if (!open || ui.receiptDetail[open]) return;
@@ -2500,7 +2673,7 @@
           render();
           return;
         }
-        if (isSnapshot(data)) accept(data, result.meta || null, 'refresh');
+        if (isSnapshot(data)) accept(data, result.meta || null, 'background');
         ui.work = data && data.work ? data.work : { status: 'unavailable', items: [], total: 0 };
         ui.workPhase = 'ready';
         render();
@@ -2533,7 +2706,7 @@
       observeRead(key, ui.tab === key ? 'tab' : 'warm', R.callToolResult('orgx_panel_snapshot', { view: key })).then(function onView(result) {
         if (gen !== ui.generation) return;
         var data = result && result.data;
-        if (isSnapshot(data)) accept(data, result.meta || null, 'refresh');
+        if (isSnapshot(data)) accept(data, result.meta || null, 'background');
         ui[key] = data && data[key] ? data[key] : { status: 'unavailable', items: [], total: 0 };
         if (key === 'outputs') {
           var said = result && result.meta && result.meta[PREVIEW_META_KEY];
@@ -2596,6 +2769,77 @@
       });
     }
 
+    var WORK_ACT_TOOL = { retry: 'orgx_retry_work', cancel: 'orgx_cancel_work', resume: 'orgx_resume_work' };
+    var WORK_ACT_ASK = {
+      retry: 'Try this OrgX task again', cancel: 'Stop this OrgX task', resume: 'Resume this OrgX task',
+    };
+
+    /** OrgX's own reasons, one per line: its prefix goes, a bare machine code reads as words. */
+    function refusalReasons(error) {
+      var text = String((error && error.message) || '').trim();
+      if (!text || looksRaw(text) || /tool (?:request|execution) failed|temporarily unavailable/i.test(text)) {
+        return ['OrgX did not say why. Open the task in OrgX to see its state.'];
+      }
+      return text.replace(/^Dispatch (?:was blocked|failed):\s*/i, '').split(/;\s+/).slice(0, 5).map(function plain(r) {
+        var words = /^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(r) ? r.replace(/_/g, ' ') : r;
+        words = words.length > 240 ? words.slice(0, 239) + '…' : words;
+        return words.charAt(0).toUpperCase() + words.slice(1);
+      }).filter(Boolean);
+    }
+
+    /** True when the host, not OrgX, refused: an older tool copy, or a tool it will not let a widget call. */
+    function hostRefused(error) {
+      return staleTools(error) || errorKind(error) === 'tool_unavailable' ||
+        /not (?:widget[- ]?)?accessible|not allowed to call|not callable/i.test(String((error && error.message) || ''));
+    }
+
+    /**
+     * Try again, stop or resume one task. The person's press is the consent;
+     * stopping asks once more. A press keeps one idempotency key until OrgX
+     * answers, so pressing again after a lost connection cannot act twice.
+     */
+    function workAct(id, action) {
+      if (!id || (ui.workAct && ui.workAct.phase === 'sending')) return;
+      var prev = ui.workAct && ui.workAct.id === id ? ui.workAct : null;
+      if (action === 'keep') { ui.workAct = null; render(); focusFirst('[data-action="work-act"]'); return; }
+      if (action === 'cancel' && !(prev && prev.action === 'cancel' && (prev.phase === 'confirm' || prev.phase === 'failed'))) {
+        ui.workAct = { id: id, action: 'cancel', phase: 'confirm' };
+        render(); focusFirst('[data-action="work-act"][data-act="keep"]');
+        return;
+      }
+      if (!WORK_ACT_TOOL[action]) return;
+      var key = prev && prev.action === action && prev.unknown ? prev.key
+        : 'widget:' + action + ':' + id + ':' + (window.crypto && window.crypto.randomUUID ? window.crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+      ui.workAct = { id: id, action: action, phase: 'sending', key: key };
+      render();
+      var gen = ui.generation;
+      var settle = function (next, say) {
+        if (gen !== ui.generation || !ui.workAct || ui.workAct.key !== key) return;
+        ui.workAct = Object.assign({ id: id, action: action, key: key }, next);
+        render();
+        if (say) announce(say);
+        if (next.phase === 'done') later(function reread() { if (gen === ui.generation && ui.tab === 'work') fetchWork(); }, 2500);
+      };
+      if (isGallery) { later(function shown() { settle({ phase: 'done' }, 'Done.'); }, 500); return; }
+      var args = { level: 'task', id: id, idempotency_key: key };
+      var call = action === 'retry' ? R.callToolResult('orgx_retry_work', args)
+        : action === 'cancel' ? R.callToolResult('orgx_cancel_work', args) : R.callToolResult('orgx_resume_work', args);
+      call.then(function applied() {
+        settle({ phase: 'done' }, action === 'cancel' ? 'Stopped.' : 'OrgX started a new attempt.');
+      }, function refused(error) {
+        if (hostRefused(error) && Launch) {
+          // The chat can still do it: hand over the same request, named exactly.
+          var item = (workView().work || { items: [] }).items.filter(function same(i) { return i.id === id; })[0];
+          var ask = WORK_ACT_ASK[action] + ': “' + String(item ? item.title : 'task').slice(0, 120) + '” (task ' + id + '). If OrgX refuses, tell me exactly what is blocking it.';
+          sendSentence(ask, null, function handed(outcome) { settle({ phase: 'chat', outcome: outcome }, ''); });
+          return;
+        }
+        var lost = errorKind(error) === 'network';
+        var reasons = lost ? ['The connection dropped before OrgX answered. Pressing again is safe: it will not run twice.'] : refusalReasons(error);
+        settle({ phase: 'failed', reasons: reasons, unknown: lost }, 'OrgX could not do that. ' + reasons[0]);
+      });
+    }
+
     /** One receipt per settled decision this panel session (newest first). */
     function remember(id) {
       var r = ui.rulings[id];
@@ -2644,12 +2888,28 @@
     }
     window.addEventListener('resize', function onResize() { window.requestAnimationFrame(fitQuestion); });
 
+    /**
+     * A tab or live read answers for the decision that was open when it left.
+     * If the person has opened another since, that one stays: null when the
+     * read may replace it, else { id, changed } for the decision to keep.
+     */
+    function openedSince(prev, snapshot) {
+      if (!prev || !prev.focus || !prev.selection || prev.selection.status !== 'selected') return null;
+      if (snapshot.focus && snapshot.focus.id === prev.focus.id) return null;
+      var row = (snapshot.queue || []).filter(function same(d) { return d.id === prev.focus.id; })[0];
+      if (!row) return null;
+      return { id: row.id, changed: Boolean(row.version && row.version !== prev.focus.version) };
+    }
+
     function accept(snapshot, meta, source) {
       if (!isSnapshot(snapshot)) return false;
       var prev = ui.snapshot;
       var scopeChanged = prev && (prev.workspace && prev.workspace.id) !== (snapshot.workspace && snapshot.workspace.id);
       if (scopeChanged) { resetScope(); prev = null; }
       if (prev && Date.parse(snapshot.generated_at) < Date.parse(prev.generated_at)) return false;
+      var kept = source === 'background' ? openedSince(prev, snapshot) : null;
+      if (source === 'background') source = 'refresh';
+      if (kept) snapshot = Object.assign({}, snapshot, { focus: prev.focus, selection: prev.selection });
       if (prev && prev.focus && snapshot.focus && prev.focus.id === snapshot.focus.id &&
           prev.focus.version !== snapshot.focus.version && source === 'refresh') {
         ui.changedSince = clock(ui.syncedAt);
@@ -2685,7 +2945,20 @@
       // when it carries approval metadata of its own; a lesser read (the
       // background warm-up, a ledger list that happens to echo a snapshot)
       // leaves the tokens it did not come with alone.
-      if (source === 'host' ? meta !== undefined : Boolean(meta && meta[APPROVAL_META_KEY])) adoptTokens(meta);
+      if (source === 'host' ? meta !== undefined : Boolean(meta && meta[APPROVAL_META_KEY])) {
+        var token = kept && ui.tokens[kept.id];
+        var review = kept && ui.commandReviews[kept.id];
+        adoptTokens(meta);
+        if (kept) {
+          // What is on screen is what gets approved: its own token, or none once it has changed.
+          delete ui.tokens[kept.id];
+          delete ui.commandReviews[kept.id];
+          if (!kept.changed && token) ui.tokens[kept.id] = token;
+          if (!kept.changed && review) ui.commandReviews[kept.id] = review;
+        }
+      }
+      if (kept && kept.changed) scheduleLiveRefresh();
+      restorePlace();
       if (live) live.update(snapshot.live || null);
       Object.keys(ui.rulings).forEach(function prune(id) {
         var r = ui.rulings[id];
@@ -2771,6 +3044,7 @@
       ui.actionError = null;
       ui.limited = false;
       var s = ui.snapshot;
+      returningTo = null;
       if (s && s.focus && s.focus.id === id && ui.readState.phase === 'idle') { render(); return; }
       if (isGallery) {
         transition('detail', function showGallery() {
@@ -3072,7 +3346,10 @@
         }
         if (Object.prototype.hasOwnProperty.call(IN_ORGX_CODES, code)) {
           var reason = code === 'widget_approval_ineligible' ? String(details.reason || '') : IN_ORGX_CODES[code];
+          var resolvedReason = reason || 'lifecycle_required';
           eachCopy(id, function mark(copy) { copy.decide_in_orgx_reason = reason || copy.decide_in_orgx_reason || 'lifecycle_required'; });
+          ui.actionError = { id: id, message: decideInOrgxDetail(resolvedReason), refresh: false };
+          announce('Decide in OrgX: ' + decideInOrgxDetail(resolvedReason));
           render();
           return;
         }
@@ -3107,7 +3384,7 @@
         ui.rejectPicks[id] = optionId;
         if (!c.reject) return;
         if (!draftFor(item, 'reject').missing.length) { rule(id, 'reject'); return; }
-        ui.composer = { id: id, draft: '', focus: true, opener: id };
+        openComposer(id);
         render();
         return;
       }
@@ -3200,7 +3477,7 @@
           if (barState.on) focusFirst('textarea[data-bar-criterion="' + cssId(id) + '"]');
           break;
         }
-        case 'sendback': ui.composer = { id: id, draft: '', focus: true, opener: id }; ui.actionError = null; render(); break;
+        case 'sendback': openComposer(id); ui.actionError = null; render(); break;
         case 'cancel-sendback': closeComposer(); break;
         case 'submit-sendback': {
           var area = root.querySelector('textarea[data-reason="' + id + '"]');
@@ -3209,6 +3486,8 @@
           rule(id, 'reject');
           break;
         }
+        case 'step': selectDecision(id); break;
+        case 'queue-all': ui.queueAll = !ui.queueAll; keepScroll(render); focusFirst('[data-action="queue-all"]'); break;
         case 'evidence': toggleEvidence(!ui.evidenceOpen); break;
         case 'whole-q': ui.wholeQ = id; render(); focusFirst('#pk-q'); break;
         case 'choose': ui.listOpen = true; render(); focusFirst('.row-main'); break;
@@ -3236,9 +3515,12 @@
             focusFirst(ui.openReceipt ? '.pn-md-detail .md-close' : '[data-action="receipt"][aria-pressed]');
           });
           break;
+        case 'work-act': workAct(id, el.getAttribute('data-act')); break;
+        case 'receipt-fold': transition('expand', function fold() { ui.receiptFold[id] = !ui.receiptFold[id]; render(); }); break;
         case 'work-select':
           transition('detail', function openWork() {
             ui.workSel = !id || ui.workSel === id ? null : id;
+            if (!ui.workAct || ui.workAct.phase !== 'sending') ui.workAct = null;
             render();
             focusFirst(ui.workSel ? '.pn-md-detail .md-close' : '.wk-row');
           });
@@ -3388,7 +3670,7 @@
           var mode = el.getAttribute('data-mode');
           setTab('needs', true, function openThere() {
             selectDecision(id);
-            if (mode === 'sendback' && findItem(id) && tokenFor(id)) { ui.composer = { id: id, draft: '', focus: true, opener: id }; render(); }
+            if (mode === 'sendback' && findItem(id) && tokenFor(id)) { openComposer(id); render(); }
           });
           break;
         }
@@ -3433,7 +3715,7 @@
         // ── Needs you: levels, evidence detail, own answer, suggestions, numbers, bulk ──
         case 'ladder': transition('expand', function ladder() { ui.ladderOpen[id] = !ui.ladderOpen[id]; render(); focusFirst('[data-action="ladder"][data-id="' + cssId(id) + '"]'); if (ui.ladderOpen[id] && !ui.goals && ui.goalsPhase === 'idle') fetchGoals(); }); break;
         case 'ev-raw': ui.evidenceRaw = !ui.evidenceRaw; if (ui.evidenceRaw) ui.evidenceOpen = true; keepScroll(render); focusFirst('[data-action="ev-raw"]'); break;
-        case 'own-open': ui.composer = { id: id, draft: '', focus: true, opener: id, own: true }; ui.actionError = null; render(); break;
+        case 'own-open': openComposer(id, true); ui.actionError = null; render(); break;
         case 'q-suggest': {
           var sugItem = findItem(id);
           var sugChoices = sugItem ? choicesFor(sugItem) : null;
@@ -3494,7 +3776,7 @@
       var id = null;
       if (area.matches('textarea[data-reason]')) {
         id = area.getAttribute('data-reason');
-        if (ui.composer && ui.composer.id === id) ui.composer.draft = area.value;
+        if (ui.composer && ui.composer.id === id) { ui.composer.draft = area.value; ui.backDrafts[id] = area.value; }
         if (ui.fieldErrors[id] && ui.fieldErrors[id].field === 'reason') clearFieldError(id);
       } else if (area.matches('textarea[data-bar-criterion]')) {
         id = area.getAttribute('data-bar-criterion');
@@ -3524,6 +3806,7 @@
         var err = ui.fieldErrors[id];
         if (err && (err.field === field || (field === 'note' && err.field === 'reason'))) clearFieldError(id);
       }
+      queuePlace();
       if (id) syncFooter(id);
       if (area.matches('textarea[data-action="start-text"]')) {
         ui.startText = area.value;
@@ -3753,8 +4036,14 @@
       render();
       if (restore) focusFirst('[data-action="pop"][data-id="' + cssId(was) + '"]');
     }
+    function openComposer(id, own) {
+      ui.composer = { id: id, draft: ui.backDrafts[id] || '', focus: true, opener: id };
+      if (own) ui.composer.own = true;
+    }
     function closeComposer() {
       var opener = ui.composer && ui.composer.opener;
+      // Cancel is the person throwing the words away.
+      if (ui.composer) delete ui.backDrafts[ui.composer.id];
       ui.composer = null;
       render();
       var back = opener ? root.querySelector('[data-action="sendback"][data-id="' + opener + '"]') : null;
@@ -3847,6 +4136,7 @@
       closeWorkspaces(false);
     });
 
+    window.addEventListener('pagehide', rememberPlace);
     function dispose() {
       ui.generation += 1;
       delayedReads = {};
@@ -3861,7 +4151,7 @@
       ui.live = 'off'; ui.liveWork = null; ui.renderPending = false;
       inflight = null; pendingFocus = undefined; lastFocusRequest = null;
       ui.readState = { phase: 'idle' };
-      ui.tokens = {}; ui.commandReviews = {}; ui.receiptTokens = {}; ui.rulings = {}; ui.lastRuling = null; ui.composer = null;
+      ui.tokens = {}; ui.commandReviews = {}; ui.receiptTokens = {}; ui.rulings = {}; ui.lastRuling = null; ui.composer = null; ui.backDrafts = {}; ui.queueAll = false; landedOn = null; returningTo = null; pushedFrom = {}; scrollMemo = {};
       ui.selections = {}; ui.rejectPicks = {}; ui.answers = {}; ui.notes = {}; ui.fieldErrors = {};
       ui.forms = {}; ui.reviews = {}; ui.limitHits = {}; ui.remember = {};
       ui.actionError = null; ui.changedSince = null; ui.chatCannotDecide = false;
@@ -3876,7 +4166,7 @@
       ui.seenRows = null; ui.lastCounts = null;
       ui.outputs = null; ui.outputsPhase = 'idle'; ui.outSel = null; ui.outGoal = 'all'; ui.outPreviews = {}; ui.outDoorPending = {};
       ui.goals = null; ui.goalsPhase = 'idle'; ui.goalSel = null; ui.goalForm = { open: false, text: '', status: null }; ui.goalLinks = {}; ui.goalReasons = {};
-      ui.pop = null; ui.steer = null; ui.ladderOpen = {}; ui.evidenceRaw = false;
+      ui.pop = null; ui.steer = null; ui.workAct = null; ui.receiptFold = {}; ui.ladderOpen = {}; ui.evidenceRaw = false;
       ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; ui.bulkNotes = {};
       // A workspace change drops a pending bulk send: those decisions belong to the old scope.
       if (bulkTimer) { window.clearTimeout(bulkTimer); bulkTimer = null; }
@@ -4049,7 +4339,7 @@
       observeRead('snapshot', 'live', R.callToolResult('orgx_panel_snapshot', args)).then(function onLive(result) {
         if (gen !== ui.generation) return;
         var data = result && result.data;
-        if (accept(data, result.meta || null, 'refresh')) {
+        if (accept(data, result.meta || null, 'background')) {
           if (withWork) {
             ui.work = data.work || { status: 'unavailable', items: [], total: 0 };
             ui.workPhase = 'ready';
@@ -4115,7 +4405,7 @@
       onWork: onLiveWork,
       refreshArgs: currentReadArgs,
       onSnapshot: function onGrantRead(result) {
-        if (!result || !accept(result.data, result.meta || null, 'refresh')) return;
+        if (!result || !accept(result.data, result.meta || null, 'background')) return;
         if (result.data.work) { ui.work = result.data.work; ui.workPhase = 'ready'; }
         liveRender();
       },

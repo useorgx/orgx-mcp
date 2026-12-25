@@ -155,6 +155,7 @@ export const RECEIPT_OPERATION_TOOLS: readonly ReceiptOperationTool[] = [
 
 export interface ReceiptOperationContext {
   resolveDefaultList?: () => Promise<string | undefined>;
+  onAdmittedWorkspace?: (workspaceId: string) => void;
   workspaceId: string | null | undefined;
   request: (path: string, init: { method: 'GET' | 'POST'; body?: string }) => Promise<Record<string, unknown>>;
 }
@@ -289,6 +290,7 @@ export async function executeReceiptOperation(id: ReceiptOperationId, raw: Recor
       if (admitted.success && admitted.data) {
         workspaceId = admitted.data;
         defaultPage = page;
+        context.onAdmittedWorkspace?.(admitted.data);
       }
     } catch (error) {
       if (!(error instanceof OrgXApiError) || error.statusCode !== 400 ||

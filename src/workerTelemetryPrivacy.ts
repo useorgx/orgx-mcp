@@ -10,7 +10,7 @@ import { FLYWHEEL_TOOL_DEFINITIONS } from './flywheelTools';
 import { OAUTH_SCOPES_SUPPORTED } from './authorizationPolicy';
 import { MCP_ACTIVATION_MILESTONES } from './mcpActivationTracker';
 import { TOOL_PROFILE_NAMES } from './toolProfiles';
-import { OAUTH_JOURNEY_STAGES, OAUTH_JOURNEY_REASONS, OAUTH_REDIRECT_ROUTE_SEGMENTS } from './oauthJourneyContract';
+import { OAUTH_JOURNEY_STAGES, OAUTH_JOURNEY_REASONS, OAUTH_REDIRECT_ROUTE_SEGMENTS, OAUTH_CONNECTING_CLIENTS } from './oauthJourneyContract';
 import { DEPRECATED_TOOL_IDS } from './deprecatedTools';
 import {
   boundedMcpCompatibilityMappingId, boundedMcpCompatibilityToolId,
@@ -49,6 +49,8 @@ const clients = ['openai-mcp (Codex)', 'openai-mcp', 'codex', 'chatgpt', 'openai
 const enumProperties: Record<string, readonly string[]> = {
   stage: OAUTH_JOURNEY_STAGES,
   reason: OAUTH_JOURNEY_REASONS,
+  connecting_client: OAUTH_CONNECTING_CLIENTS,
+  agent_start_reason: ['plan_restricted', 'plan_unavailable', 'model_access_missing'],
   event_outcome: ['success', 'failure', 'attempt', 'unknown'],
   status: ['success', 'error'],
   tool_family: ['chatgpt', 'stream', 'plan_session', 'client_integration', 'bootstrap',
@@ -135,7 +137,7 @@ const booleanProperties = new Set([
   'provider_mismatch', 'routed',
   'legacy_tool_call',
   'mcp_response_observed',
-  'cold', 'warm', 'agent_picked', 'has_workspace',
+  'cold', 'warm', 'agent_picked', 'has_workspace', 'agent_start_allowed',
 ]);
 const uuidProperties = new Set(['request_id', 'session_id', 'run_id', 'workspace_id', 'initiative_id', 'request_uuid',
   'attempt_id', 'connection_id', 'event_id', 'pairing_attempt_id']);

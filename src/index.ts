@@ -1,6 +1,6 @@
 import { projectOnboardingContext } from './onboardingContext';
 import { projectChronicleOverview } from './reportOverview';
-import { projectExecutionReadiness } from './executionReadinessOutput';
+import { projectExecutionReadiness, readinessAnswer, summarizeExecutionReadiness } from './executionReadinessOutput';
 import { inspectRecommendedWork } from './recommendationContext';
 import { LegacyBatchCapabilityCache, runCompatibleLegacyBatch } from './legacyBatchCutover';
 import { artifactProofScope } from './artifactProofScope';
@@ -70,6 +70,9 @@ import { WIDGET_OPERATION_TOOLS } from './widgetOperations';
 import { getPublicOperationContract, getPublicOperationContracts } from './publicOperationContracts';
 import { capturePrivateOperations, separateOperationWidgetMeta, type PrivateOperation } from './operationRegistration';
 import { taskProofCompletionRequest } from './workflowCompletion';
+import { withApproval } from './workApproval';
+import { firstTaskFor, nextStepsFor, withNextTask, withNumberStep } from './nextTask';
+import { executeNumberUpdate, isNumberUpdate, saveFirstNumber } from './outcomeNumber';
 import {
   WIDGET_APPROVAL_META_KEY,
   WIDGET_APPROVAL_SOURCE_TOOLS,
@@ -112,7 +115,7 @@ import {
   getClaudeDirectoryToolContract,
 } from './claudeDirectoryTools';
 import { buildSearchDiagnosticsContext, handleSearchWidgetDiagnostics } from './searchWidgetDiagnostics';
-import { buildWidgetTelemetryContext, handleWidgetTelemetry, type WidgetTelemetryReport } from './widgetTelemetry';
+import { buildWidgetTelemetryContext, handleWidgetTelemetry, isAutomaticPanelRead, type WidgetTelemetryReport } from './widgetTelemetry';
 import type { PanelSnapshotObservation } from './panelSurface';
 import { claudeDirectoryHandler, withRequestToolProfile } from './requestToolProfile';
 import {
@@ -419,6 +422,7 @@ import {
   expandConsolidatedTool,
 } from './toolDefinitions';
 import { buildToolExecuteBody } from './toolExecuteBody';
+import { projectAgentSignals } from './agentSignals';
 import { createWidgetAssetReader } from './widgetAssetReader';
 import { VERIFIABLE_COMPLETION_ENTITY_TYPES } from './shared/entity';
 import { FLYWHEEL_TOOL_DEFINITIONS } from './flywheelTools';
@@ -436,6 +440,7 @@ import {
   toWidgetHtmlResourceUri,
 } from './widgetConfig';
 import { checkEdgeRateLimit } from './edgeRateLimit';
+import { createRequestAdmission, type RequestAdmission } from './requestAdmission';
 import { DEFAULT_SKILL_CATALOG } from './skillCatalog';
 import {
   SKILL_PROMPT_TEMPLATE_SAFETY_DESCRIPTION,
@@ -731,13 +736,31 @@ export class OrgXMcp extends McpAgent<
   Record<string, never>,
   OrgXMcpProps
 > {
+  private _cachedSessionContract?: SessionToolContract;
+  private _cachedStoredProps?: OrgXMcpProps;
+
+  private async loadSessionBindingState(): Promise<{
+    stored: SessionToolContract | undefined;
+    initialized: unknown;
+    previous: OrgXMcpProps | undefined;
+  }> {
+    const [stored, initialized, previous] = await Promise.all([
+      this._cachedSessionContract !== undefined
+        ? Promise.resolve(this._cachedSessionContract)
+        : this.ctx.storage.get<SessionToolContract>(SESSION_TOOL_CONTRACT_KEY),
+      this.getInitializeRequest(),
+      this._cachedStoredProps !== undefined
+        ? Promise.resolve(this._cachedStoredProps)
+        : this.ctx.storage.get<OrgXMcpProps>('props'),
+    ]);
+    if (stored) this._cachedSessionContract = stored;
+    if (previous) this._cachedStoredProps = previous;
+    return { stored, initialized, previous };
+  }
+
   /** The SDK persists props on every transport reconnect; keep discovery stable. */
   async updateProps(props?: OrgXMcpProps) {
-    const [stored, initialized, previous] = await Promise.all([
-      this.ctx.storage.get<SessionToolContract>(SESSION_TOOL_CONTRACT_KEY),
-      this.getInitializeRequest(),
-      this.ctx.storage.get<OrgXMcpProps>('props'),
-    ]);
+    const { stored, initialized, previous } = await this.loadSessionBindingState();
     if (previous?.userId) assertMcpSessionIdentity(previous.userId, props?.userId);
     if ((initialized || stored) && previous?.userId) assertMcpSessionGrant(previous, props ?? {});
     const binding = selectSessionToolContract({
@@ -747,15 +770,33 @@ export class OrgXMcp extends McpAgent<
     if (props?.toolProfileExplicit && stored && props.profile !== binding.profile) {
       throw new McpSessionProfileConflictError();
     }
-    if (!stored) await this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, binding);
-    await super.updateProps({ ...props, profile: binding.profile, operationContractVersion: binding.contract_version });
+    const nextProps: OrgXMcpProps = {
+      ...props,
+      profile: binding.profile,
+      operationContractVersion: binding.contract_version,
+    };
+    const contractWrite = !stored
+      ? this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, binding).then(() => {
+          this._cachedSessionContract = binding;
+        })
+      : undefined;
+    const propsChanged =
+      !previous || JSON.stringify(previous) !== JSON.stringify(nextProps);
+    if (propsChanged) {
+      await Promise.all([
+        contractWrite,
+        super.updateProps(nextProps).then(() => {
+          this._cachedStoredProps = nextProps;
+        }),
+      ]);
+    } else {
+      if (contractWrite) await contractWrite;
+      this.props = nextProps;
+    }
   }
   /** Trusted transport lookup; clients cannot choose another session's identity or profile. */
   async getSessionToolContract(authenticatedGrant: SessionAuthenticatedGrant): Promise<SessionToolContract | null> {
-    const [initialized, previous, stored] = await Promise.all([
-      this.getInitializeRequest(), this.ctx.storage.get<OrgXMcpProps>('props'),
-      this.ctx.storage.get<SessionToolContract>(SESSION_TOOL_CONTRACT_KEY),
-    ]);
+    const { initialized, previous, stored } = await this.loadSessionBindingState();
     // Native SSE never persists the SDK initializeRequest. Its existing actor
     // props still bind the session before any message can reach its warm registry.
     if (!initialized && !previous?.userId) return null;
@@ -767,9 +808,9 @@ export class OrgXMcp extends McpAgent<
       internalRun: previous.authSource === 'run_token',
     });
   }
-  // Initial McpServer — recreated in init() on each DO wake cycle
-  // because MCP SDK 1.26+ prevents reconnecting an already-connected instance.
-  server = createInstrumentedMcpServer();
+  // Initialized in init() on each DO wake cycle (MCP SDK 1.26+ prevents
+  // reconnecting an already-connected server instance).
+  server!: McpServer;
 
   // SQLite storage for persistent session auth (survives DO resets/deployments)
   // Note: Named sessionSql to avoid shadowing the base class's sql() tagged template method
@@ -1034,30 +1075,33 @@ export class OrgXMcp extends McpAgent<
             });
           }
 
-          // Mirror to DO storage so future loads work even if SQLite is unavailable.
-          try {
-            const now = Date.now();
-            await this.ctx.storage.put(
-              SESSION_AUTH_STORAGE_KEY,
-              toStoredSessionAuth(
-                {
-                  userId: this.sessionAuth.userId!,
-                  orgxUserId: this.sessionAuth.orgxUserId,
-                  scope: this.sessionAuth.scope,
-                  email: this.sessionAuth.email,
-                  authenticatedAt: this.sessionAuth.authenticatedAt,
-                },
-                now
+          // Mirror to DO storage in the background so cold DO wakes don't block
+          // on redundant KV writes when SQLite already has the canonical row.
+          const now = Date.now();
+          this.ctx?.waitUntil?.(
+            this.ctx.storage
+              .put(
+                SESSION_AUTH_STORAGE_KEY,
+                toStoredSessionAuth(
+                  {
+                    userId: this.sessionAuth.userId!,
+                    orgxUserId: this.sessionAuth.orgxUserId,
+                    scope: this.sessionAuth.scope,
+                    email: this.sessionAuth.email,
+                    authenticatedAt: this.sessionAuth.authenticatedAt,
+                  },
+                  now
+                )
               )
-            );
-          } catch (mirrorError) {
-            console.warn('[mcp:session] Failed to mirror auth to DO storage', {
-              error:
-                mirrorError instanceof Error
-                  ? mirrorError.message
-                  : String(mirrorError),
-            });
-          }
+              .catch((mirrorError) => {
+                console.warn('[mcp:session] Failed to mirror auth to DO storage', {
+                  error:
+                    mirrorError instanceof Error
+                      ? mirrorError.message
+                      : String(mirrorError),
+                });
+              })
+          );
           return;
         }
       }
@@ -1187,24 +1231,26 @@ export class OrgXMcp extends McpAgent<
             });
           }
 
-          // Mirror to DO storage.
-          try {
-            const now = Date.now();
-            await this.ctx.storage.put(
-              SESSION_CONTEXT_STORAGE_KEY,
-              toStoredSessionContext(this.sessionContext, now)
-            );
-          } catch (mirrorError) {
-            console.warn(
-              '[mcp:session] Failed to mirror context to DO storage',
-              {
-                error:
-                  mirrorError instanceof Error
-                    ? mirrorError.message
-                    : String(mirrorError),
-              }
-            );
-          }
+          // Mirror to DO storage in the background so cold DO wakes don't block.
+          const now = Date.now();
+          this.ctx?.waitUntil?.(
+            this.ctx.storage
+              .put(
+                SESSION_CONTEXT_STORAGE_KEY,
+                toStoredSessionContext(this.sessionContext, now)
+              )
+              .catch((mirrorError) => {
+                console.warn(
+                  '[mcp:session] Failed to mirror context to DO storage',
+                  {
+                    error:
+                      mirrorError instanceof Error
+                        ? mirrorError.message
+                        : String(mirrorError),
+                  }
+                );
+              })
+          );
           return;
         }
       }
@@ -1443,7 +1489,19 @@ export class OrgXMcp extends McpAgent<
    * lifecycle seam for streamable-HTTP sessions: there is no close event,
    * and the schedule survives DO hibernation as a storage alarm).
    */
+  private sessionFlushLastArmedAt = 0;
+
   private async armSessionSummaryFlush(): Promise<void> {
+    const now = Date.now();
+    // Avoid cancelling + recreating the DO schedule and writing storage on
+    // every rapid tool call; re-arm at most once per 30 seconds.
+    if (
+      this.sessionFlushScheduleId &&
+      now - this.sessionFlushLastArmedAt < 30_000
+    ) {
+      return;
+    }
+    this.sessionFlushLastArmedAt = now;
     try {
       if (this.sessionFlushScheduleId) {
         await this.cancelSchedule(this.sessionFlushScheduleId);
@@ -1459,6 +1517,7 @@ export class OrgXMcp extends McpAgent<
         schedule.id
       );
     } catch (error) {
+      this.sessionFlushLastArmedAt = 0;
       console.warn('[mcp:session-summary] Failed to arm idle flush', {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -1659,10 +1718,8 @@ export class OrgXMcp extends McpAgent<
   private async _doInit() {
     // RPC wake paths can load SDK props without onStart. Fresh initialization
     // is pure here; the real SDK updateProps path owns initial persistence.
-    const [storedContract, initializeRequest, previousProps] = await Promise.all([
-      this.ctx.storage.get<SessionToolContract>(SESSION_TOOL_CONTRACT_KEY),
-      this.getInitializeRequest(), this.ctx.storage.get<OrgXMcpProps>('props'),
-    ]);
+    const { stored: storedContract, initialized: initializeRequest, previous: previousProps } =
+      await this.loadSessionBindingState();
     if (previousProps?.userId) assertMcpSessionIdentity(previousProps.userId, this.props?.userId);
     if ((initializeRequest || storedContract) && previousProps?.userId) assertMcpSessionGrant(previousProps, this.props ?? {});
     const contract = selectSessionToolContract({
@@ -1670,11 +1727,16 @@ export class OrgXMcp extends McpAgent<
       requestedProfile: this.props?.profile,
       internalRun: this.props?.authSource === 'run_token',
     });
-    if (!storedContract && initializeRequest) await this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, contract);
+
     this.props = { ...this.props, profile: contract.profile, operationContractVersion: contract.contract_version };
 
     // Restore authenticated scope before constructing the wake's SDK server.
     await Promise.all([
+      !storedContract && initializeRequest
+        ? this.ctx.storage.put(SESSION_TOOL_CONTRACT_KEY, contract).then(() => {
+            this._cachedSessionContract = contract;
+          })
+        : undefined,
       this.loadSessionAuth(),
       this.loadSessionContext(),
       this.loadMcpActivationState(),
@@ -1742,6 +1804,7 @@ export class OrgXMcp extends McpAgent<
         ? this.props.initiative_id
         : undefined;
 
+    const initWrites: Promise<unknown>[] = [];
     // Persist the final scope once. Never publish an intermediate workspace
     // paired with the previous initiative during a dual-scope initialization.
     if ((propsWorkspaceId && propsWorkspaceId !== this.sessionContext.workspaceId) ||
@@ -1751,7 +1814,7 @@ export class OrgXMcp extends McpAgent<
         ...(propsWorkspaceId ? { workspaceId: propsWorkspaceId } : {}),
         ...(propsInitiativeId ? { initiativeId: propsInitiativeId } : {}),
       };
-      await this.saveSessionContext();
+      initWrites.push(this.saveSessionContext());
     }
 
     // Then, update from props if user authenticated with a new token
@@ -1789,7 +1852,7 @@ export class OrgXMcp extends McpAgent<
           email: this.props.email ?? this.sessionAuth.email, // prefer props email, preserve existing
           authenticatedAt: Date.now(),
         };
-        await this.saveSessionAuth();
+        initWrites.push(this.saveSessionAuth());
         if (!this.isDirectoryReviewProfile()) {
           console.info('[mcp:session] User authenticated, stored in session', {
             userId: this.props.userId,
@@ -1800,12 +1863,16 @@ export class OrgXMcp extends McpAgent<
       }
     }
 
+    // Overlap synchronous tool/resource/prompt registration with DO storage writes.
     this.registerTools();
     // A scoped run token (oxrun2) is granted tools by name and nothing else:
     // resources and prompts would read OrgX data outside that grant.
     if (!this.hasScopedRunToken()) {
       this.registerResources();
       this.registerPrompts();
+    }
+    if (initWrites.length > 0) {
+      await Promise.all(initWrites);
     }
   }
 
@@ -1840,6 +1907,8 @@ export class OrgXMcp extends McpAgent<
       this.sessionContext = {};
       this.sessionAuth = {};
       this.widgetDebugEvents = [];
+      this._cachedSessionContract = undefined;
+      this._cachedStoredProps = undefined;
       // Intentionally do not clear persisted session_auth/session_context here.
       // destroy() can be triggered during transport teardown and deploy cycles;
       // deleting persisted state forces unnecessary re-authentication.
@@ -2350,15 +2419,36 @@ export class OrgXMcp extends McpAgent<
    * caller should then surface a clear "pick a workspace" error rather than
    * silently guess and scaffold into the wrong place.
    */
+  private _inferredWorkspaceCache?: {
+    cacheKey: string;
+    workspace: { id: string; name: string | null };
+    expiresAt: number;
+  };
+
   private async inferSessionWorkspace(
     userId?: string | null,
     receiptList = false
   ): Promise<{ id: string; name: string | null } | null> {
+    const cacheKey = `${userId ?? ''}:${receiptList ? '1' : '0'}`;
+    if (
+      this._inferredWorkspaceCache &&
+      this._inferredWorkspaceCache.cacheKey === cacheKey &&
+      this._inferredWorkspaceCache.expiresAt > Date.now()
+    ) {
+      return this._inferredWorkspaceCache.workspace;
+    }
     // The personal API-key bootstrap cannot bind a signed service reader.
     // For receipt lists use the same scoped, unambiguous collection fallback.
     const appWorkspace = receiptList && this.env?.ORGX_INTERNAL_SECRET && userId && !this.delegationClaims().runId
       ? null : await this.fetchClientBootstrapWorkspace(userId);
-    if (appWorkspace) return appWorkspace;
+    if (appWorkspace) {
+      this._inferredWorkspaceCache = {
+        cacheKey,
+        workspace: appWorkspace,
+        expiresAt: Date.now() + 60_000,
+      };
+      return appWorkspace;
+    }
 
     try {
       const workspaces = await this.fetchEntityCollection({
@@ -2368,10 +2458,16 @@ export class OrgXMcp extends McpAgent<
       });
       const fallback = pickBootstrapWorkspaceFallback(workspaces);
       if (fallback?.workspaceId) {
-        return {
+        const resolved = {
           id: fallback.workspaceId,
           name: fallback.workspaceName ?? null,
         };
+        this._inferredWorkspaceCache = {
+          cacheKey,
+          workspace: resolved,
+          expiresAt: Date.now() + 60_000,
+        };
+        return resolved;
       }
     } catch (error) {
       console.warn('[mcp:workspace] inference fallback skipped', {
@@ -2558,25 +2654,37 @@ export class OrgXMcp extends McpAgent<
     };
   }
 
+  private _withOrgxDepth = 0;
+
   private async withOrgx(
     runner: () => Promise<CallToolResult>,
     toolId?: string,
     args?: Record<string, unknown>
   ): Promise<CallToolResult> {
+    const isNested = this._withOrgxDepth > 0;
+    this._withOrgxDepth += 1;
     try {
-      const result = await runner();
-      if (
+      const skipDecorations =
+        isNested ||
         this.isDirectoryReviewProfile() ||
-        this.isSubmittedInformationalToolExecution(toolId)
-      ) {
+        this.isSubmittedInformationalToolExecution(toolId);
+      const now = new Date().toISOString();
+      const shouldShowReentry =
+        !skipDecorations &&
+        shouldShowWelcomeBack({
+          state: this.mcpSessionReentryState,
+          now,
+        });
+      // Overlap the returning-session welcome-back pulse fetch with the tool
+      // call itself so returning sessions do not pay a serial HTTP hop.
+      const reentryBlockPromise = shouldShowReentry
+        ? this.buildWelcomeBackBlock(this.resolveUserId()).catch(() => null)
+        : null;
+      const result = await runner();
+      if (skipDecorations) {
         return result;
       }
 
-      const now = new Date().toISOString();
-      const shouldShowReentry = shouldShowWelcomeBack({
-        state: this.mcpSessionReentryState,
-        now,
-      });
       let leadingBlock:
         | {
             type: 'text';
@@ -2584,8 +2692,8 @@ export class OrgXMcp extends McpAgent<
           }
         | null = null;
 
-      if (shouldShowReentry) {
-        leadingBlock = await this.buildWelcomeBackBlock(this.resolveUserId());
+      if (reentryBlockPromise) {
+        leadingBlock = await reentryBlockPromise;
         this.mcpSessionReentryState = recordWelcomeBackShown(
           this.mcpSessionReentryState,
           now
@@ -2669,6 +2777,8 @@ export class OrgXMcp extends McpAgent<
         });
       }
       return this.toolError(message);
+    } finally {
+      this._withOrgxDepth = Math.max(0, this._withOrgxDepth - 1);
     }
   }
 
@@ -3188,7 +3298,8 @@ export class OrgXMcp extends McpAgent<
       const initiativeIds = new Set(scope.initiativeIds);
       const started = params.started;
       const workspace = started?.workspaceId === workspaceId ? started : undefined;
-      // A failed speculative read can still use the normal post-response budget.
+      // A speculative read that timed out or failed (resolved to null) must not
+      // trigger a second serial round-trip for the same query.
       const reuse = async (pending: Promise<Record<string, unknown>[] | null> | undefined,
         query: Parameters<OrgXMcp['fetchEntityCollection']>[0]) => {
         const key = buildEntityCollectionSearchParams(query).toString();
@@ -3196,9 +3307,13 @@ export class OrgXMcp extends McpAgent<
         if (Array.isArray(bundled) && bundled.every(row => row && typeof row === 'object' && !Array.isArray(row))) {
           return bundled as Record<string, unknown>[];
         }
-        const rows = pending && await pending;
+        if (pending !== undefined) {
+          const rows = await pending;
+          if (signal.aborted) return [];
+          return rows ?? [];
+        }
         if (signal.aborted) return [];
-        return rows ?? this.fetchEntityCollection(query);
+        return this.fetchEntityCollection(query);
       };
 
       const [initiativeRecords, workspaceRecords, tasks] = await Promise.all([
@@ -3414,7 +3529,7 @@ export class OrgXMcp extends McpAgent<
           { briefSources: true, relations: 0 },
           actor(userId())
         ),
-      inferWorkspace: () => this.inferSessionWorkspace(userId()),
+      inferWorkspace: () => this.inferSessionWorkspace(userId(), true),
       fetchPendingDecisions: async ({ workspaceId, limit }) => {
         const id = userId();
         const response = await callOrgxApiJson(
@@ -3577,10 +3692,13 @@ export class OrgXMcp extends McpAgent<
       run: (runner) => this.withOrgx(runner, 'orgx_panel_snapshot'),
       // UX telemetry: the widget posts bounded events back to this worker
       // with this grant; they land on the viewer the panel was read for.
+      // The read itself still records nothing. What a person presses is
+      // reported by the widget afterwards, except on the directory profile
+      // and for anyone who opted out.
       telemetryContext: ({ workspaceId }) =>
-        this.isDirectoryReviewProfile() || this.isSubmittedInformationalToolExecution('orgx_panel_snapshot')
+        this.isDirectoryReviewProfile() || this.props?.telemetryOptOut === true
           ? Promise.resolve(null)
-          : buildWidgetTelemetryContext(this.env, { widget: 'orgx-panel', userId: userId(), workspaceId }),
+          : buildWidgetTelemetryContext(this.env, { widget: 'orgx-panel', userId: this.props?.orgxUserId ?? userId(), workspaceId }),
       observe: (observation) => this.observePanelSnapshot(observation, userId()),
     };
   }
@@ -4111,8 +4229,9 @@ export class OrgXMcp extends McpAgent<
         // Context contributes only annotations. Keep proof authoritative and
         // never serialize two optional origin waits after a successful read.
         const input = { toolId, args: effectiveArgs, userId: resolvedUserId ?? null, data };
+        const signalsOnly = toolId === 'get_agent_status' && effectiveArgs.view === 'signals';
         const [enrichment, proof] = await Promise.all([
-          this.maybeEnrichWithRelatedContext({ ...input, message }),
+          signalsOnly ? { message, data } : this.maybeEnrichWithRelatedContext({ ...input, message }),
           this.maybeEnrichWithArtifactProof({ ...input, started, readout: result.readout }),
         ]);
         message = enrichment.message;
@@ -4190,6 +4309,13 @@ export class OrgXMcp extends McpAgent<
               : {};
           })(),
         });
+
+        // Signals are for machine readers. Do not construct widget blocks or
+        // issue a live grant. Authorization, metering and evidence ran above.
+        if (signalsOnly) {
+          const status = projectAgentSignals(data, effectiveArgs.workspace_id);
+          return { content: [{ type: 'text', text: status.message }], structuredContent: status };
+        }
 
         // A stream URL is a credential. Deliver it only in widget metadata.
         let liveGrant: Awaited<ReturnType<typeof buildStreamGrant>> = null;
@@ -4490,6 +4616,12 @@ export class OrgXMcp extends McpAgent<
           toolId === 'update_stream_progress' || isLifecycle ? 'POST' : 'GET';
 
         let response;
+        const streamActorOpts = {
+          userId: resolvedUserId,
+          userEmail: this.resolveUserEmail(),
+          ...this.delegationClaims(),
+          orgxUserId: this.resolveOrgxUserId(resolvedUserId),
+        };
         if (method === 'GET') {
           const url = new URL(endpoint, 'https://placeholder.com');
           if (args.initiative_id) {
@@ -4497,7 +4629,9 @@ export class OrgXMcp extends McpAgent<
           }
           response = await callOrgxApiJson(
             this.env,
-            `${endpoint}?${url.searchParams.toString()}`
+            `${endpoint}?${url.searchParams.toString()}`,
+            undefined,
+            streamActorOpts
           );
         } else {
           const body = isLifecycle
@@ -4522,14 +4656,12 @@ export class OrgXMcp extends McpAgent<
             },
             isLifecycle
               ? {
-                  userId: resolvedUserId,
-                  userEmail: this.resolveUserEmail(), ...this.delegationClaims(),
-                  orgxUserId: this.resolveOrgxUserId(resolvedUserId),
+                  ...streamActorOpts,
                   // Lifecycle transitions are not safe to replay against a
                   // second release/data plane. Surface primary failure instead.
                   allowFallback: false,
                 }
-              : undefined
+              : streamActorOpts
           );
         }
 
@@ -5110,6 +5242,9 @@ export class OrgXMcp extends McpAgent<
 
               const response = await callOrgxApiJson(this.env, url, fetchInit, {
                 userId: resolvedUserId,
+                userEmail: this.resolveUserEmail(),
+                ...this.delegationClaims(),
+                orgxUserId: this.resolveOrgxUserId(resolvedUserId),
               });
 
               const result = (await response.json()) as {
@@ -5155,6 +5290,14 @@ export class OrgXMcp extends McpAgent<
               const data = tool.id === 'check_execution_readiness'
                 ? projectExecutionReadiness(apiData)
                 : apiData;
+              if (tool.id === 'check_execution_readiness') {
+                const answer = readinessAnswer(data);
+                // capturePosthogEvent keeps the directory profile and opt-outs silent.
+                if (answer) this.capturePosthogEvent('mcp_readiness_answered', {
+                  distinctId: resolvedUserId ?? this.resolveAnonymousDistinctId(),
+                  properties: { tool_id: 'orgx_check_execution_readiness', ...answer },
+                });
+              }
               const enrichedData =
                 tool.id === 'classify_task_model'
                   ? {
@@ -5376,6 +5519,8 @@ export class OrgXMcp extends McpAgent<
           typeof data.complexity === 'string' ? ` (${data.complexity})` : '';
         return `🧭 ${formatRouteTaskEstimateSummary(estimate)}${complexity}`;
       }
+      case 'check_execution_readiness':
+        return summarizeExecutionReadiness(data);
       default:
         return JSON.stringify(data, null, 2);
     }
@@ -5667,10 +5812,18 @@ export class OrgXMcp extends McpAgent<
       }
     }
 
+    // The artifact create this flow starts with refuses a write that carries
+    // no Idempotency-Key. The caller's key makes a retry return the proof
+    // already attached; the compatibility surface has no key field, so each
+    // of its calls gets its own.
+    const proofIdempotencyKey =
+      firstString(args.idempotency_key) ??
+      `mcp:complete-with-proof:${crypto.randomUUID()}`;
     const flow = await executeCompleteWithProofFlow({
       entityType,
       entityId,
       attachPayload,
+      idempotencyKey: proofIdempotencyKey,
       completeBody: {
         note: args.note,
         reason: args.note,
@@ -5788,6 +5941,17 @@ export class OrgXMcp extends McpAgent<
               : null;
           let fetchedWorkspaceName: string | null = null;
           let bootstrapArgs = args;
+          // Overlap workspace name lookup with initiative lookup when both IDs are provided.
+          const prefetchedWorkspace =
+            requestedWorkspaceId &&
+            requestedInitiativeId &&
+            !this.isDirectoryReviewProfile()
+              ? this.fetchEntityRecord(
+                  'workspace',
+                  requestedWorkspaceId,
+                  resolvedUserId
+                ).catch(() => null)
+              : null;
           if (requestedInitiativeId) {
             const initiative = await this.fetchEntityRecord(
               'initiative',
@@ -5841,11 +6005,13 @@ export class OrgXMcp extends McpAgent<
             }
           }
           if (requestedWorkspaceId && !this.isDirectoryReviewProfile()) {
-            const workspace = await this.fetchEntityRecord(
-              'workspace',
-              requestedWorkspaceId,
-              resolvedUserId
-            );
+            const workspace = prefetchedWorkspace
+              ? await prefetchedWorkspace
+              : await this.fetchEntityRecord(
+                  'workspace',
+                  requestedWorkspaceId,
+                  resolvedUserId
+                );
             fetchedWorkspaceName =
               typeof workspace?.name === 'string'
                 ? workspace.name
@@ -6030,12 +6196,25 @@ export class OrgXMcp extends McpAgent<
               },
             });
           }
+          const inspectedWorkspace = (entity as Record<string, unknown>).workspace_id;
+          const nextSteps =
+            args.type === 'initiative'
+              ? await nextStepsFor({
+                  read: (path) => this.requestPublicOperation(path),
+                  initiativeId: String(args.id),
+                  workspaceId:
+                    typeof inspectedWorkspace === 'string'
+                      ? inspectedWorkspace
+                      : this.sessionContext.workspaceId,
+                })
+              : {};
           const payload = {
             _v2_tool: 'orgx_inspect',
             type: args.type,
             id: args.id,
             entity,
             context_pack,
+            ...nextSteps,
             ...(outputs ? { outputs } : {}),
             // One-entity card for the entity-card widget: status, facts, a
             // link to the web page, and a proof record where work carries one.
@@ -8272,9 +8451,26 @@ export class OrgXMcp extends McpAgent<
             method: request.method, ...(request.body ? { body: JSON.stringify(request.body) } : {}), ...(request.headers ? { headers: request.headers } : {}),
             signal: (extra as { signal?: AbortSignal } | undefined)?.signal,
           });
+          if (tool.id === 'orgx_create_initiative_hierarchy') {
+            const data = raw.data as Record<string, unknown> | undefined;
+            const initiativeId = typeof data?.initiativeId === 'string' ? data.initiativeId : null;
+            const workspaceId = (raw.meta as { workspaceId?: string | null } | undefined)?.workspaceId ?? undefined;
+            const notSaved = initiativeId && args.number !== undefined
+              ? await saveFirstNumber((path, init) => this.requestPublicOperation(path, init, { allowFallback: false }), {
+                  initiativeId, workspaceId, number: args.number, key: `${String(args.idempotency_key)}:number`,
+                })
+              : null;
+            const next = await nextStepsFor({ read: (path) => this.requestPublicOperation(path), initiativeId, workspaceId });
+            const number = notSaved ? { ...(next.number ?? { change: null, ask: null }), not_saved: notSaved } : next.number;
+            return directResult({ ...raw, data: { ...data, ...next, ...(number ? { number } : {}) } });
+          }
           return directResult(onboarding ? projectOnboardingContext(raw) : raw);
         }, tool.id, effective);
         const canonicalArgs = tool.toCanonicalArgs(effective);
+        if (tool.id === 'orgx_update_work' && isNumberUpdate(canonicalArgs)) return this.withOrgx(async () => {
+          const payload = await executeNumberUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }));
+          return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
+        }, tool.id, effective);
         if (tool.id === 'orgx_update_work' && (canonicalArgs.type === 'quality_bar' || canonicalArgs.type === 'workspace')) return this.withOrgx(async () => {
           const payload = await executeProfileWorkUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }));
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
@@ -8288,24 +8484,32 @@ export class OrgXMcp extends McpAgent<
         }, tool.id, effective);
         if (tool.id === 'orgx_complete_work_with_proof' && canonicalArgs.type === 'task') return this.withOrgx(async () => {
           const request = await taskProofCompletionRequest(canonicalArgs);
-          return directResult(await this.requestPublicOperation('/api/v1/workflows/complete-with-proof', {
+          const reported = await this.requestPublicOperation('/api/v1/workflows/complete-with-proof', {
             method: 'POST', body: JSON.stringify(request.body), headers: { 'Idempotency-Key': request.idempotencyKey },
           // Keyed proof writes can commit before the short primary deadline.
           // Keep their response and retries on the same canonical data plane.
-          }, { allowFallback: false }));
+          }, { allowFallback: false });
+          const read = (path: string) => this.requestPublicOperation(path);
+          return directResult(await withApproval(await withNumberStep(withNextTask(reported), read), read));
         }, tool.id, effective);
         if (tool.id === 'orgx_get_operation_status') {
           if (!canonicalArgs.kind && typeof canonicalArgs.operation_id === 'string' && ORGX_UUID_RE.test(canonicalArgs.operation_id)) {
-            // Opaque UUIDs from existing durable APIs remain useful. An
-            // untyped reference requires all read domains at the outer gate;
-            // each lookup also checks its own domain before reaching OrgX.
-            let missing: CallToolResult | undefined;
-            for (const kind of ['command', 'run', 'decision'] as const) {
-              const result = await this.executeChatGPTTool(tool.canonicalToolId, { kind, id: canonicalArgs.operation_id }, resolveWorkflowInvocationSecuritySchemes(tool.id, { kind }));
-              if (result.isError || result.structuredContent?.state !== 'not_found') return result;
-              missing = result;
-            }
-            return missing!;
+            // Opaque UUIDs from existing durable APIs remain useful. Probe
+            // command/run/decision concurrently while preserving priority order.
+            const kinds = ['command', 'run', 'decision'] as const;
+            const probes = await Promise.all(
+              kinds.map((kind) =>
+                this.executeChatGPTTool(
+                  tool.canonicalToolId,
+                  { kind, id: canonicalArgs.operation_id },
+                  resolveWorkflowInvocationSecuritySchemes(tool.id, { kind })
+                )
+              )
+            );
+            const matched = probes.find(
+              (result) => result.isError || result.structuredContent?.state !== 'not_found'
+            );
+            return matched ?? probes[probes.length - 1]!;
           }
           if (!canonicalArgs.kind || !canonicalArgs.id) return this.toolError('Supply a typed operation_id or kind and id.', { code: 'invalid_operation_reference', status: 400 });
           return this.executeChatGPTTool(tool.canonicalToolId, canonicalArgs, schemes);
@@ -8357,7 +8561,14 @@ export class OrgXMcp extends McpAgent<
           // Validation takes a document, not a workspace: no inference, no read.
           const needsWorkspace = tool.id !== 'orgx_validate_work_receipt';
           const actor = this.props?.userId ?? this.sessionAuth?.userId ?? null;
-          const infer = async () => (await this.inferSessionWorkspace(actor, tool.id === 'orgx_list_work_receipts'))?.id;
+          const infer = async () => {
+            const inferred = (await this.inferSessionWorkspace(actor, tool.id !== 'orgx_submit_work_receipt'))?.id;
+            if (inferred && !this.sessionContext?.workspaceId) {
+              this.sessionContext = { ...this.sessionContext, workspaceId: inferred };
+              this.ctx?.waitUntil?.(this.saveSessionContext().catch(() => undefined));
+            }
+            return inferred;
+          };
           const implicitList = tool.id === 'orgx_list_work_receipts' && !input.kind && (!input.view || input.view === 'receipts')
             && actor && this.env?.ORGX_INTERNAL_SECRET && !this.delegationClaims().runId;
           const workspaceId =
@@ -8367,9 +8578,24 @@ export class OrgXMcp extends McpAgent<
           const raw = await executeReceiptOperation(tool.id, input, {
             workspaceId,
             resolveDefaultList: implicitList ? infer : undefined,
+            onAdmittedWorkspace: (admittedId) => {
+              if (admittedId && !this.sessionContext?.workspaceId) {
+                this.sessionContext = { ...this.sessionContext, workspaceId: admittedId };
+                this.ctx?.waitUntil?.(this.saveSessionContext().catch(() => undefined));
+              }
+            },
             request: (path, init) => this.requestPublicOperation(
               tool.id === 'orgx_get_work_receipt' || tool.id === 'orgx_list_work_receipts' ? `${path}${path.includes('?') ? '&' : '?'}widget_meta=1` : path, init),
           });
+          if (
+            raw.ok === true &&
+            typeof raw.workspace_id === 'string' &&
+            raw.workspace_id &&
+            !this.sessionContext?.workspaceId
+          ) {
+            this.sessionContext = { ...this.sessionContext, workspaceId: raw.workspace_id };
+            this.ctx?.waitUntil?.(this.saveSessionContext().catch(() => undefined));
+          }
           const result = directResult(raw);
           if (tool.id !== 'orgx_list_work_receipts' || input.detail === 'full' || raw.ok !== true) return result;
           const rows = Array.isArray(raw.results) ? raw.results : Array.isArray(raw.items) ? raw.items : null;
@@ -9154,29 +9380,31 @@ export class OrgXMcp extends McpAgent<
             Array.isArray(result.data) &&
             result.data.length === 0
           ) {
-            for (const skill of DEFAULT_SKILL_CATALOG) {
-              try {
-                await callOrgxApiJson(
-                  this.env,
-                  '/api/entities',
-                  {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      type: 'skill',
-                      user_id: authUserId,
-                      ...skill,
-                    }),
-                  },
-                  { userId: authUserId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(authUserId) }
-                );
-              } catch (error) {
-                console.warn('[mcp] failed to seed default skill', {
-                  skill: skill.name,
-                  error:
-                    error instanceof Error ? error.message : String(error),
-                });
-              }
-            }
+            await Promise.allSettled(
+              DEFAULT_SKILL_CATALOG.map(async (skill) => {
+                try {
+                  await callOrgxApiJson(
+                    this.env,
+                    '/api/entities',
+                    {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        type: 'skill',
+                        user_id: authUserId,
+                        ...skill,
+                      }),
+                    },
+                    { userId: authUserId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(authUserId) }
+                  );
+                } catch (error) {
+                  console.warn('[mcp] failed to seed default skill', {
+                    skill: skill.name,
+                    error:
+                      error instanceof Error ? error.message : String(error),
+                  });
+                }
+              })
+            );
             result = await fetchEntities();
             seededDefaults = true;
           }
@@ -9747,7 +9975,14 @@ export class OrgXMcp extends McpAgent<
             // List available actions
             const response = await callOrgxApiJson(
               this.env,
-              `/api/entities/${args.type}/${args.id}/actions`
+              `/api/entities/${encodeURIComponent(args.type)}/${encodeURIComponent(args.id)}/actions`,
+              undefined,
+              {
+                userId: resolvedUserId,
+                userEmail: this.resolveUserEmail(),
+                ...this.delegationClaims(),
+                orgxUserId: this.resolveOrgxUserId(resolvedUserId),
+              }
             );
             const result = (await response.json()) as {
               current_status: string;
@@ -12254,6 +12489,22 @@ export class OrgXMcp extends McpAgent<
                   | Record<string, unknown>
                   | null,
               });
+              // The chat that made the initiative gets its first task, unless
+              // OrgX is about to run it.
+              const nextTask = await firstTaskFor({
+                read: async (path) => {
+                  const response = await callOrgxApiJson(this.env, path, undefined, {
+                    userId: scaffoldActorUserId ?? undefined,
+                    userEmail: this.resolveUserEmail(), ...this.delegationClaims(),
+                    orgxUserId: this.resolveOrgxUserId(scaffoldActorUserId ?? undefined),
+                  });
+                  return (await response.json()) as Record<string, unknown>;
+                },
+                initiativeId: createdInitiativeId,
+                workspaceId: effectiveCommandCenterId,
+                launching: launchAfterCreate,
+              });
+              telemetryTrace.mark('next_task');
               const replayedEntityCount = result.results.filter(
                 (entry) => entry.success && entry.skipped
               ).length;
@@ -12286,6 +12537,7 @@ export class OrgXMcp extends McpAgent<
                 dependencyEdges: materializedDependencies,
                 coordinationDependency,
                 firstAgentWork,
+                nextTask,
                 externalSync: external_sync,
                 benchmarkMetrics,
                 scaffoldStreamUrl: scaffold_stream_url,
@@ -12347,7 +12599,9 @@ export class OrgXMcp extends McpAgent<
 		              : '';
 
 		          const startAgentsHint =
-		            createdInitiativeId && (!launchAfterCreate || (launch && launch.ok === false))
+		            nextTask
+		              ? `\n\nNext: the first task is "${nextTask.title}". It can be done in this chat now; next_task has its checks and how to finish it.`
+		              : createdInitiativeId && (!launchAfterCreate || (launch && launch.ok === false))
 		              ? `\n\nNext: ${launch?.start_agents_hint ?? 'say "start agents" (or re-run launch) to begin automated execution.'}`
 		              : `\n\nNext: open the live view to watch progress. If agents don't start automatically, try: "start agents".`;
 
@@ -12893,8 +13147,9 @@ export class OrgXMcp extends McpAgent<
             Array.from({ length: workerCount }, () => worker())
           );
 
-          const succeeded = results.filter((r) => r?.success === true);
-          const failed = results.filter((r) => r?.success !== true);
+          const executed = results.filter((r): r is NonNullable<typeof r> => r != null);
+          const succeeded = executed.filter((r) => r.success === true);
+          const failed = executed.filter((r) => r.success !== true);
 
           // Build a compact summary. Group by action for readability.
           const actionCounts = new Map<string, number>();
@@ -13599,11 +13854,20 @@ export class OrgXMcp extends McpAgent<
                   undefined,
                   { userId: resolvedUserId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(resolvedUserId) }
                 );
-                const data = (await response.json()) as Record<string, number>;
+                const data = (await response.json()) as {
+                  initiatives_count?: number;
+                  active_agents?: number;
+                  pending_decisions?: number;
+                  stats?: {
+                    activeInitiatives?: number;
+                    runningAgents?: number;
+                    pendingDecisions?: number;
+                  };
+                };
                 wsStats = {
-                  initiatives: data.initiatives_count ?? 0,
-                  agents: data.active_agents ?? 0,
-                  pending_decisions: data.pending_decisions ?? 0,
+                  initiatives: data.stats?.activeInitiatives ?? data.initiatives_count ?? 0,
+                  agents: data.stats?.runningAgents ?? data.active_agents ?? 0,
+                  pending_decisions: data.stats?.pendingDecisions ?? data.pending_decisions ?? 0,
                 };
               } catch {
                 // Stats unavailable
@@ -14633,6 +14897,22 @@ export class OrgXMcp extends McpAgent<
             if (typeof args.session_id === 'string' && args.session_id) {
               briefParams.set('session_id', args.session_id);
             }
+            // Overlap optional attribution & workspace pulse enrichment with
+            // the primary morning brief read so they don't add a serial RTT.
+            const optionalEnrichmentPromise = withOptionalReadDeadline((signal) =>
+              Promise.all([
+                this.fetchOrgxJsonOrNull<Record<string, unknown>>(
+                  `/api/flywheel/attribution?workspace_id=${encodeURIComponent(wsId)}&period=30d`,
+                  resolvedUserId,
+                  signal
+                ),
+                this.fetchOrgxJsonOrNull<Record<string, unknown>>(
+                  `/api/v1/workspaces/${encodeURIComponent(wsId)}/dashboard/pulse`,
+                  resolvedUserId,
+                  signal
+                ),
+              ])
+            );
             let response: Response;
             try {
               response = await callOrgxApiJson(
@@ -14648,21 +14928,16 @@ export class OrgXMcp extends McpAgent<
                 }
               );
             } catch (error) {
+              void optionalEnrichmentPromise.catch(() => undefined);
               const mappedError = mapMorningBriefApiError(error, wsId);
               if (mappedError) return mappedError;
               throw error;
             }
-            const result = (await response.json()) as Record<string, unknown>;
-            const [outcomeAttribution, workspacePulse] = (await withOptionalReadDeadline((signal) => Promise.all([
-              this.fetchOrgxJsonOrNull<Record<string, unknown>>(
-                `/api/flywheel/attribution?workspace_id=${wsId}&period=30d`,
-                resolvedUserId, signal
-              ),
-              this.fetchOrgxJsonOrNull<Record<string, unknown>>(
-                `/api/v1/workspaces/${wsId}/dashboard/pulse`,
-                resolvedUserId, signal
-              ),
-            ]))) ?? [null, null];
+            const [result, enrichment] = await Promise.all([
+              response.json() as Promise<Record<string, unknown>>,
+              optionalEnrichmentPromise,
+            ]);
+            const [outcomeAttribution, workspacePulse] = enrichment ?? [null, null];
             const valueDashboard = buildMorningBriefValueDashboard({
               brief: result,
               outcomeAttribution,
@@ -14756,9 +15031,19 @@ export class OrgXMcp extends McpAgent<
           const wsId = (args.workspace_id as string) ?? this.sessionContext?.workspaceId;
           if (!wsId) return this.toolError('workspace_id required');
 
+          const learningParams = new URLSearchParams({
+            workspace_id: wsId,
+            limit: String(args.limit ?? 5),
+          });
+          if (typeof args.capability_key === 'string' && args.capability_key) {
+            learningParams.set('capability_key', args.capability_key);
+          }
+          if (Array.isArray(args.keywords) && args.keywords.length > 0) {
+            learningParams.set('keywords', args.keywords.join(','));
+          }
           const response = await callOrgxApiJson(
             this.env,
-            `/api/flywheel/learnings?workspace_id=${wsId}${args.capability_key ? `&capability_key=${args.capability_key}` : ''}&limit=${args.limit ?? 5}`,
+            `/api/flywheel/learnings?${learningParams.toString()}`,
             undefined,
             { userId: this.resolveUserId(), userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(this.resolveUserId()) }
           );
@@ -15764,6 +16049,29 @@ Steps:
 const sseHandler = OrgXMcp.serveSSE('/sse');
 const httpHandler = OrgXMcp.serve('/mcp');
 
+/**
+ * Hint newly created OrgXMcp Durable Objects into Western Europe (`weur`)
+ * next to the European OrgX API origin (`useorgx.com`), cutting ~600ms of
+ * transatlantic RTT from every tool API call without changing DO IDs.
+ */
+function withWeurMcpObject(env: Env): Env {
+  const ns = (env as Env & { MCP_OBJECT?: DurableObjectNamespace })?.MCP_OBJECT;
+  if (!ns || typeof ns !== 'object') return env;
+  const hinted = new Proxy(ns, {
+    get(target, prop, receiver) {
+      if (prop === 'get') {
+        return (
+          id: DurableObjectId,
+          options?: DurableObjectNamespaceGetDurableObjectOptions
+        ) => target.get(id, { locationHint: 'weur', ...options });
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  return { ...env, MCP_OBJECT: hinted } as Env;
+}
+
 function attachRequestSourceClient(
   request: Request,
   ctx: ExecutionContext
@@ -15780,22 +16088,26 @@ const rateLimitedHttpHandler = {
   async fetch(
     request: Request,
     env: Env,
-    ctx: ExecutionContext
+    ctx: ExecutionContext,
+    admission: RequestAdmission = createRequestAdmission()
   ): Promise<Response> {
     attachRequestSourceClient(request, ctx);
-    const rateLimit = await checkEdgeRateLimit(request, env);
+    const props = (ctx as unknown as { props?: OrgXMcpProps }).props;
+    const rateLimit = await admission(() =>
+      checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
     if (!rateLimit.allowed) {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
     }
 
+    const hintedEnv = withWeurMcpObject(env);
     try {
-      const response = await httpHandler.fetch(request, env, ctx);
+      const response = await httpHandler.fetch(request, hintedEnv, ctx);
       return withCorsAndHeaders(response, rateLimit.headers, request);
     } catch (error) {
       const recovery = await recoverDurableObjectTransportRequest(
         request,
         error,
-        (retryRequest) => httpHandler.fetch(retryRequest, env, ctx)
+        (retryRequest) => httpHandler.fetch(retryRequest, hintedEnv, ctx)
       );
       if (recovery.response) {
         console.warn(
@@ -15853,10 +16165,13 @@ const rateLimitedSseHandler = {
   async fetch(
     request: Request,
     env: Env,
-    ctx: ExecutionContext
+    ctx: ExecutionContext,
+    admission: RequestAdmission = createRequestAdmission()
   ): Promise<Response> {
     attachRequestSourceClient(request, ctx);
-    const rateLimit = await checkEdgeRateLimit(request, env);
+    const props = (ctx as unknown as { props?: OrgXMcpProps }).props;
+    const rateLimit = await admission(() =>
+      checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
     if (!rateLimit.allowed) {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
     }
@@ -15872,8 +16187,9 @@ const rateLimitedSseHandler = {
         headers: cloned.headers,
         body: cloned.body,
       });
+      const hintedEnv = withWeurMcpObject(env);
       try {
-        const response = await httpHandler.fetch(httpReq, env, ctx);
+        const response = await httpHandler.fetch(httpReq, hintedEnv, ctx);
         return withCorsAndHeaders(response, rateLimit.headers, httpReq);
       } catch (error) {
         Sentry.captureException(error, {
@@ -15890,7 +16206,7 @@ const rateLimitedSseHandler = {
     }
 
     // GET /sse → SSE transport (default behavior)
-    const resp = await sseHandler.fetch(request, env, ctx);
+    const resp = await sseHandler.fetch(request, withWeurMcpObject(env), ctx);
     return withCorsAndHeaders(
       withSseKeepAlive(resp),
       rateLimit.headers,
@@ -15906,11 +16222,15 @@ function observeVerifiedMcpTransport(handler: typeof profileAwareHttpHandler) {
   return {
     fetch(request: Request, env: Env, ctx: ExecutionContext) {
       const props = (ctx as ExecutionContext & { props?: OrgXMcpProps }).props;
+      // Overlap Upstash edge rate-limit check with the DO session contract
+      // preflight inside handleMcpRequest so they don't serialize on every call.
+      const admission = createRequestAdmission(request.method === 'OPTIONS' ? undefined :
+        checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
       return handleMcpRequest(request, env, ctx, handler, async () => ({
         userId: props?.userId, orgxUserId: props?.orgxUserId,
         pairingAttemptId: props?.pairingAttemptId, telemetryOptOut: props?.telemetryOptOut,
         scope: props?.scope, email: props?.email,
-      }));
+      }), admission);
     },
   };
 }
@@ -16011,6 +16331,7 @@ function errorKindOf(error: unknown): string {
 function forwardWidgetTelemetry(env: Env, ctx: ExecutionContext, report: WidgetTelemetryReport): void {
   const distinctId = report.subject ?? `mcp:${report.widget}`;
   for (const event of report.events) {
+    if (isAutomaticPanelRead(event)) continue;
     captureWorkerPosthogEvent({
       env, ctx, event: `mcp_${event.name}`, distinctId, serverVersion: MCP_SERVER_VERSION,
       properties: {
