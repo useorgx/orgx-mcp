@@ -45,6 +45,17 @@ describe('quality bar drafts and workspace profile through update work', () => {
       expect(() => validateProfileWorkUpdate({ type: 'workspace', id: ID, fields: bad })).toThrow();
   });
 
+  it('saves a correction as something OrgX checks from now on', async () => {
+    const rules = [{ statement: 'Never mention ad spend', about: 'Northbeam' }];
+    const saved = { saved: [{ key: 'said_1', ...rules[0] }], removed: [], not_found: [] };
+    const request = vi.fn().mockResolvedValue({ data: { workspace: { id: ID, name: 'OrgX', description: null }, rules: saved, ...retry, idempotent_replay: false } });
+    const result = await executeProfileWorkUpdate(args({ type: 'workspace', id: ID, fields: { rules } }), request);
+    expect(JSON.parse(request.mock.calls[0]?.[1].body)).toMatchObject({ rules, workspace_id: ID });
+    expect(result.data).toMatchObject({ rules: saved });
+    expect(result.message).toBe('OrgX will check this from now on for Northbeam: Never mention ad spend');
+    expect(() => args({ type: 'workspace', id: ID, fields: { rules: [{ statement: 'short' }] } })).toThrow();
+  });
+
   it('rejects publication, cross-type patches and non-content workspace fields before a request', () => {
     for (const input of [
       { ...bar, fields: { patches: [{ part: 'publish' }] } },

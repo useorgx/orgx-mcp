@@ -452,6 +452,28 @@
       }).join('');
     };
 
+    // A note the agent left is its own words, not proof: no tick, but its source still opens.
+    var noteRows = function (notes) {
+      if (!notes.length) return '';
+      return '<div class="sec"><p class="lbl">Agent’s ' + (notes.length === 1 ? 'note' : 'notes') + '</p><div class="rows" role="list">' + notes.slice(0, INLINE_EVIDENCE).map(function (note) {
+        var url = str(note.url);
+        return row({ status: 'unverified', label: str(note.label), href: url && linkable(url) ? url : '' });
+      }).join('') + '</div></div>';
+    };
+
+    // What the work had to do, with the agent's own mark for each. The label says whose mark it is.
+    var CRITERION = { met: ['met', 'Met'], unmet: ['fail', 'Not met'], not_met: ['fail', 'Not met'], failed: ['fail', 'Not met'] };
+    var criteriaRows = function (payload) {
+      var items = asArray(payload.criteria).filter(function (item) { return item && str(item.text); });
+      if (!items.length) return '';
+      var total = typeof payload.criteria_total === 'number' ? payload.criteria_total : items.length;
+      return '<div class="sec"><p class="lbl">What it had to do, as the agent marked it</p><div class="rows" role="list">' + items.slice(0, INLINE_EVIDENCE).map(function (item) {
+        var mark = CRITERION[str(item.status).toLowerCase()] || ['unverified', 'Not marked'];
+        // Only a checked result earns a tick; the agent's own "met" stays a claim.
+        return row({ status: mark[0] === 'met' ? 'unverified' : mark[0], label: str(item.text), value: mark[1] });
+      }).join('') + '</div>' + (total > INLINE_EVIDENCE ? '<p class="more">+' + (total - INLINE_EVIDENCE) + ' more in OrgX</p>' : '') + '</div>';
+    };
+
     var lastPayload = null;
     var currentAnchorUrl = window.OrgXLinks.workLedger();
 
@@ -508,12 +530,16 @@
         }).join('') + '</ol>' +
         '<h1 class="pk-q">' + escapeHtml(view.headline) + '</h1>' +
         (summaryLine ? '<div class="claim ox-markdown">' + window.OrgXMarkdown.render(summaryLine, { htmlAsText: true, linkAllowed: linkable }) + '</div>' : '') +
+        (str(payload.outcome_summary) && str(payload.outcome_summary) !== summaryLine
+          ? '<div class="sec"><p class="lbl">What came of it</p><div class="claim ox-markdown">' + window.OrgXMarkdown.render(str(payload.outcome_summary), { htmlAsText: true, linkAllowed: linkable }) + '</div></div>'
+          : '') +
         (proofCount
           ? '<div class="sec"><p class="lbl">Evidence</p><div class="rows" role="list">' + evidenceRows(view) + '</div>' +
             (folded ? '<button type="button" class="more-btn" data-evidence="all" aria-expanded="false">Show ' + folded + ' more</button>' : '') +
             ((showAllEvidence || !folded) && hidden ? '<p class="more">+' + plural(hidden, 'more piece', 'more pieces') + ' of evidence in OrgX</p>' : '') + '</div>'
           : '') +
-        (notes.length ? '<p class="note">Note: ' + escapeHtml(str(notes[0].label)) + '</p>' : '') +
+        noteRows(notes) +
+        criteriaRows(payload) +
         (view.gaps.length
           ? '<div class="sec"><p class="lbl">Before it counts as proof</p><div class="rows" role="list">' +
             view.gaps.map(function (gap) { return row({ status: gap.status, label: gap.label }); }).join('') + '</div></div>'

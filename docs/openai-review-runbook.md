@@ -83,6 +83,10 @@ workspace argument. Approve and Send back in the panel call
 the model never sees. The panel's Done tab also reads Work Ledger receipts
 (views `receipts` and `receipt`), and its "Your call" control records a
 person's call on a receipt's outcome through `orgx_widget_receipt_call`.
+Its Work tab lets a person try a stuck task again, stop it or resume it. Those
+presses call the existing `orgx_retry_work`, `orgx_cancel_work` and
+`orgx_resume_work` for one task, which is why those three are also
+`openai/widgetAccessible`. Stopping asks for confirmation first.
 
 `orgx_submit_work_receipt` imports the complete portable receipt and renders
 the Receipt widget (`ui://widget/proof-receipt.html`). Its result separates
@@ -114,7 +118,13 @@ OrgX and GitHub origins. No wildcard is permitted.
 
 The worker suppresses local session-context, activation/reentry, analytics,
 diagnostic, and success-log writes for these informational tool executions as
-defense in depth. That does not suppress documented upstream MCP allowance records
+defense in depth. Two things are recorded, as fixed labels and never as
+content. `orgx_check_execution_readiness` reports whether an agent can start
+and which of three reasons applies. The OrgX panel reports what a person does
+in it (opens, tab changes, approvals, starts, errors) through
+`POST /telemetry/widget`, using a signed grant from the snapshot result; the
+snapshot read itself records nothing. Neither applies to a connection that
+opted out of telemetry. The suppression also does not cover documented upstream MCP allowance records
 for the four non-read-only tools. The MCP framework may also persist protocol
 initialization and connection/session lifecycle state outside a tool
 invocation; this is not an endpoint-wide stateless guarantee.

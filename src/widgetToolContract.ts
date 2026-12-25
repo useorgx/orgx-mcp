@@ -75,12 +75,14 @@ export const WIDGET_TOOL_CALLS: Readonly<Record<string, readonly string[]>> =
     'initiative-pulse': [],
     'morning-brief': [],
     // Reads and a person's workspace selection are separate operations.
-    'orgx-panel': ['orgx_get_operation_status', 'orgx_get_work_receipt', 'orgx_list_work_receipts', 'orgx_panel_snapshot', 'orgx_widget_decide', 'orgx_widget_receipt_call', 'orgx_widget_select_workspace'],
+    // retry / cancel / resume: a person's press on one stuck task (Work).
+    'orgx-panel': ['orgx_cancel_work', 'orgx_get_operation_status', 'orgx_get_work_receipt', 'orgx_list_work_receipts', 'orgx_panel_snapshot', 'orgx_resume_work', 'orgx_retry_work', 'orgx_widget_decide', 'orgx_widget_receipt_call', 'orgx_widget_select_workspace'],
     'plan-session-live': ['orgx_get_operation_status', 'orgx_record_plan_edit'],
     'proof-receipt': [],
     // orgx_widget_decide: "Agree and launch" settles the Agree on done decision
-    // with its single-use approval token.
-    'scaffolded-initiative': ['orgx_get_operation_status', 'orgx_launch_initiative', 'orgx_widget_decide'],
+    // with its single-use approval token. orgx_widget_approve_artifact: Approve
+    // on finished work, with the artifact's own token.
+    'scaffolded-initiative': ['orgx_get_operation_status', 'orgx_launch_initiative', 'orgx_widget_approve_artifact', 'orgx_widget_decide'],
     'search-results': ['orgx_search'],
     'task-spawned': ['orgx_get_operation_status', 'orgx_inspect'],
     'work-ledger': ['orgx_get_operator_brief'],

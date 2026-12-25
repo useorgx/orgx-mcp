@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { nextTaskSchema } from './nextTask';
+import { numberStepSchema } from './outcomeNumber';
 import { jsonValueSchema } from './openaiOutputSchemas/shared';
 import { normalizeProofRevisionDescription, type ArtifactProofPredecessor } from './proofRevisionDescription';
 
@@ -7,6 +9,7 @@ export const WORKFLOW_COMPLETION_OUTPUT_SCHEMA = z.object({
   data: z.object({
     completed: z.boolean().optional(), state: z.string().optional(), proof_attached: z.boolean().optional(),
     artifact: detail.nullable().optional(), verification: detail.nullable().optional(), completion: detail.nullable().optional(),
+    work_check: detail.optional(), card: detail.optional(), approval: detail.optional(), next_task: nextTaskSchema.optional(), number: numberStepSchema.optional(),
     partial: z.boolean().optional(), error: z.union([z.string(), z.object({ code: z.string(), message: z.string() }).strict()]).optional(),
   }).catchall(jsonValueSchema),
   meta: z.object({ apiVersion: z.literal('1'), workspaceId: z.string().nullable(), implementation: z.enum(['core', 'compatibility']).optional() }).strict(),
@@ -40,6 +43,7 @@ export async function taskProofCompletionRequest(args: Record<string, unknown>) 
       ...(args.verification !== undefined ? { verification: args.verification } : {}),
       ...(args.quality_score !== undefined ? { quality_score: args.quality_score } : {}),
     } } : {}),
+    ...(args.check !== undefined ? { check: args.check } : {}),
     ...(args.note !== undefined ? { summary: args.note } : {}),
   };
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(body)));

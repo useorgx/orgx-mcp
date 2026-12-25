@@ -151,6 +151,12 @@ export const DISPATCH_CONTRACT_SHAPE = {
     .describe(
       'Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput.'
     ),
+  start_without_connections: z
+    .boolean()
+    .optional()
+    .describe(
+      'Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access.'
+    ),
   expected_artifacts: z
     .array(z.string())
     .optional()

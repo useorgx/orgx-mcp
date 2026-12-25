@@ -101,12 +101,15 @@
     // One word, with a mark whose shape says the same thing: the four-step trail lives in the detail.
     var word = stageWord(chain);
     var kind = chain[1].s === 'wait' ? 'wait' : chain[1].s === 'back' ? 'back' : word === 'Made' ? 'made' : 'on';
+    // "Made" is true of every row here, so the row only speaks when something more has happened.
+    if (word === 'Made') return '';
     return '<span class="oc-stage" title="' + esc(tip) + '"><span class="oc-stage-w" data-s="' + chain[1].s + '" data-k="' + kind + '"><i class="oc-stage-i" aria-hidden="true"></i>' + esc(word) + '</span></span>';
   }
 
+  function maker(name) { var V = global.OrgXPanelViews; return V && V.makerName ? V.makerName(name) : name || ''; }
   function rowHtml(o, on, idx) {
     var init = o.initiative_id && idx && idx[o.initiative_id] ? idx[o.initiative_id].title : '';
-    var meta = [o.made_by || '', o.made_at ? ago(o.made_at) : ''].filter(Boolean);
+    var meta = [maker(o.made_by), o.made_at ? ago(o.made_at) : ''].filter(Boolean);
     return '<li><button type="button" class="oc-row" data-action="out-select" data-id="' + esc(o.id) + '" aria-pressed="' + on + '">' +
       '<span class="oc-tile" data-fam="' + esc(o.family) + '">' + outIcon(o.type, 16) + '</span>' +
       '<span class="oc-main"><span class="oc-t">' + esc(o.title) + '</span><span class="oc-m">' +
@@ -177,7 +180,7 @@
     }) : '';
     return '<div class="md-card oc-detail" role="region" aria-label="Output">' + V().backHtml('out-select', 'Back to Outputs') +
       '<p class="md-kicker oc-kind"><span class="oc-chip">' + outIcon(o.type, 14) + esc(typeLabel(o)) + '</span>' +
-      (o.made_by ? '<span class="md-av">' + avatar(o.made_by) + '</span><span>' + esc(o.made_by) + '</span>' : '') + (o.made_at ? '<span>· ' + esc(ago(o.made_at)) + '</span>' : '') + '</p>' +
+      (o.made_by ? '<span class="md-av">' + avatar(o.made_by) + '</span><span>' + esc(maker(o.made_by)) + '</span>' : '') + (o.made_at ? '<span>· ' + esc(ago(o.made_at)) + '</span>' : '') + '</p>' +
       '<h3 class="md-title">' + esc(o.title) + '</h3>' + crumbs +
       frontDoor +
       '<ol class="oc-chain" aria-label="What happened">' + chain.map(function step(c) {
@@ -245,6 +248,8 @@
     var sel = every.filter(function f(o) { return o.id === opts.sel; })[0] || null;
     // Everything to review always shows; the rest comes a page at a time.
     var cap = Math.max(toReview.length, Math.max(1, opts.page || 1) * OUT_PAGE);
+    // A tap that reveals one or two rows is not worth asking for.
+    if (every.length - cap <= 3) cap = every.length;
     var ordered = every.slice(0, cap);
     if (sel && ordered.indexOf(sel) === -1) ordered.push(sel);
     var group = null;
