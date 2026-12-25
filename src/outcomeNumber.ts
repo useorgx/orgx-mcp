@@ -30,7 +30,7 @@ export const isNumberUpdate = (args: Row): boolean => row(args.fields)?.number !
 
 export function validateNumberUpdate(args: Row): void {
   if (args.type !== 'initiative') throw new Error('fields.number applies to type initiative only.');
-  z.string().uuid().parse(args.id);
+  z.string().guid().parse(args.id);
   initiativeNumberFields.parse(args.fields);
 }
 
@@ -101,7 +101,7 @@ export async function executeNumberUpdate(args: Row, request: Request) {
   validateNumberUpdate(args);
   const { raw, data } = await save(request, {
     initiativeId: String(args.id),
-    ...(args.workspace_id === undefined ? {} : { workspaceId: z.string().uuid().parse(args.workspace_id) }),
+    ...(args.workspace_id === undefined ? {} : { workspaceId: z.string().guid().parse(args.workspace_id) }),
     number: initiativeNumberFields.parse(args.fields).number,
     key: idempotencyKeySchema.parse(args.idempotency_key),
   });

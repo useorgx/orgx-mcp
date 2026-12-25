@@ -106,7 +106,7 @@ const rawOutputSchemas: Record<string, SourceOutputSchema> = {
   orgx_check_execution_readiness: WIDGET_OUTPUT_SCHEMAS.check_execution_readiness.extend(readinessTargetOutput),
   orgx_complete_work_with_proof: WORKFLOW_COMPLETION_OUTPUT_SCHEMA,
   orgx_open_artifact_review: z.object({
-    artifact: z.record(jsonValueSchema).nullable(),
+    artifact: z.record(z.string(), jsonValueSchema).nullable(),
     reviewContract: reviewContractSchema.nullable().optional(),
     reviewContractSource: z.enum(['canonical', 'entity_fallback']).optional(),
     available_actions: z.array(z.object({ id: z.enum(['approve', 'request_changes']) }).catchall(jsonValueSchema)).optional(),

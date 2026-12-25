@@ -7,16 +7,17 @@ import { callOrgxApiJson, OrgXApiError, type OrgxApiEnv } from './orgxApi';
 export const PREVIEW_RUN_BOOTSTRAP_TOOL_ID = 'orgx_preview_run_bootstrap';
 export const RUN_BOOTSTRAP_TOOL_ID = 'orgx_bootstrap_run';
 
-const uuid = z.string().uuid();
-const scopeId = uuid.transform((value) => value.toLowerCase());
+const uuid = z.string().guid();
+// A fresh schema per field: sharing one instance makes the tool listing emit $ref pointers between fields.
+const scopeId = () => z.string().guid().transform((value) => value.toLowerCase());
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const positiveCents = z.number().int().positive().safe();
 
 const scopeFields = {
-  workspace_id: scopeId.describe('Canonical workspace UUID'),
-  initiative_id: scopeId.describe('Initiative UUID containing the task'),
-  task_id: scopeId.describe('UUID of the one existing task to start'),
-  workstream_id: scopeId.optional().describe('Optional additional parent workstream constraint'),
+  workspace_id: scopeId().describe('Canonical workspace UUID'),
+  initiative_id: scopeId().describe('Initiative UUID containing the task'),
+  task_id: scopeId().describe('UUID of the one existing task to start'),
+  workstream_id: scopeId().optional().describe('Optional additional parent workstream constraint'),
   expected_aggregate_version: z.number().int().nonnegative().safe().describe('Current initiative aggregate version'),
   model_tier: z.enum(['standard', 'balanced', 'precision', 'local']).optional().describe('Model tier from the reviewed plan'),
   autonomy_ceiling: z.enum(['manual', 'gated', 'autopilot']).optional().describe('Optional lower autonomy ceiling'),
