@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-25T15:30:18.594Z",
-  "sourceHash": "0833028b291a6c40",
+  "generatedAt": "2026-12-25T15:25:12.322Z",
+  "sourceHash": "446b5fb19da1c7c4",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -281,23 +281,21 @@
             "description": "Canonical workspace UUID"
           },
           "initiative_id": {
-            "type": "string",
-            "format": "uuid",
+            "$ref": "#/properties/workspace_id",
             "description": "Initiative UUID containing the task"
           },
           "task_id": {
-            "type": "string",
-            "format": "uuid",
+            "$ref": "#/properties/workspace_id",
             "description": "UUID of the one existing task to start"
           },
           "workstream_id": {
-            "type": "string",
-            "format": "uuid",
+            "$ref": "#/properties/workspace_id",
             "description": "Optional additional parent workstream constraint"
           },
           "expected_aggregate_version": {
             "type": "integer",
-            "minimum": 0,
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
             "description": "Current initiative aggregate version"
           },
           "model_tier": {
@@ -340,6 +338,8 @@
           "cost_ceiling_cents": {
             "type": "integer",
             "exclusiveMinimum": 0,
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
             "description": "Explicit approved spend ceiling in US cents"
           },
           "cached_prefix_sha": {
@@ -412,23 +412,21 @@
             "description": "Canonical workspace UUID"
           },
           "initiative_id": {
-            "type": "string",
-            "format": "uuid",
+            "$ref": "#/properties/workspace_id",
             "description": "Initiative UUID containing the task"
           },
           "task_id": {
-            "type": "string",
-            "format": "uuid",
+            "$ref": "#/properties/workspace_id",
             "description": "UUID of the one existing task to start"
           },
           "workstream_id": {
-            "type": "string",
-            "format": "uuid",
+            "$ref": "#/properties/workspace_id",
             "description": "Optional additional parent workstream constraint"
           },
           "expected_aggregate_version": {
             "type": "integer",
-            "minimum": 0,
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
             "description": "Current initiative aggregate version"
           },
           "model_tier": {
@@ -466,6 +464,8 @@
           "cost_ceiling_cents": {
             "type": "integer",
             "exclusiveMinimum": 0,
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
             "description": "Optional spend ceiling for plan validation, in US cents"
           }
         },
@@ -16712,7 +16712,7 @@
               "signals"
             ],
             "default": "overview",
-            "description": "Signals returns advisory agent states and counts only. Overview includes compact artifact heads. Full includes artifact details."
+            "description": "Signals returns advisory agent states and counts only. Overview includes bounded task and artifact previews with observed counts and a full-read call. Full includes the detailed readout."
           }
         },
         "additionalProperties": false,
