@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-25T15:37:38.038Z",
-  "sourceHash": "ff7b56ef390bae78",
+  "generatedAt": "2026-12-25T15:45:09.774Z",
+  "sourceHash": "57021eb367056f84",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -16784,7 +16784,7 @@
               "signals"
             ],
             "default": "overview",
-            "description": "Signals returns advisory agent states and counts only. Overview includes compact artifact heads. Full includes artifact details."
+            "description": "Signals returns advisory agent states and counts only. Overview includes bounded task and artifact previews with observed counts and a full-read call. Full includes the detailed readout."
           }
         },
         "additionalProperties": false,

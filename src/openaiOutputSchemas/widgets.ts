@@ -602,6 +602,12 @@ export const WIDGET_OUTPUT_SCHEMAS = {
     .strict(),
   get_agent_status: z
     .object({
+      readout: z.object({ view: z.literal('overview'), details_call: z.object({
+        tool: z.literal('orgx_get_agent_status'), args: z.object({ view: z.literal('full'),
+          workspace_id: z.string().optional(), initiative_id: z.string().optional(), agent_id: z.string().optional(),
+          include_idle: z.boolean().optional(),
+        }).strict(),
+      }).strict() }).strict().optional(),
       agents: z.union([z.array(agentSchema), z.array(agentSignalSchema)]),
       summary: z.object({
         total: z.number().optional(),
