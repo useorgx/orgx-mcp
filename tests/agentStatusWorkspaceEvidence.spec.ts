@@ -1,35 +1,34 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-describe('agent status workspace evidence query', () => {
-  it('unions workspace artifacts even when initiative ids were discovered', () => {
-    const source = readFileSync('src/index.ts', 'utf8');
-    const workspaceUnion = source.indexOf(
-      "if (workspaceId && params.toolId === 'get_agent_status')"
-    );
-    const initiativeLookup = source.indexOf('if (initiativeIds.size > 0)');
+import { artifactProofScope } from '../src/artifactProofScope';
 
-    expect(initiativeLookup).toBeGreaterThan(-1);
-    expect(workspaceUnion).toBeGreaterThan(initiativeLookup);
-
-    const nextBranch = source.indexOf('} else if (', workspaceUnion);
-    const block = source.slice(workspaceUnion, nextBranch);
-    expect(block).toContain("type: 'artifact'");
-    expect(block).toContain('workspaceId');
-    expect(block).toContain('limit: 100');
-    expect(block).not.toContain('initiativeIds.size === 0');
-  });
-  it('makes durable reconciliation the final agent-status projection', () => {
-    const source = readFileSync('src/index.ts', 'utf8');
-    const proof = source.indexOf(
-      'enrichAgentStatusWithArtifacts(evidenceData, artifacts)'
-    );
-    const durable = source.indexOf(
-      'return enrichAgentStatusWithDurableEvidence(', proof
-    );
-
-    expect(proof).toBeGreaterThan(-1);
-    expect(durable).toBeGreaterThan(proof);
+describe('agent status workspace evidence scope', () => {
+  it('retains workspace scope and deduplicates initiative aliases in first-seen order', () => {
+    const scope = artifactProofScope({
+      toolId: 'get_agent_status',
+      args: { workspace_id: 'workspace', initiative_id: 'hint' },
+      sessionWorkspaceId: 'previous',
+      data: {
+        initiative_id: 'current',
+        agents: [
+          { initiative_id: ' current ', activeTasks: [{ initiativeId: 'task-parent' }] },
+          { workspace_initiative_id: 'legacy', tasks: [{ initiative_id: 'task-parent' }] },
+          { initiativeId: 'legacy', items: [{ initiative_id: 'extra' }] },
+        ],
+      },
+    });
+    expect(scope).toEqual({
+      workspaceId: 'workspace',
+      initiativeIds: ['current', 'task-parent', 'legacy', 'extra'],
+    });
   });
 
+  it('never expands a session workspace using metadata or malformed agent rows', () => {
+    const metadata = { initiative_id: 'foreign' };
+    const scope = artifactProofScope({
+      toolId: 'get_agent_status', args: {}, sessionWorkspaceId: 'workspace',
+      data: { agents: [null, [], { metadata, tasks: [false, { metadata, initiative_id: ' ' }] }] },
+    });
+    expect(scope).toEqual({ workspaceId: 'workspace', initiativeIds: [] });
+  });
 });

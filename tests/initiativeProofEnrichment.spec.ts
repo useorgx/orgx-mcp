@@ -46,18 +46,25 @@ describe('real worker initiative proof enrichment', () => {
     const data = { agents: [{ agent_id: 'engineering-agent', initiative_id: INIT, current_tasks: [{ task_id: TASK }] }] };
     const pending = instance.maybeEnrichWithArtifactProof({ toolId: 'get_agent_status', args: { view: 'overview' }, data, userId: 'authenticated-user' });
     const artifact = { id: 'proof', title: 'Legacy proof', version: 9, entity_type: 'task', entity_id: TASK, status: 'in_review' };
+    const additional = ['second', 'third', 'fourth'].map(id => ({ ...artifact, id }));
     try {
       await vi.advanceTimersByTimeAsync(800);
       expect([...releases.keys()].sort()).toEqual(['initiative', 'legacy', 'tasks']);
       expect(instance.fetchEntityCollection).toHaveBeenCalledWith({ type: 'task', userId: 'authenticated-user', workspaceId: WORKSTREAM, limit: 100, signal: expect.any(AbortSignal) });
+      expect(instance.fetchEntityCollection).toHaveBeenCalledWith({
+        type: 'artifact', userId: 'authenticated-user', limit: 100, signal: expect.any(AbortSignal),
+      });
     } finally {
-      releases.get('legacy')?.([artifact, { ...artifact, id: 'foreign', entity_id: 'foreign-task' }]);
+      releases.get('legacy')?.([artifact, ...additional, {
+        ...artifact, id: 'foreign', entity_id: 'foreign-task', agent_id: 'engineering-agent',
+      }]);
       releases.get('tasks')?.([{ id: TASK, title: 'Completed task', status: 'completed', assigned_agent_id: 'engineering-agent' }]);
       releases.get('initiative')?.([{ ...artifact, title: 'Older direct proof', version: 8 }]);
     }
     expect(await pending).toMatchObject({ agents: [{
-      completed_tasks: [{ id: TASK }], artifact_count: 1,
-      artifacts: [{ id: 'proof', title: 'Legacy proof', version: 9 }],
+      completed_tasks: [{ id: TASK }], artifact_count: 4,
+      proof_cards: [{ id: 'proof' }, { id: 'second' }, { id: 'third' }],
+      artifacts: [{ id: 'proof', title: 'Legacy proof', version: 9 }, ...additional],
     }] });
   });
 
