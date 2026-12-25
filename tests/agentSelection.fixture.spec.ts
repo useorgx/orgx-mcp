@@ -219,6 +219,17 @@ describe('current workflow selection fixtures', () => {
     expect(fixtures.length).toBeGreaterThanOrEqual(31);
     expect(new Set(fixtures.map(f => f.id)).size).toBe(fixtures.length);
   });
+  it('grounds dispatch targets and retry keys in the request', () => {
+    const dispatches = fixtures.filter(f => f.expected_tool === 'orgx_start_agent_task');
+    expect(dispatches.length).toBeGreaterThan(0);
+    for (const f of dispatches) {
+      for (const key of ['task_id', 'idempotency_key']) {
+        const value = f.expected_arguments?.[key];
+        expect(typeof value, `${f.id} must check ${key}`).toBe('string');
+        expect(f.prompt).toContain(value as string);
+      }
+    }
+  });
   it.each(fixtures)('$id uses public operations with valid arguments', (f) => {
     const tool = workflows.find(t => t.id === f.expected_tool);
     expect(tool).toBeDefined();
