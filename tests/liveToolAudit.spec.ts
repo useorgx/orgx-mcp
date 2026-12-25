@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { normalizeAgentStatusPayload } from '../src/agentStatusPayload';
+import { enrichAgentStatusWithDurableEvidence, normalizeAgentStatusPayload } from '../src/agentStatusPayload';
+import { enrichAgentStatusWithArtifacts } from '../src/widgetArtifactProof';
 import { buildMorningBriefValueDashboard } from '../src/morningBriefValue';
 import { installToolResultGuidanceWrapper } from '../src/toolResultRegistration';
 import { projectExecutionReadiness } from '../src/executionReadinessOutput';
@@ -125,5 +126,54 @@ describe('2026-09-21 live tool regressions', () => {
       primary_url: 'https://example.com/proof/0',
     });
     expect(JSON.stringify(result).length).toBeLessThan(10_000);
+  });
+});
+
+describe('Agent Status evidence reconciliation', () => {
+  it('reads owner fields once per evidence row, independent of fleet size', () => {
+    let reads = 0;
+    const tasks = Array.from({ length: 100 }, (_, i) => ({
+      id: `task-${i}`, status: 'blocked',
+      get assigned_agent_id() { reads++; return 'other'; },
+    }));
+    const artifacts = Array.from({ length: 100 }, (_, i) => ({
+      id: `artifact-${i}`,
+      get producer_id() { reads++; return 'other'; },
+    }));
+    const agents = Array.from({ length: 128 }, (_, i) => ({ agent_id: `agent-${i}` }));
+    const result = enrichAgentStatusWithDurableEvidence({ agents }, tasks, artifacts);
+    expect(result.agents).toHaveLength(agents.length);
+    expect(reads).toBe(tasks.length + artifacts.length);
+  });
+
+  it('keeps input order and counts a row once across aliases and task links', () => {
+    const data = { agents: [
+      { agent_id: 'design-agent', agent_name: 'Dana',
+        current_tasks: [{ id: 'T', status: 'stalled', stored_status: 'in_progress' }] },
+      { agent_id: 't' },
+    ] };
+    const task = { id: 'T', status: 'in_progress', metadata: { assignee: 'DANA' } };
+    const both = { id: 'both', task_id: 'T', metadata: { agent_name: 'Dana', agent_id: 'design-agent' } };
+    const artifacts = [
+      { id: 'by-task', entity_type: 'task', entity_id: 'T' },
+      { id: 'wrong-case', task_id: 't' },
+      both, both,
+      { id: 'by-domain', artifact_type: 'design.document' },
+      { id: 'widget-link', task_id: 'alternate', entity_type: 'task', entity_id: 'T' },
+    ];
+    const widget = enrichAgentStatusWithArtifacts(data, artifacts);
+    expect(widget.agents).toMatchObject([
+      { artifact_count: 4, artifacts: [{ id: 'by-task' }, { id: 'both' }, { id: 'both' }] },
+      { artifact_count: 0 },
+    ]);
+    const durable = enrichAgentStatusWithDurableEvidence(widget, [task], artifacts);
+    expect(durable.agents).toMatchObject([
+      { status: 'stalled', active_tasks: [], artifact_count: 4, latest_artifact: { id: 'by-task' },
+        artifacts: [{ id: 'by-task' }, { id: 'both' }, { id: 'both' }, { id: 'by-domain' }] },
+      { artifact_count: 0 },
+    ]);
+    expect(enrichAgentStatusWithDurableEvidence(data, [], []).agents).toMatchObject([
+      { artifact_count: 0 }, { artifact_count: 0 },
+    ]);
   });
 });
