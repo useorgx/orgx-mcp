@@ -152,8 +152,8 @@
     },
     "decisions": {
       "file": "public/widgets/decisions.html",
-      "bytes": 175938,
-      "hash": "c286e43e3cc5",
+      "bytes": 175971,
+      "hash": "4d5f85a5a630",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -499,8 +499,8 @@
     },
     "search-results": {
       "file": "public/widgets/search-results.html",
-      "bytes": 74397,
-      "hash": "e91b8f5c36ec",
+      "bytes": 74761,
+      "hash": "33fc85c63de2",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/kit/ox-elements-core.js",

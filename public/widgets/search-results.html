@@ -777,6 +777,7 @@
     var SEARCH_IN_FLIGHT_MAX_MS = Number(window.__ORGX_SEARCH_IN_FLIGHT_MAX_MS) || 60000;
     var HOST_POLL_MS = 1000;
     var loadingSettled = false;
+    var renderQueued = false;
     var bootError = '';
     var retrying = false;
     var bootTimeoutId = null;
@@ -793,11 +794,19 @@
       data = payload;
       bootError = '';
       loadMoreError = '';
-      isLoading = false;
       if (bootTimeoutId !== null) window.clearTimeout(bootTimeoutId);
       bootTimeoutId = null;
       stopHostPoll();
-      render();
+      // The host can publish the matching toolInput later in this turn.
+      // Read its filters and the latest result together before first paint.
+      if (renderQueued) return;
+      if (!isLoading) return render();
+      renderQueued = true;
+      Promise.resolve().then(function() {
+        renderQueued = false;
+        isLoading = false;
+        render();
+      });
     };
     var isCompleteSearchPayload = function(payload) {
       return !!payload && typeof payload === 'object' && !Array.isArray(payload) &&

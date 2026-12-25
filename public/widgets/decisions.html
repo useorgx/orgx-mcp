@@ -2963,8 +2963,8 @@
       const paginated = all.slice(startIdx, startIdx + itemsPerPage);
       const current = paginated[0];
 
-      // Animate only when the card changes; reopening the composer re-renders in place.
-      const activeDirection = lastRenderedId === current.id ? 'still' : pageDirection;
+      // Keep the first card and its controls stationary. Animate only a switch between cards.
+      const activeDirection = lastRenderedId === null || lastRenderedId === current.id ? 'still' : pageDirection;
       lastRenderedId = current.id;
       pageDirection = 'forward';
 
