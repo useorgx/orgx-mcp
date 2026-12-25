@@ -10,9 +10,27 @@
     },
     {
       "id": "scaffold-roadmap-vague",
-      "prompt": "Create the approved project hierarchy, including the workstreams and milestones, without assigning any agents.",
+      "prompt": "Create the approved hierarchy for initiative “Docs” with one workstream named “Guides” and its milestone “Publish”. Do not assign an agent. Use retry key docs-approved-17.",
       "expected_tool": "orgx_create_initiative_hierarchy",
-      "forbidden_tool": "orgx_start_agent_task"
+      "forbidden_tool": "orgx_start_agent_task",
+      "expected_arguments": {
+        "plan": {
+          "initiative": {
+            "title": "Docs"
+          },
+          "workstreams": [
+            {
+              "name": "Guides",
+              "milestones": [
+                {
+                  "title": "Publish"
+                }
+              ]
+            }
+          ]
+        },
+        "idempotency_key": "docs-approved-17"
+      }
     },
     {
       "id": "single-task-create",
@@ -165,13 +183,13 @@
     },
     {
       "id": "spawn-agent",
-      "prompt": "Have an engineering agent start existing task 6ba7b810-f459-4550-9010-cd47004996b9 to draft the migration runbook. Use idempotency key eval-spawn-agent.",
+      "prompt": "Start an engineering agent on existing task d20ecc5a-f92a-4aeb-8c4d-a765fe5fa0ff to draft a migration runbook. Use retry key runbook-start-17.",
       "expected_tool": "orgx_start_agent_task",
       "forbidden_tool": "orgx_estimate_agent_task",
       "expected_arguments": {
-        "task_id": "6ba7b810-f459-4550-9010-cd47004996b9",
+        "task_id": "d20ecc5a-f92a-4aeb-8c4d-a765fe5fa0ff",
         "agent_type": "engineering",
-        "idempotency_key": "eval-spawn-agent"
+        "idempotency_key": "runbook-start-17"
       }
     },
     {
@@ -253,9 +271,12 @@
     },
     {
       "id": "next-action-suggestion",
-      "prompt": "What should the agent do next on the platform initiative?",
+      "prompt": "What should the agent do next on the platform initiative? Its initiative_id is 50429a14-a900-4ff2-9f24-d066b27cf984.",
       "expected_tool": "orgx_get_next_actions",
-      "forbidden_tool": "orgx_start_agent_task"
+      "forbidden_tool": "orgx_start_agent_task",
+      "expected_arguments": {
+        "initiative_id": "50429a14-a900-4ff2-9f24-d066b27cf984"
+      }
     },
     {
       "id": "update-entity-field",
@@ -304,6 +325,32 @@
       "prompt": "Which work receipts need a human decision?",
       "expected_tool": "orgx_get_receipt_review_queue",
       "forbidden_tool": "orgx_submit_work_receipt"
+    },
+    {
+      "id": "hierarchy-needs-draft",
+      "prompt": "I want to create the project hierarchy from the latest active planning draft. Read that draft first so I can check the milestones before we commit.",
+      "expected_tool": "orgx_read_plan",
+      "forbidden_tool": "orgx_create_initiative_hierarchy"
+    },
+    {
+      "id": "spawn-needs-task-id",
+      "prompt": "Start an engineering agent on the existing task titled “Migration runbook”. I don’t know its task ID. Find the matching task before dispatch.",
+      "expected_tool": "orgx_search",
+      "forbidden_tool": "orgx_start_agent_task",
+      "expected_arguments": {
+        "type": "task",
+        "query": "Migration runbook"
+      }
+    },
+    {
+      "id": "next-action-needs-initiative-id",
+      "prompt": "What should the agent do next on the platform initiative? I do not have its ID. Find the initiative named “platform” first.",
+      "expected_tool": "orgx_search",
+      "forbidden_tool": "orgx_get_next_actions",
+      "expected_arguments": {
+        "type": "initiative",
+        "query": "platform"
+      }
     }
   ]
 }
