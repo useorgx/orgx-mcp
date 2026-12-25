@@ -440,7 +440,9 @@ async function mapConcurrent(items, concurrency, worker) {
 function summarizeRuns(runs) {
   const completed = runs.filter((run) => !run.error);
   const selected = completed.filter((run) => run.selected_tool);
-  const expected = completed.filter((run) => run.expected_selected && run.arguments_valid);
+  const correctCall = (run) =>
+    run.expected_selected && run.arguments_valid && run.expected_arguments_match !== false;
+  const expected = completed.filter(correctCall);
   const latencies = completed.map((run) => run.latency_ms).filter(Number.isFinite);
   const providerCalls = runs.reduce((sum, run) => sum + run.provider_attempts, 0);
   const groups = new Map();
@@ -461,9 +463,7 @@ function summarizeRuns(runs) {
     const [dominantTool, dominantCount = 0] = [...counts.entries()].sort(
       (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
     )[0] ?? [null, 0];
-    const firstSuccess = fixtureRuns.findIndex(
-      (run) => run.expected_selected && run.arguments_valid
-    );
+    const firstSuccess = fixtureRuns.findIndex(correctCall);
     return {
       provider,
       fixture_id: fixtureId,
@@ -488,7 +488,7 @@ function summarizeRuns(runs) {
         (run) => run.expected_arguments_match !== null
       )
         ? round(
-            successfulRuns.filter((run) => run.expected_arguments_match === true).length /
+            successfulRuns.filter((run) => run.expected_arguments_match === true && correctCall(run)).length /
               successfulRuns.filter((run) => run.expected_arguments_match !== null).length
           )
         : null,
@@ -551,7 +551,12 @@ export async function runSelectionSuite({
   if (!Array.isArray(providers) || providers.length === 0) {
     throw new Error('runSelectionSuite requires at least one provider adapter.');
   }
-  const toolsByName = new Map(tools.map((tool) => [tool.name, tool]));
+  // App-only callbacks travel over tools/list but are hidden from model adapters.
+  const visibleTools = tools.filter((tool) => {
+    const visibility = tool._meta?.ui?.visibility;
+    return visibility == null || (Array.isArray(visibility) && visibility.includes('model'));
+  });
+  const toolsByName = new Map(visibleTools.map((tool) => [tool.name, tool]));
   const missing = fixtures.flatMap((fixture) =>
     [fixture.expected_tool, fixture.forbidden_tool]
       .filter((name) => !toolsByName.has(name))
@@ -574,7 +579,7 @@ export async function runSelectionSuite({
 
   const runs = await mapConcurrent(jobs, concurrency, async ({ provider, fixture, runIndex }) => {
     try {
-      const result = await provider.select({ prompt: fixture.prompt, tools });
+      const result = await provider.select({ prompt: fixture.prompt, tools: visibleTools });
       const selectedTool = result.selected_tool;
       const selectedDefinition = toolsByName.get(selectedTool);
       const argumentErrors = selectedDefinition
@@ -633,8 +638,8 @@ export async function runSelectionSuite({
     generated_at: new Date().toISOString(),
     profile,
     manifest: {
-      tool_count: tools.length,
-      tool_ids: tools.map((tool) => tool.name).sort(),
+      tool_count: visibleTools.length,
+      tool_ids: visibleTools.map((tool) => tool.name).sort(),
       ...manifest,
     },
     providers: providers.map((provider) => ({
@@ -645,6 +650,12 @@ export async function runSelectionSuite({
     metrics: summarizeRuns(runs),
     runs,
   };
+}
+
+export function selectionFixtureFile(profile = 'v2') {
+  return ['v2', 'chatgpt', 'claude-directory', 'extended'].includes(profile)
+    ? 'workflowIntents.json'
+    : 'agentIntents.json';
 }
 
 export function fixturesForProfile(fixtures, profile) {
@@ -663,6 +674,7 @@ export function evaluateSelectionThresholds(
   } = {}
 ) {
   const failures = [];
+  if (!report.metrics?.fixtures?.length) failures.push('No agent selection fixtures were scored');
   for (const fixture of report.metrics?.fixtures ?? []) {
     if (fixture.completed_runs === 0) {
       failures.push(`${fixture.provider}/${fixture.fixture_id}: no completed runs`);
@@ -676,6 +688,13 @@ export function evaluateSelectionThresholds(
     if (fixture.forbidden_tool_rate >= forbiddenToolRate) {
       failures.push(
         `${fixture.provider}/${fixture.fixture_id}: forbidden_tool_rate=${fixture.forbidden_tool_rate}`
+      );
+    }
+    // A schema-valid call can still name a different decision or receipt.
+    if (fixture.expected_arguments_match_rate != null &&
+        fixture.expected_arguments_match_rate < expectedToolRate) {
+      failures.push(
+        `${fixture.provider}/${fixture.fixture_id}: expected_arguments_match_rate=${fixture.expected_arguments_match_rate}`
       );
     }
     if (fixture.argument_validity_rate < argumentValidityRate) {

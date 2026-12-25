@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve as resolvePath } from 'node:path';
 import { z } from 'zod';
+import { selectionFixtureFile } from '../scripts/agent-selection-runner.mjs';
+import { WORKFLOW_TOOL_ADAPTERS } from '../src/workflowTools';
+import { RECEIPT_OPERATION_TOOLS } from '../src/receiptOperationTools';
 
 import {
   CHATGPT_TOOL_DEFINITIONS,
@@ -49,9 +52,9 @@ interface FixtureFile {
   fixtures: IntentFixture[];
 }
 
-function loadFixtures(): FixtureFile {
+function loadFixtures(file = 'agentIntents.json'): FixtureFile {
   const here = dirname(fileURLToPath(import.meta.url));
-  const path = resolvePath(here, 'fixtures', 'agentIntents.json');
+  const path = resolvePath(here, 'fixtures', file);
   return JSON.parse(readFileSync(path, 'utf8')) as FixtureFile;
 }
 
@@ -206,6 +209,25 @@ describe('agent selection fixtures (validation, free)', () => {
   });
 });
 
+describe('current workflow selection fixtures', () => {
+  const workflows = [...WORKFLOW_TOOL_ADAPTERS, ...RECEIPT_OPERATION_TOOLS];
+  const { fixtures } = loadFixtures(selectionFixtureFile());
+  it('keeps compatibility profiles separate from the current operation catalog', () => {
+    expect(selectionFixtureFile('legacy')).toBe('agentIntents.json');
+    expect(selectionFixtureFile('chatgpt')).toBe(selectionFixtureFile());
+    expect(selectionFixtureFile('claude-directory')).toBe(selectionFixtureFile());
+    expect(fixtures.length).toBeGreaterThanOrEqual(31);
+    expect(new Set(fixtures.map(f => f.id)).size).toBe(fixtures.length);
+  });
+  it.each(fixtures)('$id uses public operations with valid arguments', (f) => {
+    const tool = workflows.find(t => t.id === f.expected_tool);
+    expect(tool).toBeDefined();
+    expect(f.expected_tool).not.toBe(f.forbidden_tool);
+    expect(workflows.some(t => t.id === f.forbidden_tool)).toBe(true);
+    if (f.expected_arguments) z.object(tool!.inputSchema).strict().parse(f.expected_arguments);
+  });
+});
+
 describe.skipIf(process.env.RUN_AGENT_SELECTION_TESTS !== '1')(
   'agent selection fixtures (live, gated by RUN_AGENT_SELECTION_TESTS=1)',
   () => {
@@ -217,7 +239,7 @@ describe.skipIf(process.env.RUN_AGENT_SELECTION_TESTS !== '1')(
           runLiveSelectionFromEnvironment,
         } = await import('../scripts/agent-selection-runner.mjs');
         const report = await runLiveSelectionFromEnvironment({
-          fixtures: loadFixtures().fixtures,
+          fixtures: loadFixtures(selectionFixtureFile(process.env.AGENT_SELECTION_PROFILE)).fixtures,
         });
         const evaluation = evaluateSelectionThresholds(report, {
           expectedToolRate: Number(

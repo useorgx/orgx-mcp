@@ -6,12 +6,13 @@ import { fileURLToPath } from 'node:url';
 
 import {
   evaluateSelectionThresholds,
+  selectionFixtureFile,
   runLiveSelectionFromEnvironment,
 } from './agent-selection-runner.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const root = resolve(scriptDir, '..');
-const fixturePath = resolve(root, 'tests', 'fixtures', 'agentIntents.json');
+const fixturePath = resolve(root, 'tests', 'fixtures', selectionFixtureFile(process.env.AGENT_SELECTION_PROFILE));
 const fixtureFile = JSON.parse(await readFile(fixturePath, 'utf8'));
 
 const report = await runLiveSelectionFromEnvironment({
