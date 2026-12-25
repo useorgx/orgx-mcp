@@ -1,5 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { getSharedJsonSchemaValidator } from '../src/cachedJsonSchemaValidator';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AUTHORIZATION_PRESETS } from '../src/authorizationPolicy';
@@ -74,7 +75,10 @@ async function connectFixture(profile = 'claude-directory', scope = OPERATE_SCOP
   worker.toolResultGuidanceInstalled = false;
   await worker._doInit();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: 'resume-ownership-fixture', version: '1.0.0' });
+  const client = new Client(
+    { name: 'resume-ownership-fixture', version: '1.0.0' },
+    { jsonSchemaValidator: getSharedJsonSchemaValidator() },
+  );
   await worker.server.connect(serverTransport);
   await client.connect(clientTransport);
   return { client, worker };

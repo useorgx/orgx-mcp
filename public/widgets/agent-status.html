@@ -930,6 +930,7 @@
     }
 
     function renderCommandDetails(agent, isOpen) {
+      // The first blocker is already the attention box above; list the rest.
       var blockerRows = agent.blockers.slice(agent.status === 'blocked' ? 1 : 0).map(function (blocker) {
         return { title: String(blocker), status: 'blocked', chip: taskChipHtml('blocked') };
       });
@@ -996,6 +997,7 @@
         var last = agent.observedAt && window.OrgXTime ? window.OrgXTime.relative(agent.observedAt, { inline: true }) : '';
         return Object.assign(spec, { state: 'stale', heading: 'Out of date', detail: last ? 'last heard from ' + last : 'Last execution needs a refresh' });
       }
+      // The counts are on the panel above; the footer says how fresh they are.
       return Object.assign(spec, { state: 'fresh', heading: age || 'Live in OrgX', detail: agent.status === 'done' ? 'nothing left in flight' : 'live in OrgX' });
     }
 
@@ -1156,6 +1158,8 @@
       var needsAttention = activeAgents.filter(function (agent) {
         return agent.status === 'blocked' || agent.status === 'review' || agent.status === 'stalled';
       }).length;
+      // "Working" means running now. A queued agent has not started, so it is
+      // counted as queued rather than inflating the working number.
       var moving = activeAgents.filter(function (agent) {
         return agent.status === 'running' || agent.status === 'verifying';
       }).length;
@@ -1164,7 +1168,7 @@
 
       var html = '<div class="agent-command-shell ox-surface animate-in" data-edge="' + (needsAttention ? 'amber' : 'teal') + '">';
       html += attentionLine(needsAttention, moving, completed, queuedCount);
-      if (isOverviewReadout) html += '<p class="command-meta agent-readout-note">Observed counts; task and proof previews. Open in OrgX for details.</p>';
+      if (isOverviewReadout) html += '<p class="command-meta agent-readout-note">Showing a few recent tasks for each agent. Open OrgX for all of them.</p>';
       if (activeAgents.length) {
         html += '<ul class="agent-switcher-list" aria-label="Active agents">';
         activeAgents.forEach(function (agent) {
@@ -1333,6 +1337,9 @@
         }
       : null;
 
+    // The gallery uses the same fixture contract as the live widget so each
+    // state can be inspected without pretending a snapshot is fresher than
+    // it is. Keep these transitions deterministic and intentionally bounded.
     if (demoPayload && demoState === 'stale') {
       demoPayload.agents[0].status = 'done';
       demoPayload.agents[0].blockers = [];

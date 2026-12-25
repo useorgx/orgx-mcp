@@ -372,6 +372,17 @@ describe('opt-in MCP Apps bridge for the OrgX panel', () => {
     expect(apps).toHaveLength(0);
   });
 
+  it('starts host initialization before rendering ChatGPT globals', () => {
+    const connect = vi.fn(() => new Promise<void>(() => {}));
+    installFakeSdk({ connect });
+    (window as any).openai = { toolOutput: { ok: 1 } };
+    const render = vi.fn();
+    optIn.initWidget({ render, bridge: 'mcp-apps-sdk', observeChatGPTGlobals: true });
+    expect(connect).toHaveBeenCalledOnce();
+    expect(connect.mock.invocationCallOrder[0]).toBeLessThan(render.mock.invocationCallOrder[0]!);
+    expect(render).toHaveBeenCalledWith({ ok: 1 });
+  });
+
   it('prefers the MCP Apps bridge only for a widget that opts in, and reports host context', async () => {
     const apps = installFakeSdk();
     (window as unknown as { openai: unknown }).openai = { toolOutput: null };

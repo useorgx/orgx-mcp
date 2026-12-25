@@ -26,7 +26,7 @@ const SCAFFOLD_OUTPUT_KEYS = `
   ok error_kind error resolution_hint request_id identity_warning billing_url pricing_url usage missing
   suggested_next_calls mode response_mode summary initiative_id live_url idempotency_key contract_warnings
   summary_stats dependency_edges coordination_dependency entity_plan_preview entity_plan_count
-  entity_plan_preview_count first_agent_work external_sync benchmark_metrics hierarchy created_preview
+  entity_plan_preview_count first_agent_work next_task external_sync benchmark_metrics hierarchy created_preview
   created_preview_count created_count failed_preview failed_preview_count failed_count ref_map ref_map_count
   ref_map_truncated scaffold_stream_url scaffold_session_id agent_assignment credential_status launch streams
   billing_usage scaffold_usage fallback_agent_dispatch expectations result_contract tool_hints estimated_time_seconds

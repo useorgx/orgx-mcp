@@ -1,4 +1,4 @@
-import { ApiRequestObservation, currentApiReferences, observedApiFetch, recordApiBody } from './apiDiagnostics';
+import { ApiRequestObservation, beginApiBodyWait, currentApiReferences, observedApiFetch, recordApiBody } from './apiDiagnostics';
 import { markTransportFailure, transportFailureKind } from './remedyErrors';
 import { currentReadInvocationBudget } from './readInvocationBudget';
 
@@ -14,6 +14,9 @@ export interface OrgxApiEnv {
 
 const DEFAULT_ORGX_API_TIMEOUT_MS = 30_000;
 const DEFAULT_ORGX_API_PRIMARY_TIMEOUT_MS = 5_000;
+// The app can spend six seconds collecting partial chronicle results after
+// workspace admission. Leave room for admission and delivery before retrying.
+const CHRONICLE_API_PRIMARY_TIMEOUT_MS = 8_000;
 const ACTOR_TOKEN_TTL_MS = 5 * 60 * 1000;
 const ACTOR_TOKEN_CACHE_SKEW_MS = 30_000;
 const ACTOR_TOKEN_CACHE_MAX_ENTRIES = 500;
@@ -167,11 +170,16 @@ function parseTimeoutMs(value: string | undefined, fallback: number): number {
 
 function getRequestTimeoutMs(
   env: OrgxApiEnv,
-  hasFallbackRemaining: boolean
+  hasFallbackRemaining: boolean,
+  url: URL,
+  method: string
 ): number {
   const timeout = parseTimeoutMs(env.ORGX_API_TIMEOUT_MS, DEFAULT_ORGX_API_TIMEOUT_MS);
+  const primaryDefault = method === 'GET' && url.pathname === '/api/operator/chronicle'
+    ? CHRONICLE_API_PRIMARY_TIMEOUT_MS
+    : DEFAULT_ORGX_API_PRIMARY_TIMEOUT_MS;
   return hasFallbackRemaining
-    ? Math.min(timeout, parseTimeoutMs(env.ORGX_API_PRIMARY_TIMEOUT_MS, DEFAULT_ORGX_API_PRIMARY_TIMEOUT_MS))
+    ? Math.min(timeout, parseTimeoutMs(env.ORGX_API_PRIMARY_TIMEOUT_MS, primaryDefault))
     : timeout;
 }
 
@@ -216,6 +224,7 @@ async function readResponseTextWithTimeout(
     else timeoutId = setTimeout(expire, timeoutMs);
   });
 
+  const finishWait = beginApiBodyWait(response);
   try {
     while (true) {
       const { done, value } = await Promise.race([timeout, aborted, reader.read()]);
@@ -228,6 +237,7 @@ async function readResponseTextWithTimeout(
     bodyFailed = !timedOut && !cancelled;
     throw bodyFailed ? markTransportFailure(error, 'network') : error;
   } finally {
+    finishWait?.();
     if (timeoutId) clearTimeout(timeoutId);
     if (onAbort) signal?.removeEventListener('abort', onAbort);
     if (timedOut || cancelled) {
@@ -488,7 +498,10 @@ async function callOrgxApiRawImplementation(
     const controller = new AbortController();
     let timedOut = false;
     const attemptStarted = performance.now();
-    const requestTimeoutMs = Math.min(getRequestTimeoutMs(env, hasFallbackRemaining), deadline - attemptStarted);
+    const requestTimeoutMs = Math.min(
+      getRequestTimeoutMs(env, hasFallbackRemaining, url, (init.method ?? 'GET').toUpperCase()),
+      deadline - attemptStarted
+    );
     if (requestTimeoutMs <= 0) {
       throw markTransportFailure(createApiError(
         'The request took too long. Please try again.',
@@ -581,23 +594,29 @@ async function callOrgxApiRawImplementation(
     }
 
     if (!response.ok) {
-      const text = truncateForErrorBody(
-        await readResponseTextWithTimeout(
-          response,
-          requestTimeoutMs - (performance.now() - attemptStarted),
-          url.toString(),
-          upstreamSignal
-        ).catch((error) => {
-          if (error instanceof OrgXApiError) throw error;
-          return 'Unable to read error body';
-        })
-      );
+      const body = await readResponseTextWithTimeout(
+        response,
+        requestTimeoutMs - (performance.now() - attemptStarted),
+        url.toString(),
+        upstreamSignal
+      ).catch((error) => {
+        if (error instanceof OrgXApiError && error.statusCode === undefined) {
+          throw createApiError(error.message, error.internalDetails, response.status);
+        }
+        if (error instanceof OrgXApiError) throw error;
+        return 'Unable to read error body';
+      });
+      const text = truncateForErrorBody(body);
       let parsedMessage: string | null = null;
       let structure: OrgXApiErrorStructure = {
         retryAfterSeconds: parseRetryAfterSeconds(response.headers.get('retry-after')),
       };
       try {
-        const parsed = JSON.parse(text) as {
+        // A validation report may exceed the log excerpt. Read the bounded
+        // JSON document before truncation so the field paths survive a 422.
+        const validationReport = response.status === 422 &&
+          url.pathname === '/api/v1/agent-work-receipts/validate' && body.length <= 262_144;
+        const parsed = JSON.parse(validationReport ? body : text) as {
           error?: string | { code?: string; message?: string };
           message?: string;
         };

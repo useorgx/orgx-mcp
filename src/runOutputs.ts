@@ -9,6 +9,10 @@ import { withOptionalReadDeadline } from './optionalRead';
  */
 export interface RunOutput {
   id: string;
+  /** Additive canonical reference; older backends expose only the source id/url. */
+  agent_run_artifact_id?: string | null;
+  work_artifact_id?: string | null;
+  artifact_url?: string | null;
   title: string;
   type: string | null;
   summary: string | null;
@@ -16,6 +20,16 @@ export interface RunOutput {
   truncated: boolean;
   url: string | null;
   createdAt: string;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function canonicalReviewUrl(output: RunOutput): string | null {
+  if (typeof output.agent_run_artifact_id !== 'string' ||
+      !UUID.test(output.agent_run_artifact_id) || output.agent_run_artifact_id !== output.id ||
+      typeof output.work_artifact_id !== 'string' || !UUID.test(output.work_artifact_id)) return null;
+  const expected = `https://useorgx.com/artifacts/${output.work_artifact_id}`;
+  return output.artifact_url === expected ? output.artifact_url : null;
 }
 
 type Identity = {
@@ -51,6 +65,8 @@ export function formatRunOutputs(outputs: readonly RunOutput[] | null | undefine
     const text = (output.excerpt ?? output.summary ?? '').replace(/\s+/g, ' ').trim();
     const shown = text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
     lines.push(`- ${output.title}${shown ? `: ${shown}` : ''}`);
+    const reviewUrl = canonicalReviewUrl(output);
+    if (reviewUrl) lines.push(`  Review artifact ${output.work_artifact_id}: ${reviewUrl}`);
   }
   return lines.join('\n');
 }

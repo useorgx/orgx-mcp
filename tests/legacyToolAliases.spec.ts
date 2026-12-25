@@ -444,6 +444,7 @@ describe('legacy tool aliases run the canonical implementation', () => {
       );
 
       // Both calls should see the same session state: no first-call welcome.
+      harness.worker.welcomePending = undefined;
       harness.worker._isNewSession = false;
       const legacyResult = await harness.client.callTool(legacy);
       const legacyContractCalls = executeContractTool.mock.calls.map((call) => [

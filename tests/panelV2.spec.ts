@@ -29,7 +29,7 @@ describe('panel v2 tabs', () => {
     }) });
     click(m, '[data-tab="work"]');
     await m.flush(); await m.flush();
-    expect(doc(m).querySelector('.pn-work-summary')!.textContent).toBe('0 running · 0 queued · 1 planned · 1 held or blocked');
+    expect(doc(m).querySelector('.pn-work-summary')!.textContent).toBe('1 planned · 1 held');
     expect(doc(m).querySelector('[data-action="work-filter"][data-id="planned"]')).not.toBeNull();
     expect(doc(m).querySelector('.pn-work')!.textContent).not.toContain('Working');
   });

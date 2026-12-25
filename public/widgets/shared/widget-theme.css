@@ -546,6 +546,9 @@ textarea::placeholder {
 }
 
 .ox-collapse > * {
+  /* Positioned, so screen-reader text inside a closed panel is clipped with it
+     instead of stretching the page with empty space. */
+  position: relative;
   min-height: 0;
   overflow: hidden;
 }

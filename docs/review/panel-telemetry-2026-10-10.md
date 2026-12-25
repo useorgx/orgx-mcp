@@ -8,6 +8,13 @@ long a tab took to answer, or which upstream source made a snapshot slow.
 This pass closes that from three sides. Every event lands in PostHog; the
 ones that are failures also land in Sentry.
 
+> Update, 2026-12-22: none of this was reported until now, because the panel
+> read is on the list of informational tools whose worker effects are
+> suppressed and the grant was withheld with it. The grant is now issued
+> (not on the directory profile, not to opted-out connections). The per-read
+> timing event in section 2 stays off, and successful automatic re-reads
+> (`live`, `warm`) are dropped before PostHog.
+
 ## 1. The widget: UX events (`mcp_panel_*`)
 
 The widget cannot reach PostHog itself (its CSP allows only this origin), so

@@ -884,6 +884,14 @@
       return n + ' ' + (n === 1 ? one : many);
     };
 
+    var readFailures = function (chronicle) {
+      return asArray(chronicle.dataGaps).filter(function (gap) {
+        return typeof gap === 'string' && /^(Couldn't (read|load|count)\b)| could not be loaded| unavailable$/.test(gap);
+      });
+    };
+    var readNotice = function (chronicle) {
+      return readFailures(chronicle).length ? '<p class="wl-note">Some sources did not load. Showing returned records.</p>' : '';
+    };
     var renderExplorer = function (chronicle) {
       var entries = collapseEvents(asArray(chronicle.continuity && chronicle.continuity.events)).map(function (event) {
         return { event: event, status: entryStatus(event), kind: kindLabel(event.kind) };
@@ -918,6 +926,9 @@
             ].filter(Boolean).join(', ') + '.'
           : ' Nothing needs attention.')
         : 'Nothing recorded in this window yet.';
+      if (readFailures(chronicle).length) {
+        headline = (entries.length ? headline.replace(' Nothing needs attention.', '') : 'No entries returned.') + ' Some sources unavailable.';
+      }
 
       // Zero-count filters are not drawn; All always is.
       var chips = FILTERS.filter(function (f) {
@@ -962,7 +973,7 @@
           '</section>';
       }).join('');
 
-      var edge = refreshFailed ? 'mute' : tally.fail ? 'red' : attention ? 'amber' : 'teal';
+      var edge = refreshFailed ? 'mute' : tally.fail ? 'red' : attention || readFailures(chronicle).length ? 'amber' : 'teal';
       return '<article class="wl ox-surface" data-view="explore" data-edge="' + edge + '" aria-label="Every Work Ledger entry">' +
         '<div class="wl-hd"><ox-glyph kind="receipt"' + (attention && !refreshFailed ? ' tone="amber"' : '') + '></ox-glyph>' +
         '<span class="wl-kind">Work Ledger</span>' +
@@ -970,19 +981,14 @@
         '<button type="button" class="kx-back" data-explore="close">Back to summary</button>' +
         '</div>' +
         '<div class="wl-bd">' +
-        '<div class="kx-top"><h1 class="kx-h">' + escapeHtml(headline) + '</h1>' +
+        '<div class="kx-top"><h1 class="kx-h">' + escapeHtml(headline) + '</h1>' + readNotice(chronicle) +
         (entries.length ? '<div class="kx-chips" role="group" aria-label="Filter by proof">' + chips + '</div>' : '') + '</div>' +
         (kinds.length > 1 ? '<div class="kx-cats" role="group" aria-label="Focus one kind">' + cats + '</div>' : '') +
         '<div class="kx-list">' + (groups || '<p class="kx-empty">Nothing matches this filter.</p>') +
         (allMet.length ? '<button type="button" class="kx-more" data-filter="all">All ' + escapeHtml(allMet.join(', ')) + ' verified · show all</button>' : '') +
         '</div>' +
         '</div>' +
-        (refreshing
-          ? '<ox-footer variant="reads" state="refreshing" heading="Refreshing" detail="keeps what you see"></ox-footer>'
-          : refreshFailed
-          ? '<ox-footer variant="reads" state="failed" heading="Couldn’t refresh" detail="' + escapeHtml(asOf ? 'showing what we had at ' + asOf : 'showing the last copy') + '" action-label="Retry"></ox-footer>'
-          : '<ox-footer variant="reads" state="fresh" heading="' + escapeHtml(asOf ? 'As of ' + asOf : 'From this request') + '" detail="' +
-            escapeHtml('showing ' + shown + ' of ' + entries.length) + '" action-label="Open Work Ledger ↗"></ox-footer>') +
+        footerFor(chronicle, period, 'showing ' + shown + ' of ' + entries.length) +
         '</article>';
     };
 
@@ -1030,7 +1036,7 @@
       if (again && again.focus) again.focus();
     });
 
-    var footerFor = function (chronicle, period) {
+    var footerFor = function (chronicle, period, detail) {
       var asOf = shortTime(chronicle.generatedAt);
       if (refreshing) {
         return '<ox-footer variant="reads" state="refreshing" heading="Refreshing" detail="keeps what you see"></ox-footer>';
@@ -1039,11 +1045,14 @@
         return '<ox-footer variant="reads" state="failed" heading="Couldn’t refresh" detail="' +
           escapeHtml(asOf ? 'showing what we had at ' + asOf : 'showing the last copy') + '" action-label="Retry"></ox-footer>';
       }
+      var missing = readFailures(chronicle).length;
+      if (missing) return '<ox-footer variant="reads" state="stale" heading="Partial report" detail="' + missing +
+        (missing === 1 ? ' source unavailable' : ' sources unavailable') + '" action-label="Retry"></ox-footer>';
       var at = window.OrgXTime.toDate(chronicle.generatedAt);
       return '<ox-footer variant="reads" state="fresh" heading="' +
         escapeHtml(at ? 'Updated ' + window.OrgXTime.relative(at, { inline: true }) : 'From this request') + '" detail="' +
         // A week or more back the heading already names the date; add the clock.
-        escapeHtml(at ? (/ago|now|day/i.test(window.OrgXTime.relative(at)) ? window.OrgXTime.when(at) : window.OrgXTime.clock(at)) : period) +
+        escapeHtml(detail || (at ? (/ago|now|day/i.test(window.OrgXTime.relative(at)) ? window.OrgXTime.when(at) : window.OrgXTime.clock(at)) : period)) +
         '" action-label="Open Work Ledger ↗"></ox-footer>';
     };
 
@@ -1082,7 +1091,7 @@
       var narrative = chronicle.reportingNarrative || payload.reportingNarrative || {};
       var nextAction = typeof narrative.nextAction === 'string' ? narrative.nextAction.trim() : '';
       var pending = num(metrics.pendingDecisions);
-      var needsYou = pending > 0 || chronicle.attentionState === 'needs_you';
+      var needsYou = pending > 0 || chronicle.attentionState === 'needs_you' || readFailures(chronicle).length > 0;
       var period = PERIOD_LABEL[chronicle.period] || 'This window';
       var asOf = shortTime(chronicle.generatedAt);
       // Only the numbers that are there, each in its own words ("1 decision").
@@ -1117,7 +1126,7 @@
         '<span class="wl-src"><b>' + escapeHtml(chronicle.workspaceName || 'This workspace') + '</b></span>' +
         '</div>' +
         '<div class="wl-bd">' +
-        '<h1 class="wl-headline">' + escapeHtml(chronicle.headline || payload.headline || 'The record of agent work') + '</h1>' +
+        '<h1 class="wl-headline">' + escapeHtml(chronicle.headline || payload.headline || 'The record of agent work') + '</h1>' + readNotice(chronicle) +
         (pending > 0
           ? '<button type="button" class="ox-open wl-attn" data-url="' + escapeHtml(decisionsUrl) + '">' +
             (pending === 1 ? '1 decision waits on you' : pending + ' decisions wait on you') + '</button>'
@@ -1176,7 +1185,8 @@
       refreshing = true;
       render(lastPayload);
       Promise.resolve()
-        .then(function () { return callTool('orgx_get_operator_brief', { period: period }); })
+        .then(function () { return callTool('orgx_get_operator_brief', Object.assign({ period: period },
+          chronicle && chronicle.workspaceId ? { workspace_id: chronicle.workspaceId } : {})); })
         .then(function (result) {
           var next = window.OrgXWidgetRuntime.extractStructuredWidgetData(result, true);
           if (!next || !next.chronicle) throw new Error('No ledger in the response.');
@@ -1194,7 +1204,7 @@
     // Footer: "Open Work Ledger ↗" opens the ledger; "Retry" re-reads it.
     document.addEventListener('ox-action', function (event) {
       var footer = event.target;
-      if (footer && footer.getAttribute && footer.getAttribute('state') === 'failed') refresh();
+      if (footer && footer.getAttribute && footer.getAttribute('action-label') === 'Retry') refresh();
       else openLink(lastPayload ? ledgerUrlFor(lastPayload.chronicle || lastPayload) : LEDGER_URL);
     });
 

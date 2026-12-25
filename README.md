@@ -26,6 +26,14 @@ npx -y @useorgx/wizard setup
 
 The repository's default `v2` implementation exposes explicit operations. MCP discovery is intersected with the authenticated account's permissions and granted scopes; a missing scope is not permission to widen access automatically. [Profile definitions](src/toolProfiles.ts) and the [shipped authorization policy](docs/generated/authorization-policy.json) describe the boundary. Verify authenticated `tools/list` for your actual connection; a repository manifest or cached public catalog does not prove which operations a deployment exposes to you.
 
+## Check a draft on your first connection
+
+Ask your assistant to “Check this draft against the brief, quote one unsupported promise, and suggest the smallest correction. Keep the review in this chat.” With an empty workspace, try an example. If the brief says “Setup is available” and the draft says “Free setup is available,” ask for a source for the price or drop “Free.”
+
+When discovery advertises `projection`, call `orgx_get_workspace_context` with `{"projection":"onboarding"}`. Include `workspace_id` only when needed. This compact read returns the workspace link, runner readiness, connector capabilities and read-only next steps. A registered runner may be offline. Unknown capability data stays unknown. At most eight systems are included, with runners first. For all systems, goals, responsibilities, or quality bars, omit `projection`. Use `{}` on earlier clients with no projection option.
+
+If a receipt fails validation, follow `issues[].path` and `issues[].message`. For a verification verdict, supply the actual verifier's type and ID, timestamp, checks and evidence. Validation does not store the receipt or approve the work.
+
 ## Example: recover a previous decision
 
 After connecting, ask your client:
@@ -47,9 +55,24 @@ For an account-free example of the proof boundary, [reproduce an agent receipt a
 In an authenticated `extended` session, bind a workspace, then use a
 task-capable client to call `orgx_wait_decision` with that workspace and the
 decision UUID. Save the task ID and reuse the same MCP session to call
-`tasks/get` and `tasks/result`. The wait persists across server restarts,
-refreshes the decision on demand at most once per 15 seconds, and has a
-one-hour maximum lease. Cancelling the wait leaves the decision itself intact.
+`tasks/get` and `tasks/result`. An active result request wakes from the
+decision's event stream and confirms the current decision before replying.
+Status reads and unavailable streams use the 15-second refresh interval.
+The wait persists across restarts and has a one-hour maximum lease.
+Cancelling the wait leaves the decision itself intact.
+
+## Start a confirmed task in an MCP client
+
+Connect with `profile=extended` and an OAuth grant that includes `agents:write`
+and `initiatives:write`. Call `orgx_preview_run_bootstrap` with the workspace,
+initiative, and task UUIDs, the current aggregate version, and a preview key.
+Review the returned readiness, blockers, and estimated cost.
+
+Use `orgx_bootstrap_run` with the same scope, version, and model options, the
+exact preview digest, an approved `cost_ceiling_cents`, and a stable execution
+key. The result includes the scoped startup context and dispatch evidence. If
+the response reports `outcome: "indeterminate"`, reconcile the recorded launch
+before trying another start. An identical submission keeps its original key.
 
 ## Docs and troubleshooting
 

@@ -5,7 +5,10 @@ import {
   installSessionToolObservationWrapper,
   type SessionToolCompletion,
 } from '../src/sessionSummary';
-import { invocationDiagnostics, validTraceparent } from '../src/apiDiagnostics';
+import {
+  ApiRequestObservation, attachDiagnosticReferences, invocationDiagnostics,
+  validTraceparent, withInvocationDiagnostics,
+} from '../src/apiDiagnostics';
 
 const env = {
   ORGX_API_URL: 'https://primary.example.test',
@@ -106,11 +109,64 @@ describe('MCP API diagnostics', () => {
       api_calls: 1, api_attempts: 1, api_fallbacks: 0,
       api_failures: 0, api_timeouts: 0,
       api_headers_ms: expect.any(Number), api_body_ms: expect.any(Number),
+      api_upstream_wall_ms: expect.any(Number),
     });
     const local = wrapped(() => ({ content: [], _meta: { local: true } }));
     expect(await local.run({}, {})).toEqual({
       content: [],
       _meta: { local: true },
+    });
+  });
+
+  it('measures waits at both the actual fetch and response body boundaries', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      clock.mockReturnValue(5);
+      return new Response(new ReadableStream<Uint8Array>({
+        pull(controller) {
+          clock.mockReturnValue(13);
+          controller.enqueue(new TextEncoder().encode('{}'));
+          controller.close();
+        },
+      }, { highWaterMark: 0 }), { headers: { 'content-type': 'application/json' } });
+    }));
+    const tool = wrapped(async () => {
+      await callOrgxApiJson(env, '/api/entities');
+      clock.mockReturnValue(100);
+      return { content: [] };
+    });
+    const result = await tool.run({}, {}) as any;
+    expect(result._meta['orgx/performance']).toMatchObject({
+      api_headers_ms: 5, api_body_ms: 8, api_upstream_wall_ms: 13,
+    });
+  });
+
+  it('counts overlapping API intervals once, excluding gaps and unfinished observations', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const sample = () => (attachDiagnosticReferences({ content: [] }) as any)._meta['orgx/performance'];
+    withInvocationDiagnostics({}, () => {
+      const a = new ApiRequestObservation(new Headers());
+      const b = new ApiRequestObservation(new Headers());
+      expect(sample()).not.toHaveProperty('api_upstream_wall_ms');
+      const finishA = a.beginWait()!;
+      clock.mockReturnValue(4);
+      const finishB = b.beginWait()!;
+      clock.mockReturnValue(10);
+      finishA();
+      expect(sample()).not.toHaveProperty('api_upstream_wall_ms');
+      clock.mockReturnValue(12);
+      finishB();
+      expect(sample().api_upstream_wall_ms).toBe(12);
+      clock.mockReturnValue(40);
+      const finishRetry = a.beginWait()!;
+      clock.mockReturnValue(43);
+      finishRetry();
+      expect(sample().api_upstream_wall_ms).toBe(15);
+      withInvocationDiagnostics({}, () => {
+        new ApiRequestObservation(new Headers()).beginWait()!();
+        expect(sample().api_upstream_wall_ms).toBe(0);
+      });
+      expect(sample().api_upstream_wall_ms).toBe(15);
     });
   });
 

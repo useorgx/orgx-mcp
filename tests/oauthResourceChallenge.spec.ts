@@ -18,7 +18,7 @@ function oauthChallenge(metadataUrl: string): Response {
 }
 
 describe('withPathScopedResourceChallenge', () => {
-  it.each(['/mcp', '/sse'])(
+  it.each(['/mcp', '/sse', '/claude'])(
     'advertises path-specific protected-resource metadata for %s',
     async (path) => {
       const original = oauthChallenge(

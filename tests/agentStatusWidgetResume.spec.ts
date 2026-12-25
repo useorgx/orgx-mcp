@@ -183,7 +183,7 @@ describe('agent status resume', () => {
     };
     const callTool = mount({ payload: { agents: [agent], readout: { view: 'overview' } } });
     await vi.advanceTimersByTimeAsync(400);
-    expect(document.querySelector('.agent-readout-note')?.textContent).toContain('task and proof previews');
+    expect(document.querySelector('.agent-readout-note')?.textContent).toContain('Showing a few recent tasks');
     expect(document.body.textContent).toContain('10 tasks in flight');
     expect(document.body.textContent).toContain('30 done');
     expect(document.body.textContent).toContain('9 blocked');

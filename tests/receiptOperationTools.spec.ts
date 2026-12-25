@@ -191,3 +191,55 @@ describe('explicit receipt operations', () => {
     }
   });
 });
+
+it('returns safe actionable conformance findings for a large 422 validation report without retrying or echoing receipt content', async () => {
+  const { callOrgxApiJson } = await import('../src/orgxApi');
+  const issues = Array.from({ length: 30 }, () => ({
+    path: '/verification/verifier', code: 'semantic.verified_without_verifier', message: 'A verification verdict must identify its verifier.',
+    unexpected: 'private-field',
+  }));
+  const fetchMock = vi.fn(async () => Response.json({ ok: false, valid: false, issues, issue_count: 30 }, { status: 422 }));
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const result = await executeReceiptOperation('orgx_validate_work_receipt', { receipt: receipt() }, {
+      workspaceId: null,
+      request: async (path, init) => (await callOrgxApiJson({
+        ORGX_API_URL: 'https://primary.example.test', ORGX_SERVICE_KEY: 'oxk-test-service-key',
+      }, path, init)).json() as Promise<Record<string, unknown>>,
+    });
+    expect(result).toMatchObject({ ok: false, valid: false, issue_count: 30, issues_truncated: true, persistence: { stored: false } });
+    expect(result.issues).toHaveLength(10);
+    expect(JSON.stringify(result)).toContain('/verification/verifier');
+    expect(JSON.stringify(result)).toContain('type and id');
+    expect(JSON.stringify(result)).not.toContain('private-field');
+    expect(RECEIPT_OPERATION_OUTPUT_SCHEMAS.orgx_validate_work_receipt.safeParse(result).success).toBe(true);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(['overview', 'full'])('binds the implicit %s receipt page in one call', async (detail) => {
+  const request = vi.fn(async () => ({ ok: true, data: { workspace_id: workspaceId, total: 0, results: [] } }));
+  const resolveDefaultList = vi.fn();
+  const page = await executeReceiptOperation('orgx_list_work_receipts', { limit: 5, detail }, {
+    request, workspaceId: undefined, resolveDefaultList,
+  });
+  expect(request).toHaveBeenCalledOnce();
+  expect(resolveDefaultList).not.toHaveBeenCalled();
+  expect(page).not.toHaveProperty('workspace_id');
+  RECEIPT_OPERATION_OUTPUT_SCHEMAS.orgx_list_work_receipts.parse(page);
+  expect(page.next_calls).toContainEqual(expect.objectContaining({ args: expect.objectContaining({ workspace_id: workspaceId }) }));
+});
+
+it('discards an unbound legacy response and never retries a refusal', async () => {
+  const resolveDefaultList = vi.fn(async () => workspaceId);
+  const request = vi.fn().mockResolvedValueOnce({ ok: true, data: { total: 123 } })
+    .mockResolvedValueOnce({ ok: true, data: { total: 0, results: [] } });
+  const ctx = { request, workspaceId: undefined, resolveDefaultList };
+  expect(await executeReceiptOperation('orgx_list_work_receipts', {}, ctx)).toMatchObject({ total: 0 });
+  expect(request.mock.calls[1][0]).toContain('workspace_id=' + workspaceId);
+  request.mockRejectedValueOnce(new Error('denied'));
+  await expect(executeReceiptOperation('orgx_list_work_receipts', {}, ctx)).rejects.toThrow('denied');
+  expect(resolveDefaultList).toHaveBeenCalledOnce();
+});

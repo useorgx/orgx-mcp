@@ -52,12 +52,17 @@ const banner = `/**
  * shared stylesheet. See scripts/generate-widget-theme.mjs.
  */`;
 
+const nextSource = `${banner}\n\nexport const WIDGET_THEME_CSS = \`${escaped}\`;\n`;
 mkdirSync(dirname(outputFile), { recursive: true });
-writeFileSync(
-  outputFile,
-  `${banner}\n\nexport const WIDGET_THEME_CSS = \`${escaped}\`;\n`,
-  'utf8'
-);
+let previousSource = null;
+try {
+  previousSource = readFileSync(outputFile, 'utf8');
+} catch {
+  previousSource = null;
+}
+if (previousSource !== nextSource) {
+  writeFileSync(outputFile, nextSource, 'utf8');
+}
 
 console.log(
   `widget theme inlined: ${css.length} -> ${minified.length} bytes -> ${outputFile.replace(root + '/', '')}`

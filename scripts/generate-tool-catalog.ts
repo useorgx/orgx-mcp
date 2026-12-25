@@ -7,10 +7,10 @@
  * Run: pnpm catalog:generate
  */
 
-import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { toolCatalogFingerprint } from './tool-catalog-fingerprint';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import { zodToJsonSchema } from 'zod-to-json-schema';
@@ -32,6 +32,7 @@ import { DISPATCH_CONTRACT_SHAPE } from '../src/dispatchContract';
 import { CLAUDE_DIRECTORY_TOOL_ADAPTERS } from '../src/claudeDirectoryTools';
 import { WORKFLOW_TOOL_ADAPTERS, EXTENDED_WORKFLOW_TOOL_ADAPTERS } from '../src/workflowTools';
 import { WAIT_DECISION_TOOL_ID } from '../src/decisionTaskStore';
+import { isRunBootstrapTool, PREVIEW_RUN_BOOTSTRAP_TOOL_ID, RUN_BOOTSTRAP_TOOL_ID } from '../src/runBootstrap';
 import { RECEIPT_OPERATION_TOOLS } from '../src/receiptOperationTools';
 import { WIDGET_OPERATION_TOOLS } from '../src/widgetOperations';
 import { getPublicOperationContract } from '../src/publicOperationContracts';
@@ -144,6 +145,8 @@ const TOOL_CATEGORY_MAP: Record<string, string> = {
   spawn_agent_task: 'Agents',
   handoff_task: 'Agents',
   recommend_next_action: 'Agents',
+  [PREVIEW_RUN_BOOTSTRAP_TOOL_ID]: 'Agents',
+  [RUN_BOOTSTRAP_TOOL_ID]: 'Agents',
 
   // Memory
   query_org_memory: 'Memory',
@@ -883,40 +886,6 @@ function processToolDef(
 }
 
 // ---------------------------------------------------------------------------
-// Source hash computation
-// ---------------------------------------------------------------------------
-
-function computeSourceHash(): string {
-  const rootDir = path.resolve(__dirname, '..');
-  const files = [
-    path.join(rootDir, 'src/toolDefinitions.ts'),
-    path.join(rootDir, 'src/flywheelTools.ts'),
-    path.join(rootDir, 'src/toolProfiles.ts'),
-    path.join(rootDir, 'src/authorizationPolicy.ts'),
-    path.join(rootDir, 'src/contractTools.ts'),
-    path.join(rootDir, 'src/claudeDirectoryTools.ts'),
-    path.join(rootDir, 'src/workflowTools.ts'),
-    path.join(rootDir, 'src/generated/scaffoldWorkflow.ts'),
-    path.join(rootDir, 'src/generated/entityVocabulary.ts'),
-    path.join(rootDir, 'src/generated/artifactProofInput.ts'),
-    path.join(rootDir, 'src/generated/taskPrediction.ts'),
-    path.join(rootDir, 'src/generated/metricObserverRegistrationPolicy.ts'),
-    path.join(rootDir, 'src/receiptOperationTools.ts'),
-    path.join(rootDir, 'src/portableReceiptInput.ts'),
-    path.join(rootDir, 'src/widgetOperations.ts'),
-    path.join(rootDir, 'src/widgetToolContract.ts'),
-    path.join(rootDir, 'src/panelSurface.ts'),
-    path.join(rootDir, 'src/publicOperationContracts.ts'),
-    path.join(rootDir, 'scripts/generate-tool-catalog.ts'),
-  ];
-  const hash = createHash('sha256');
-  for (const file of files) {
-    hash.update(readFileSync(file, 'utf-8'));
-  }
-  return hash.digest('hex').slice(0, 16);
-}
-
-// ---------------------------------------------------------------------------
 // Response examples — representative JSON shapes for each tool
 // ---------------------------------------------------------------------------
 
@@ -1424,7 +1393,7 @@ function main() {
     addTool(processToolDef(def, 'flywheel'));
   }
   for (const def of CONTRACT_TOOL_DEFINITIONS as any[]) {
-    if (V2_ORGX_TOOL_ID_SET.has(def.id) || def.id === WAIT_DECISION_TOOL_ID) {
+    if (V2_ORGX_TOOL_ID_SET.has(def.id) || def.id === WAIT_DECISION_TOOL_ID || isRunBootstrapTool(def.id)) {
       addTool(processToolDef(def, 'contract'));
     }
   }
@@ -1491,7 +1460,7 @@ function main() {
 
   const catalog: ToolCatalog = {
     generatedAt: new Date().toISOString(),
-    sourceHash: computeSourceHash(),
+    sourceHash: toolCatalogFingerprint(),
     version: '1.0.0',
     totalTools: tools.length,
     categories,

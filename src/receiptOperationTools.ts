@@ -1,3 +1,4 @@
+import { OrgXApiError } from './orgxApi';
 import { projectLedgerOverview } from './reportOverview';
 import { z } from 'zod';
 
@@ -153,6 +154,8 @@ export const RECEIPT_OPERATION_TOOLS: readonly ReceiptOperationTool[] = [
 ];
 
 export interface ReceiptOperationContext {
+  resolveDefaultList?: () => Promise<string | undefined>;
+  onAdmittedWorkspace?: (workspaceId: string) => void;
   workspaceId: string | null | undefined;
   request: (path: string, init: { method: 'GET' | 'POST'; body?: string }) => Promise<Record<string, unknown>>;
 }
@@ -249,8 +252,52 @@ export async function executeReceiptOperation(id: ReceiptOperationId, raw: Recor
   if (!tool) throw new Error(`Unknown receipt operation: ${id}`);
   // Strict top-level parsing means callers cannot add an operation selector.
   const args = z.object(tool.inputSchema).strict().parse(raw);
-  if (id === 'orgx_validate_work_receipt') return context.request('/api/v1/agent-work-receipts/validate', { method: 'POST', body: JSON.stringify(args.receipt) });
-  const workspaceId = workspace.parse(args.workspace_id ?? context.workspaceId ?? undefined);
+  if (id === 'orgx_validate_work_receipt') {
+    try {
+      return await context.request('/api/v1/agent-work-receipts/validate', { method: 'POST', body: JSON.stringify(args.receipt) });
+    } catch (error) {
+      // A rejected document is a valid answer to a validation request.
+      // Keep authorization, import and transport errors on the error path.
+      if (!(error instanceof OrgXApiError) || error.statusCode !== 422 || error.backendDetails?.valid !== false) throw error;
+      const report = error.backendDetails;
+      const issues = array(report.issues).map(record).filter(issue => str(issue.message)).slice(0, 10)
+        .map(issue => ({
+          path: boundedString(issue.path, 256) ?? '/',
+          message: issue.path === '/verification/verifier' && issue.code === 'semantic.verified_without_verifier'
+            ? 'Identify the actual verifier with type and id. If nobody checked the work, mark verification unverified.'
+            : boundedString(issue.message, 512)!,
+        }));
+      if (!issues.length) throw error;
+      const total = typeof report.issue_count === 'number' ? report.issue_count : array(report.issues).length;
+      return {
+        ok: false, valid: false, issues, issue_count: total,
+        issues_truncated: report.issues_truncated === true || total > issues.length,
+        persistence: { stored: false, import_requires_authentication: true },
+      };
+    }
+  }
+  let workspaceId = workspace.parse(args.workspace_id ?? context.workspaceId ?? undefined);
+  let defaultPage: Record<string, unknown> | undefined;
+  if (!workspaceId && context.resolveDefaultList && id === 'orgx_list_work_receipts' &&
+      args.view === 'receipts' && !args.kind) {
+    // Let the ledger's own authorization middleware choose its unique default.
+    // Older deployments and accounts without a default use explicit discovery.
+    const query = new URLSearchParams({ limit: String(args.limit), q: String(args.query) });
+    try {
+      const page = await context.request(`/api/v1/work-ledger/receipts?${query}`, { method: 'GET' });
+      if (page.ok === false || page.error) return page;
+      const admitted = workspace.safeParse(record(page.data).workspace_id);
+      if (admitted.success && admitted.data) {
+        workspaceId = admitted.data;
+        defaultPage = page;
+        context.onAdmittedWorkspace?.(admitted.data);
+      }
+    } catch (error) {
+      if (!(error instanceof OrgXApiError) || error.statusCode !== 400 ||
+          !/no unique default workspace/i.test(error.internalDetails + ' ' + error.message)) throw error;
+    }
+    if (!workspaceId) workspaceId = workspace.parse(await context.resolveDefaultList());
+  }
   if (!workspaceId) throw new Error('Select an authenticated workspace before using the receipt ledger.');
   if (id === 'orgx_submit_work_receipt') {
     const result = await context.request('/api/v1/agent-work-receipts', { method: 'POST', body: JSON.stringify({ workspace_id: workspaceId, receipt: args.receipt, idempotency_key: args.idempotency_key }) });
@@ -266,9 +313,11 @@ export async function executeReceiptOperation(id: ReceiptOperationId, raw: Recor
     query.set('limit', String(args.limit));
     if (view !== 'review') query.set('q', String(args.query));
     if (args.kind) query.set('kind', String(args.kind));
-    const result = await context.request(`/api/v1/work-ledger/${view}?${query}`, { method: 'GET' });
+    const result = defaultPage ?? await context.request(`/api/v1/work-ledger/${view}?${query}`, { method: 'GET' });
     if (result.ok === false || result.error) return result;
-    const data = record(result.data ?? result);
+    // Workspace binding is internal to routing and next_calls.
+    const data = { ...record(result.data ?? result) };
+    delete data.workspace_id;
     const first = record(array(data.results)[0]);
     const next_calls: { tool: string; args: Record<string, unknown> }[] = view === 'receipts' ? [
       ...(str(first.receipt_id) ? [{ tool: 'orgx_get_work_receipt', args: { workspace_id: workspaceId, receipt_id: first.receipt_id } }] : []),

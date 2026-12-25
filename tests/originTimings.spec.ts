@@ -49,3 +49,8 @@ describe('fixed numeric origin timings', () => {
     expect(originTimingPerformance(undefined)).toEqual({});
   });
 });
+
+it('separates primary execution and proof completion', () => {
+  expect(readOriginTimings('orgx_mcp_total;dur=200, orgx_mcp_readout;dur=501, orgx_mcp_evidence_tail;dur=300'))
+    .toEqual({ total: 200, readout: 501, evidence_tail: 300 });
+});

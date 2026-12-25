@@ -622,6 +622,8 @@ const CURRENT_TOOL_COVERAGE: Record<string, CoverageEntry> = {
   orgx_search: localCoverage([...WORKFLOW_CONTRACT_EVIDENCE, 'tests/orgxSearch.spec.ts'], LIVE_READ_GAP),
   orgx_inspect: localCoverage([...WORKFLOW_CONTRACT_EVIDENCE, 'tests/contractTools.spec.ts'], LIVE_READ_GAP),
   orgx_wait_decision: localCoverage(['tests/decisionTaskStore.spec.ts', 'tests/toolDiscoverySnapshot.spec.ts'], LIVE_READ_GAP),
+  orgx_preview_run_bootstrap: localCoverage(['tests/runBootstrap.spec.ts', 'tests/surfaceContract.spec.ts'], LIVE_READ_GAP),
+  orgx_bootstrap_run: localCoverage(['tests/runBootstrap.spec.ts', 'tests/surfaceContract.spec.ts'], LIVE_WRITE_GAP),
   orgx_get_operator_brief: localCoverage([...WORKFLOW_CONTRACT_EVIDENCE, 'tests/reporting.mcp-tools.spec.ts'], LIVE_READ_GAP),
   orgx_get_next_actions: localCoverage(WORKFLOW_CONTRACT_EVIDENCE, LIVE_READ_GAP),
   orgx_get_agent_status: localCoverage([...WORKFLOW_CONTRACT_EVIDENCE, 'tests/agentStatusPayload.spec.ts'], LIVE_READ_GAP),

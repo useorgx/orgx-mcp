@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { boundWidgetEvent, buildWidgetTelemetryContext, handleWidgetTelemetry, WIDGET_EVENTS } from '../src/widgetTelemetry';
+import { boundWidgetEvent, buildWidgetTelemetryContext, handleWidgetTelemetry, isAutomaticPanelRead, WIDGET_EVENTS } from '../src/widgetTelemetry';
 import { sanitizeWorkerTelemetryProperties } from '../src/workerTelemetryPrivacy';
 
 const now = Date.parse('2026-10-10T07:00:00Z');
@@ -93,6 +93,14 @@ describe('widget telemetry grant and endpoint', () => {
       expect(kept, `${key} dropped by the privacy boundary`).toHaveProperty(key);
     }
     expect(sanitizeWorkerTelemetryProperties({ host: 'someone-elses-app' })).toEqual({ host: 'other' });
+  });
+
+  it('treats only successful self-refreshes as automatic', () => {
+    const read = (panel_trigger: string, ok = true) => isAutomaticPanelRead({ name: 'panel_read', properties: { panel_trigger, ok } });
+    expect([read('live'), read('warm'), read('tab'), read('refresh'), read('live', false)]).toEqual([true, true, false, false, false]);
+    expect(isAutomaticPanelRead({ name: 'panel_decision', properties: { ok: true } })).toBe(false);
+    expect(sanitizeWorkerTelemetryProperties({ agent_start_allowed: false, agent_start_reason: 'A sentence' }))
+      .toEqual({ agent_start_allowed: false, agent_start_reason: 'other' });
   });
 
   it('rounds and bounds numbers, and drops strings that are not labels', () => {

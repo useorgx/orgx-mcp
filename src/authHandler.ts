@@ -32,6 +32,16 @@ import {
 } from './toolDefinitions';
 import { toSkybridgeResourceUri } from './widgetConfig';
 import serverManifest from '../server.json';
+
+let cachedPublishedServerManifestJson: string | null = null;
+function getPublishedServerManifestJson(): string {
+  if (cachedPublishedServerManifestJson === null) {
+    cachedPublishedServerManifestJson = JSON.stringify(
+      buildPublishedManifest(serverManifest)
+    );
+  }
+  return cachedPublishedServerManifestJson;
+}
 import glamaConnectorManifest from '../glama.json';
 import { signSessionToken } from './sessionToken';
 import {
@@ -55,6 +65,7 @@ import { buildExecutionGraphHookBundle } from './executionGraphHookBundle';
 import { DEFAULT_TOOL_PROFILE } from './toolProfiles';
 import { SMITHERY_TOOL_PROFILES } from './smitheryConfig';
 import { captureOAuthJourney, captureOAuthIdentityFailure, handleConsentTrace, type OAuthJourney } from './oauthJourney';
+import type { OAUTH_CONNECTING_CLIENTS } from './oauthJourneyContract';
 import type { PosthogTelemetryEnv } from './posthogTelemetry';
 
 // Re-export type for use in index.ts
@@ -141,25 +152,7 @@ export function normalizeRegistryPublicKey(value: string): string | null {
   return null;
 }
 
-type ClientIconKind =
-  | 'chatgpt'
-  | 'codex'
-  | 'claude'
-  | 'cursor'
-  | 'vscode'
-  | 'github_copilot'
-  | 'windsurf'
-  | 'zed'
-  | 'cline'
-  | 'roo_code'
-  | 'continue'
-  | 'raycast'
-  | 'gemini'
-  | 'goose'
-  | 'openclaw'
-  | 'opencode'
-  | 'local'
-  | 'unverified';
+type ClientIconKind = typeof OAUTH_CONNECTING_CLIENTS[number];
 
 type ClientIdentityTrust =
   | 'verified_redirect'
@@ -868,13 +861,27 @@ export const authHandler = {
     // so directory reviewers can validate the live metadata directly.
     // =========================================================================
     if (request.method === 'GET' && url.pathname === '/server.json') {
-      return withCors(
-        Response.json(buildPublishedManifest(serverManifest), {
+      const cache =
+        typeof caches !== 'undefined'
+          ? (caches as unknown as { default?: Cache }).default
+          : undefined;
+      const cacheKey = new Request(url.toString(), { method: 'GET' });
+      if (cache) {
+        const hit = await cache.match(cacheKey);
+        if (hit) return hit;
+      }
+      const response = withCors(
+        new Response(getPublishedServerManifestJson(), {
           headers: {
-            'Cache-Control': 'public, max-age=300',
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=300, s-maxage=300',
           },
         })
       );
+      if (cache) {
+        ctx?.waitUntil?.(cache.put(cacheKey, response.clone()).catch(() => undefined));
+      }
+      return response;
     }
 
     if (request.method === 'GET' && url.pathname === '/.well-known/glama.json') {

@@ -91,6 +91,15 @@ describe("artifact review envelope", () => {
     });
   });
 
+  it("keeps search vectors, retry keys and sign-in ids out of the review", async () => {
+    const callApi = vi.fn().mockResolvedValue({ json: async () => ({ artifact: {
+      ...artifact, embedding: Array(1536).fill(0.1), embedding_updated_at: "2026-12-19", idempotency_key: "k",
+      producer_profile: { full_name: "Mara Lin", external_id: "user_1" },
+    }, reviewContract }) });
+    const result = await loadArtifactReviewEnvelope({ env, artifact, actor: {}, callApi });
+    expect(result.artifact).toEqual({ ...artifact, producer_profile: { full_name: "Mara Lin" } });
+  });
+
   it("fails soft without inventing evidence when detail loading fails", async () => {
     const result = await loadArtifactReviewEnvelope({
       env,

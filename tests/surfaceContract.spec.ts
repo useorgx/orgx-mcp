@@ -64,8 +64,10 @@ import {
   widgetCspNeedsForUri,
 } from '../src/widgetConfig';
 import { createEmptyMcpSessionReentryState } from '../src/welcomeBackContext';
+import { getSharedJsonSchemaValidator } from '../src/cachedJsonSchemaValidator';
 import { MAX_TOOL_INPUT_ELEMENTS } from '../src/mcpInputLimits';
 import { WAIT_DECISION_TOOL_ID } from '../src/decisionTaskStore';
+import { PREVIEW_RUN_BOOTSTRAP_TOOL_ID, RUN_BOOTSTRAP_TOOL_ID } from '../src/runBootstrap';
 
 const apiMocks = vi.hoisted(() => ({
   callOrgxApiJson: vi.fn(),
@@ -135,7 +137,7 @@ type ListedTool = {
   description?: string;
   annotations?: Record<string, unknown>;
   outputSchema?: unknown;
-  inputSchema?: { properties?: Record<string, unknown> };
+  inputSchema?: { properties?: Record<string, unknown>; required?: string[] };
   _meta?: Record<string, unknown>;
 };
 
@@ -203,7 +205,10 @@ async function connectProfile(
   if (freshSse) await worker.updateProps(worker.props);
   await worker._doInit();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: clientName, version: '1.0.0' });
+  const client = new Client(
+    { name: clientName, version: '1.0.0' },
+    { jsonSchemaValidator: getSharedJsonSchemaValidator() },
+  );
   await worker.server.connect(serverTransport);
   await client.connect(clientTransport);
   return { client, worker };
@@ -308,6 +313,56 @@ async function listProfile(profile: string): Promise<ListedTool[]> {
 }
 
 describe('one public contract per profile', () => {
+  it('exposes task startup only to the extended OAuth profile with both write scopes', async () => {
+    const normalResponse = apiMocks.callOrgxApiJson.getMockImplementation()!;
+    const taskId = '44444444-4444-4444-8444-444444444444';
+    const launchId = '55555555-5555-4555-8555-555555555555';
+    const workstreamId = '66666666-6666-4666-8666-666666666666';
+    const digest = `sha256:${'b'.repeat(64)}`;
+    const launch = vi.fn(async () => Response.json({
+      data: {
+        launch_id: launchId, jobs: [{ status: 'dispatched' }],
+        startup_context: { schema_version: 'orgx.task-startup-context/v1', snapshot: {
+          scope: { workspace_id: WORKSPACE_ID, initiative_id: INITIATIVE_ID, task_id: taskId, workstream_id: workstreamId },
+        } },
+      },
+      meta: { mode: 'execute', workspaceId: WORKSPACE_ID, dispatched: true },
+    }, { status: 202 }));
+    apiMocks.callOrgxApiJson.mockImplementation(async (...args) => args[1] === '/api/v1/runs/bootstrap'
+      ? launch() : normalResponse(...args));
+    const clients: Client[] = [];
+    try {
+      const extended = await connectProfile('extended');
+      clients.push(extended.client);
+      extended.worker.env.ORGX_INTERNAL_SECRET = 'fixture-signing-secret';
+      const narrow = await connectProfile('extended', 'surface-launch-read', AUTHORIZATION_PRESETS.read.scopes);
+      clients.push(narrow.client);
+      const defaultProfile = await connectProfile('v2');
+      clients.push(defaultProfile.client);
+      const listed = (await extended.client.listTools()).tools;
+      expect(listed.find((tool) => tool.name === PREVIEW_RUN_BOOTSTRAP_TOOL_ID)?.annotations).toMatchObject({ readOnlyHint: true });
+      expect(listed.find((tool) => tool.name === RUN_BOOTSTRAP_TOOL_ID)?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+      for (const client of [narrow.client, defaultProfile.client]) {
+        const names = (await client.listTools()).tools.map((tool) => tool.name);
+        expect(names).not.toContain(PREVIEW_RUN_BOOTSTRAP_TOOL_ID);
+        expect(names).not.toContain(RUN_BOOTSTRAP_TOOL_ID);
+      }
+      const key = 'surface-start-1';
+      const result = await extended.client.callTool({ name: RUN_BOOTSTRAP_TOOL_ID, arguments: {
+        workspace_id: WORKSPACE_ID, initiative_id: INITIATIVE_ID, task_id: taskId,
+        expected_aggregate_version: 2, launch_plan_digest: digest, cost_ceiling_cents: 200, idempotency_key: key,
+      } });
+      expect(result.structuredContent).toMatchObject({ data: { launch_id: launchId } });
+      expect(launch).toHaveBeenCalledTimes(1);
+      const call = apiMocks.callOrgxApiJson.mock.calls.find((args) => args[1] === '/api/v1/runs/bootstrap');
+      expect(call?.[2]).toMatchObject({ method: 'POST', headers: { 'Idempotency-Key': key } });
+      expect(call?.[3]).toMatchObject({ userId: 'surface-contract-user', allowFallback: false });
+    } finally {
+      apiMocks.callOrgxApiJson.mockImplementation(normalResponse);
+      await Promise.all(clients.map((client) => client.close()));
+    }
+  });
+
   it('exposes decision Tasks only for eligible sessions and reads the canonical scoped decision', async () => {
     const sqlite = new DatabaseSync(':memory:');
     const decisionId = '44444444-4444-4444-8444-444444444444';
@@ -337,11 +392,26 @@ describe('one public contract per profile', () => {
       expect(await extended.client.experimental.tasks.getTask(result.task.taskId)).toMatchObject({ status: 'input_required' });
       expect(readDecision).toHaveBeenCalledTimes(1);
 
-      status = 'approved';
-      sqlite.prepare('UPDATE orgx_decision_waits SET refresh_after = 0').run();
       const tasks = extended.client.experimental.tasks;
+      let wake: (() => void) | undefined;
+      apiMocks.callOrgxApiRaw.mockImplementationOnce(async (_env, path, _init, auth) => {
+        expect(path).toMatch(new RegExp(`^/api/v1/decisions/${decisionId}\\?stream_ms=`));
+        expect(auth).toMatchObject({ accept: 'text/event-stream', userId: 'surface-contract-user' });
+        const encoder = new TextEncoder();
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(`event: connected\ndata: {"workspaceId":"${WORKSPACE_ID}"}\n\n`));
+            wake = () => controller.enqueue(encoder.encode('id: ledger.resume\nevent: ledger_event\ndata: {}\n\n'));
+          },
+        }), { headers: { 'content-type': 'text/event-stream' } });
+      });
+      const waited = tasks.getTaskResult(result.task.taskId, CallToolResultSchema);
+      await vi.waitFor(() => expect(wake).toBeTypeOf('function'));
+      expect(readDecision).toHaveBeenCalledTimes(1);
+      status = 'approved';
+      wake!();
+      expect(await waited).toMatchObject({ structuredContent: { status: 'approved' } });
       expect(await tasks.getTask(result.task.taskId)).toMatchObject({ status: 'completed' });
-      expect(await tasks.getTaskResult(result.task.taskId, CallToolResultSchema)).toMatchObject({ structuredContent: { status: 'approved' } });
       expect(readDecision).toHaveBeenCalledTimes(2);
     } finally {
       await Promise.all(connections.map((client) => client.close()));
@@ -512,9 +582,17 @@ describe('one public contract per profile', () => {
       expect(tool.title?.trim(), tool.name).toBeTruthy();
       expect(tool.annotations?.title, tool.name).toBe(tool.title);
       expect(tool.description?.length, tool.name).toBeGreaterThan(0);
-      expect(tool.description, tool.name).not.toMatch(/NEXT:|DO NOT USE|USE WHEN:|use `?orgx_/i);
+      expect.soft(tool.description, tool.name).not.toMatch(/NEXT:|DO NOT USE|USE WHEN:|\borgx_\w+|\bfollow (?:validated )?next_calls?\b/i);
     }
   }, 30000);
+
+  it('claude-directory: exposes the optional update session ID as a string without resolving references', async () => {
+    const update = (await listProfile('claude-directory')).find(tool => tool.name === 'orgx_update_work');
+    expect(update?.inputSchema?.properties).toMatchObject({
+      session_id: { type: 'string', minLength: 1 },
+    });
+    expect(update?.inputSchema?.required ?? []).not.toContain('session_id');
+  });
 
   it('claude-directory: a read grant follows operation scope contracts and excludes work mutations', async () => {
     const { client, worker } = await connectProfile(
