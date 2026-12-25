@@ -5,6 +5,7 @@ import { LEGACY_SCAFFOLD_BATCH_CAPABILITY } from '../src/generated/legacyScaffol
 import { executeLegacyEntityBatch } from '../src/generated/legacyEntityBatchExecution';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { getSharedJsonSchemaValidator } from '../src/cachedJsonSchemaValidator';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createEmptyMcpActivationState } from '../src/mcpActivationTracker';
@@ -424,10 +425,13 @@ async function createSubmissionProfileHarness(
 
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
-  const client = new Client({
-    name: 'orgx-submission-profile-local-side-effect-test',
-    version: '1.0.0',
-  });
+  const client = new Client(
+    {
+      name: 'orgx-submission-profile-local-side-effect-test',
+      version: '1.0.0',
+    },
+    { jsonSchemaValidator: getSharedJsonSchemaValidator() },
+  );
   await worker.server.connect(serverTransport);
   await client.connect(clientTransport);
 
@@ -641,6 +645,47 @@ describe('submission profile worker-local side-effect suppression', () => {
     try {
       const tools = await client.listTools();
       expect(tools.tools.some((tool) => tool.name === 'orgx_panel_snapshot')).toBe(false);
+    } finally {
+      await Promise.allSettled([client.close(), server.close()]);
+      spies.consoleInfo.mockRestore(); spies.consoleWarn.mockRestore(); spies.consoleError.mockRestore();
+    }
+  });
+
+  it.each([['chatgpt', false, true], ['v2', false, true], ['chatgpt', true, false], ['claude-directory', false, false]] as const)(
+    'gives the %s panel a press-tracking grant (opted out: %s) = %s, and records nothing for the read', async (profile, optedOut, granted) => {
+    const { client, server, worker, spies } = await createSubmissionProfileHarness(profile);
+    try {
+      worker.props.telemetryOptOut = optedOut;
+      apiMocks.captureWorkerPosthogEvent.mockClear();
+      const result = await client.callTool({ name: 'orgx_panel_snapshot', arguments: {} });
+      expect(result.isError).not.toBe(true);
+      const telemetry = result._meta?.['orgx/widgetTelemetry'] as { grant: string } | undefined;
+      expect(Boolean(telemetry)).toBe(granted);
+      // The account id, not the sign-in id: PostHog would file the latter under a stranger.
+      if (telemetry) expect(JSON.parse(Buffer.from(telemetry.grant.split('.')[0]!, 'base64url').toString()).sub).toBe('33333333-3333-4333-8333-333333333333');
+      expect(apiMocks.captureWorkerPosthogEvent).not.toHaveBeenCalled();
+    } finally {
+      await Promise.allSettled([client.close(), server.close()]);
+      spies.consoleInfo.mockRestore(); spies.consoleWarn.mockRestore(); spies.consoleError.mockRestore();
+    }
+  });
+
+  it.each([['chatgpt', 1], ['claude-directory', 0]] as const)('records on %s only what a readiness check answered, never its sentence', async (profile, count) => {
+    const { client, server, spies } = await createSubmissionProfileHarness(profile);
+    try {
+      apiMocks.captureWorkerPosthogEvent.mockClear();
+      const fallback = apiMocks.callOrgxApiJson.getMockImplementation()!;
+      apiMocks.callOrgxApiJson.mockImplementation(async (...args: any[]) => String(args[1]).startsWith('/api/client/credentials/status')
+        ? Response.json({ ok: true, data: { has_credentials: false, ready: false, missing: [], agent_start: { allowed: false, reason: 'plan_restricted', message: 'A private sentence', pricing_url: null } } })
+        : (fallback as any)(...args));
+      const result = await client.callTool({ name: 'orgx_check_execution_readiness', arguments: { workspace_id: WORKSPACE_ID } });
+      expect(result.isError).not.toBe(true);
+      expect(apiMocks.captureWorkerPosthogEvent).toHaveBeenCalledTimes(count);
+      if (count) {
+        expect(apiMocks.captureWorkerPosthogEvent).toHaveBeenCalledWith(expect.objectContaining({ event: 'mcp_readiness_answered',
+          distinctId: '33333333-3333-4333-8333-333333333333',
+          properties: { tool_id: 'orgx_check_execution_readiness', agent_start_allowed: false, agent_start_reason: 'plan_restricted' } }));
+      }
     } finally {
       await Promise.allSettled([client.close(), server.close()]);
       spies.consoleInfo.mockRestore(); spies.consoleWarn.mockRestore(); spies.consoleError.mockRestore();

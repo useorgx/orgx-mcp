@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const recordType = z.enum(['initiative', 'workstream', 'task']);
-const recordId = z.string().uuid();
+const recordId = z.string().guid();
 const recommendationTarget = z.object({
   entityType: recordType,
   key: recordId,

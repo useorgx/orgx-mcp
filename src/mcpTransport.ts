@@ -1,4 +1,8 @@
+import { createRequestAdmission, type RequestAdmission } from './requestAdmission';
+import { recoverSessionlessMcpRequest } from './sessionlessMcpBootstrap';
+export { SESSIONLESS_BOOTSTRAP_CLIENT } from './sessionlessMcpBootstrap';
 import { summarizeValidationIssues, type ValidationTelemetrySummary } from './mcpValidationTelemetry';
+import { McpResponseTiming } from './mcpResponseTiming';
 import { readToolPerformance } from './toolPerformance';
 import { workerTimingPerformance } from './workerRequestTiming';
 import {
@@ -40,7 +44,8 @@ export type AgentHandler<Env, Props> = {
   fetch(
     request: Request,
     env: Env,
-    ctx: ExecutionContextWithProps<Props>
+    ctx: ExecutionContextWithProps<Props>,
+    admission?: RequestAdmission
   ): Promise<Response>;
 };
 
@@ -100,6 +105,8 @@ type McpLogicalResult = ValidationTelemetrySummary & {
 
 type McpResponseObservation = McpLogicalResult & {
   firstByteMs?: number;
+  firstResults?: Map<string | number, number>;
+  connectionMs?: number;
   fullResponseMs: number;
   responseBytes?: number;
   responseSizeSource: 'body_clone' | 'content_length' | 'unavailable';
@@ -167,6 +174,7 @@ async function normalizeRequestBody(request: Request, profile: string, selectedT
   toolCalls?: McpToolCallTelemetry[];
   isBatch?: boolean;
   initializeClientInfo?: McpHandshakeClientInfo;
+  setup?: 'resources/read' | 'initialize' | 'tools/list' | 'notifications/initialized';
 }> {
   // Only process POST requests with JSON body
   if (request.method !== 'POST') return { request };
@@ -182,9 +190,13 @@ async function normalizeRequestBody(request: Request, profile: string, selectedT
     // Surface clientInfo so the transport can persist it per session.
     const initializeClientInfo = isBatch ? undefined : parseInitializeClientInfo(body) ?? undefined;
     if (initializeClientInfo) {
-      return { request, initializeClientInfo };
+      return { request, initializeClientInfo, setup: 'initialize' };
     }
 
+    const method = isBatch ? undefined : asRecord(body).method;
+    if (method === 'resources/read' || method === 'tools/list' || method === 'notifications/initialized' || method === 'initialize') {
+      return { request, setup: method };
+    }
     const toolCalls: McpToolCallTelemetry[] = [];
     const warnings: DeprecatedToolWarning[] = [];
     let changed = false;
@@ -504,28 +516,6 @@ function logicalResultFromRecord(value: unknown): McpLogicalResult {
   };
 }
 
-function parseLogicalMcpResponseRecords(text: string): unknown[] {
-  const candidates: unknown[] = [];
-  const trimmed = text.trim();
-  if (!trimmed) return [];
-
-  try {
-    candidates.push(JSON.parse(trimmed));
-  } catch {
-    for (const event of trimmed.split(/\r?\n\r?\n/)) {
-      const data = event.split(/\r?\n/).filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trim()).join('\n');
-      if (!data || data === '[DONE]') continue;
-      try {
-        candidates.push(JSON.parse(data));
-      } catch {
-        // Ignore keepalives and non-JSON SSE data.
-      }
-    }
-  }
-  return candidates.flatMap((candidate) => Array.isArray(candidate) ? candidate : [candidate]);
-}
-
 function parseLogicalMcpResult(candidates: unknown[]): McpLogicalResult {
   for (const candidate of candidates) {
     const logical = logicalResultFromRecord(candidate);
@@ -574,7 +564,8 @@ async function observeMcpResponse(
   }
 
   const reader = clone.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const capture = new McpResponseTiming();
+  let connectionMs: number | undefined;
   let responseBytes = 0;
   let capturedBytes = 0;
   let firstByteMs: number | undefined;
@@ -605,16 +596,18 @@ async function observeMcpResponse(
         break;
       }
       const { done, value } = read;
-      if (done) break;
-      if (!value) continue;
-      if (firstByteMs === undefined) {
-        firstByteMs = Math.max(0, now() - requestStartedAt);
+      if (done) {
+        connectionMs = Math.max(0, now() - requestStartedAt);
+        break;
       }
+      if (!value?.byteLength) continue;
+      const elapsed = Math.max(0, now() - requestStartedAt);
+      firstByteMs ??= elapsed;
       responseBytes += value.byteLength;
       if (capturedBytes < MAX_TELEMETRY_RESPONSE_PARSE_BYTES) {
         const remaining = MAX_TELEMETRY_RESPONSE_PARSE_BYTES - capturedBytes;
         const captured = value.byteLength > remaining ? value.slice(0, remaining) : value;
-        chunks.push(captured);
+        capture.append(captured, elapsed);
         capturedBytes += captured.byteLength;
       }
     }
@@ -624,18 +617,16 @@ async function observeMcpResponse(
     reader.releaseLock();
   }
 
-  const parseBuffer = new Uint8Array(capturedBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    parseBuffer.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  const logicalResponseRecords = parseLogicalMcpResponseRecords(new TextDecoder().decode(parseBuffer));
+  const { logicalResponseRecords, firstResults } = capture.finish(
+    !responseReadError && responseBytes === capturedBytes
+  );
   const logical = parseLogicalMcpResult(logicalResponseRecords);
 
   return {
     ...logical,
     firstByteMs,
+    firstResults,
+    connectionMs,
     fullResponseMs: Math.max(0, now() - requestStartedAt),
     responseBytes: responseReadError && responseBytes === 0 ? headerBytes : responseBytes,
     responseSizeSource:
@@ -707,7 +698,8 @@ async function captureMcpToolCallVisibility<Env>(
   journey: McpJourneyTimings,
   errorCode?: string | null,
   sessionId?: string | null,
-  observedResponse?: McpResponseObservation
+  observedResponse?: McpResponseObservation,
+  readHandshake?: () => Promise<McpHandshakeClientInfo | null>
 ): Promise<void> {
   if (!toolCall) return;
 
@@ -739,10 +731,7 @@ async function captureMcpToolCallVisibility<Env>(
   // agent-supplied context always wins.
   let handshakeClientInfo: McpHandshakeClientInfo | null = null;
   if ((!sourceClient || !metadata.client_name) && sessionId) {
-    const kv = resolveSessionClientInfoKv(env);
-    if (kv) {
-      handshakeClientInfo = await getSessionClientInfo(kv, sessionId);
-    }
+    handshakeClientInfo = await readHandshake?.() ?? null;
   }
   const handshakeSourceClient = handshakeClientInfo
     ? normalizeTelemetrySourceClient(handshakeClientInfo.name)
@@ -772,6 +761,14 @@ async function captureMcpToolCallVisibility<Env>(
   const rateLimitStrategy = response.headers.get(
     'x-orgx-rate-limit-strategy'
   );
+  const optOut = asRecord(ctx.props).telemetryOptOut === true;
+  const firstResultMs = optOut || toolCall.jsonrpcId === undefined
+    ? undefined : observation.firstResults?.get(toolCall.jsonrpcId);
+  const connectionMs = optOut ? undefined : observation.connectionMs;
+  const records = observation.logicalResponseRecords ?? [];
+  const performanceFields = readToolPerformance(records.length <= 1 ? records :
+    records.filter((value) => asRecord(value).id === toolCall.jsonrpcId && 'result' in asRecord(value)));
+  if (firstResultMs === undefined) delete performanceFields.api_upstream_wall_ms;
   const transportMetadata = {
     ...buildMcpCompatibilityMetadata({
       requestedToolId: toolCall.requestedToolName ?? toolCall.toolName,
@@ -793,15 +790,17 @@ async function captureMcpToolCallVisibility<Env>(
     session_ms: knownServerTimings.get('session'),
     request_normalization_ms: journey.normalizationMs,
     handler_ms: journey.handlerMs,
-    ...readToolPerformance(observation.logicalResponseRecords ?? []),
+    ...performanceFields,
     response_headers_ms: journey.responseHeadersMs,
     response_shaping_ms:
       knownServerTimings.get('response_shaping') ??
       knownServerTimings.get('response_build'),
     first_response_byte_ms: observation.firstByteMs,
+    first_result_ms: firstResultMs,
+    connection_ms: connectionMs,
     full_response_ms: observation.fullResponseMs,
     ...workerTimingPerformance(journey.requestStartedAt, journey.responseHeadersMs,
-      observation.fullResponseMs, observation.firstByteMs),
+      observation.fullResponseMs, observation.firstByteMs, firstResultMs, connectionMs),
     response_size_bytes: observation.responseBytes,
     response_size_source: observation.responseSizeSource,
     response_read_error: observation.responseReadError,
@@ -848,7 +847,7 @@ async function captureMcpToolCallVisibility<Env>(
     },
     event: 'mcp_tool_invocation',
     queueOwner: ctx,
-    optOut: asRecord(ctx.props).telemetryOptOut === true,
+    optOut,
     distinctId,
     workspaceId: pickString(asRecord(ctx.props).workspace_id),
     properties: {
@@ -900,9 +899,16 @@ async function captureMcpToolCallsVisibility<Env>(
   // Read one bounded clone per response, then correlate each result by the original
   // JSON-RPC id. One failing sibling must not turn successful siblings into errors.
   const observation = await observeMcpResponse(response, journey.requestStartedAt);
+  // One handshake per response. Preserve per-call context, outcomes and metering.
+  let handshake: Promise<McpHandshakeClientInfo | null> | undefined;
+  const readHandshake = () => {
+    const kv = sessionId && resolveSessionClientInfoKv(env);
+    return handshake ??= kv && sessionId ? getSessionClientInfo(kv, sessionId) : Promise.resolve(null);
+  };
   await Promise.allSettled(toolCalls.map((toolCall) => captureMcpToolCallVisibility(
     env, ctx, auth, toolCall, response, journey, errorCode, sessionId,
     isBatch ? observationForBatchCall(observation, toolCall, response.status) : observation,
+    readHandshake,
   )));
 }
 
@@ -1008,7 +1014,8 @@ export async function handleMcpRequest<Env, Props>(
   env: Env,
   ctx: ExecutionContextWithProps<Props>,
   handler: AgentHandler<Env, Props>,
-  authenticateRequest: AuthenticateRequest<Env>
+  authenticateRequest: AuthenticateRequest<Env>,
+  admission: RequestAdmission = createRequestAdmission()
 ) {
   const invalidOrigin = validateMcpRequestOrigin(
     request,
@@ -1097,16 +1104,26 @@ export async function handleMcpRequest<Env, Props>(
 
   // Normalize tool names in the request body (strips server prefixes like "Orgx:")
   const normalizationStartedAt = Date.now();
-  const { request: normalizedRequest, warnings = [], toolCalls = [], isBatch = false, initializeClientInfo } =
+  const { request: normalizedRequest, warnings = [], toolCalls = [], isBatch = false, initializeClientInfo, setup } =
     await normalizeRequestBody(request, connectionProfile);
   const normalizationMs = Math.max(0, Date.now() - normalizationStartedAt);
   for (const warning of warnings) captureDeprecatedToolTelemetry(env, ctx as ExecutionContextWithProps<unknown>, auth, warning);
 
   const requestSessionId = request.headers.get('mcp-session-id')?.trim() || new URL(request.url).searchParams.get('sessionId')?.trim() || null;
+  // A session-less tool call (ChatGPT scheduled tasks send one first every
+  // day) is refused by the agent transport. Keep a copy so it can be replayed
+  // on a session this server opens for the same authenticated identity.
+  const sessionlessReplay = !requestSessionId && setup !== 'initialize' && setup !== 'notifications/initialized' && normalizedRequest.method === 'POST'
+    ? (normalizedRequest.clone() as Request) : null;
   const startedAt = Date.now();
   let response: Response;
   try {
-    response = withCorsAndHeaders(await handler.fetch(normalizedRequest, env, ctx), {
+    const dispatch = (next: Request) => handler.fetch(next, env, ctx, admission);
+    let upstream = await dispatch(normalizedRequest);
+    if (sessionlessReplay) {
+      upstream = await recoverSessionlessMcpRequest(sessionlessReplay, upstream, dispatch);
+    }
+    response = withCorsAndHeaders(upstream, {
       'Server-Timing': `mcp_session_contract;dur=${sessionContractMs}`,
     }, normalizedRequest);
   } catch (error) {
@@ -1134,6 +1151,16 @@ export async function handleMcpRequest<Env, Props>(
     throw error;
   }
   const handlerMs = Math.max(0, Date.now() - startedAt);
+
+  // Separate host setup from the subsequent tool invocation. Fixed phase
+  // labels only. Never log a body, client identifier or session key.
+  if (setup && !nextProps.telemetryOptOut) {
+    console.info('[mcp:setup]', {
+      phase: setup, auth_ms: authMs, session_contract_ms: sessionContractMs,
+      handler_ms: handlerMs, headers_ms: Math.max(0, Date.now() - requestStartedAt),
+      status: response.status,
+    });
+  }
 
   // Persist the handshake identity per MCP session. The server assigns the
   // session id on the initialize response, so prefer the response header.
@@ -1184,13 +1211,14 @@ export function withSseKeepAlive(
 
   const encoder = new TextEncoder();
   const reader = response.body.getReader();
+  let timer: ReturnType<typeof setInterval> | undefined;
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       // Send an initial comment so clients see data immediately.
       controller.enqueue(encoder.encode(':\n\n'));
 
-      const timer = setInterval(() => {
+      timer = setInterval(() => {
         try {
           controller.enqueue(encoder.encode(':\n\n'));
         } catch {
@@ -1208,7 +1236,7 @@ export function withSseKeepAlive(
         } catch {
           // ignore stream errors (client disconnects, etc.)
         } finally {
-          clearInterval(timer);
+          if (timer !== undefined) clearInterval(timer);
           try {
             controller.close();
           } catch {
@@ -1218,6 +1246,10 @@ export function withSseKeepAlive(
       };
 
       void pump();
+    },
+    cancel() {
+      if (timer !== undefined) clearInterval(timer);
+      void reader.cancel().catch(() => undefined);
     },
   });
 

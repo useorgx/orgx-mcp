@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { nextTaskSchema } from '../nextTask';
+import { numberStepSchema } from '../outcomeNumber';
 import { recommendationContextCall } from '../recommendationContext';
 
 import {
@@ -144,6 +146,10 @@ export const CANONICAL_OUTPUT_SCHEMAS = {
       search_mode: z.enum(['mixed_relevance', 'typed_collection']),
       query: z.union([nullableString, workLedgerQuerySchema]),
       count: z.number(),
+      complete: z.boolean().optional(),
+      degraded: z.boolean().optional(),
+      retrieval: z.object({ status: z.literal('partial'), unavailable_sources: z.array(z.string()) }).optional(),
+      message: z.string().optional(),
       results: z.array(searchResourceSchema),
       pagination: paginationSchema,
       next_call: toolCallSchema.nullable(),
@@ -158,6 +164,8 @@ export const CANONICAL_OUTPUT_SCHEMAS = {
       id: z.string().optional(),
       entity: resourceSchema.optional(),
       context_pack: contextPackSchema.nullable().optional(),
+      next_task: nextTaskSchema.optional(),
+      number: numberStepSchema.optional(),
       outputs: z
         .array(
           z.object({

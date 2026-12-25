@@ -67,6 +67,9 @@ describe('artifact review actions in the kit footer', () => {
     expect(approve.getAttribute('slot')).toBe('primary');
     expect(changes.getAttribute('slot')).toBe('action');
     expect(changes.getAttribute('aria-controls')).toBe('artifact-change-composer');
+    expect(doc.querySelector('.review-consequence')!.textContent).toContain('OrgX saves your note');
+    (changes as HTMLButtonElement).click();
+    expect(footer.getAttribute('detail')).toBe('save your note with this version');
   });
 
   it('approves on a single click with the explicit human review call, once', async () => {
@@ -179,6 +182,54 @@ describe('artifact review actions in the kit footer', () => {
     expect(callTool).toHaveBeenCalledWith('orgx_widget_request_artifact_changes', {
       artifact_id: 'ART-DEMO', expected_version: 4, note: 'Cite the source studies.',
     });
+  });
+
+  it.each([
+    { rework_state: 'failed', rework: null },
+    { rework_state: 'processed', rework: { dispatched: { ok: false, status: 'error' } } },
+    { rework_state: 'processed', rework: { skipped: 'task_not_found' } },
+    { rework_state: 'processed', rework: { skipped: 'workspace_unresolved' } },
+    { continuation: { dispatched: { ok: false } } },
+    { rework_error: { code: 'rework_dispatch_failed', message: 'raw backend detail' } },
+  ])('keeps a saved ruling separate from failed revision dispatch %j', async (result) => {
+    const callTool = vi.fn().mockResolvedValue({ structuredContent: {
+      ok: true, artifact: { id: 'ART-DEMO', status: 'changes_requested', version: 4 }, ...result,
+    } });
+    const { doc, dom } = mount('state=urgent', callTool);
+    doc.querySelector<HTMLButtonElement>('[data-action="request-changes"]')!.click();
+    doc.querySelector<HTMLTextAreaElement>('[data-composer-input]')!.value = 'Cite <sources> first.';
+    doc.querySelector<HTMLButtonElement>('[data-composer-submit]')!.click();
+    await wait(20);
+
+    expect(doc.querySelector('.review-question')!.textContent).toBe('Feedback saved');
+    expect(doc.querySelector('.ruling-note')!.textContent).toContain('Cite <sources> first.');
+    expect(doc.querySelector('sources')).toBeNull();
+    expect(doc.querySelector('[data-stage]')!.textContent).not.toMatch(/notified|raw backend detail|try again/i);
+    expect(doc.querySelector('[data-composer-submit]')).toBeNull();
+    expect(doc.querySelector('[data-action="approve"]')).toBeNull();
+    const footer = doc.getElementById('handoffFooter')!;
+    expect(footer.getAttribute('state')).toBe('needs-you');
+    expect(footer.getAttribute('heading')).toBe('Revision not sent');
+    footer.dispatchEvent(new dom.window.Event('ox-primary'));
+    expect((dom.window as unknown as { OrgXWidgetRuntime: { openWidgetLink: ReturnType<typeof vi.fn> } }).OrgXWidgetRuntime.openWidgetLink).toHaveBeenCalledWith('https://useorgx.com/artifacts/ART-DEMO');
+    expect(callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {},
+    { rework_state: 'processed', rework: null },
+    { rework_state: 'processed', rework: { skipped: 'recent_rework_already_dispatched' } },
+  ])('confirms only the saved request without proof of delivery %j', async (result) => {
+    const { doc } = mount('state=urgent', vi.fn().mockResolvedValue({ structuredContent: {
+      ok: true, artifact: { id: 'ART-DEMO', status: 'changes_requested' }, ...result,
+    } }));
+    doc.querySelector<HTMLButtonElement>('[data-action="request-changes"]')!.click();
+    doc.querySelector<HTMLTextAreaElement>('[data-composer-input]')!.value = 'Add the references.';
+    doc.querySelector<HTMLButtonElement>('[data-composer-submit]')!.click();
+    await wait(20);
+    expect(doc.querySelector('ox-footer')!.getAttribute('state')).toBe('done');
+    expect(doc.querySelector('[data-stage]')!.innerHTML).not.toMatch(/author notified|owns the next revision|Revision not sent/);
+    expect(doc.querySelector('.review-question')!.textContent).toBe('Revision requested');
   });
 
   it('keeps the note and the controls when the change request fails', async () => {

@@ -1689,7 +1689,7 @@ export const CLIENT_INTEGRATION_TOOL_DEFINITIONS = [
     id: 'check_execution_readiness',
     title: 'Check Execution Readiness',
     description:
-      'Check whether the workspace has the credentials needed to dispatch agent work, BEFORE spawning. USE WHEN: about to call orgx_spawn / spawn_agent_task and you want to confirm execution credentials exist — avoids dispatching a run that fails on missing keys. NEXT: if not ready, surface what is missing and resolve it; if ready, proceed to orgx_spawn. Read-only; dispatches nothing.',
+      'Check whether the workspace has the credentials needed to dispatch agent work, BEFORE spawning. USE WHEN: about to call orgx_spawn / spawn_agent_task and you want to confirm execution credentials exist — avoids dispatching a run that fails on missing keys. NEXT: follow agent_start. If agent_start.allowed is true, proceed to orgx_spawn; if false, tell the person its message and do the task in this client. The ready field reports evidence only and stays false before a run is admitted, so do not wait for it. Read-only; dispatches nothing.',
     inputSchema: {
       workspace_id: z
         .string()

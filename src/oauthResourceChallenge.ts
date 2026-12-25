@@ -1,4 +1,4 @@
-const PATH_SCOPED_RESOURCES = new Set(['/mcp', '/sse']);
+const PATH_SCOPED_RESOURCES = new Set(['/mcp', '/sse', '/claude']);
 
 type RequestUrl = Pick<Request, 'url'>;
 

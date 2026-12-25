@@ -97,6 +97,10 @@
     .q-cmd { margin: 0 0 12px; }
     .q-cmd span { display: block; font-size: 12px; font-weight: 600; color: var(--ox-text-muted); margin-bottom: 3px; }
     .q-cmd pre { margin: 0; padding: 8px 12px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--ox-surface-subtle, rgba(127, 127, 127, 0.08)); font: 500 12.5px/1.5 var(--ox-font-code); }
+    .q-list { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+    .q-list p { margin: 0 0 4px; font-weight: 600; }
+    .q-list ul { margin: 0; padding-left: 18px; color: var(--ox-text-2, var(--ox-text)); }
+    .q-list li + li { margin-top: 4px; }
     .q-body code, .fact code { font: 500 0.92em/1 var(--ox-font-code); padding: 1px 5px; border-radius: 5px; background: var(--ox-hover, rgba(127, 127, 127, 0.1)); }
     .q-body a, .fact a { color: var(--ox-text); text-decoration: underline; text-decoration-color: var(--ox-border-strong); text-underline-offset: 3px; }
     .fact dd.quiet { color: var(--ox-text-muted); }
@@ -293,8 +297,8 @@
     .remember input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ox-primary); flex: none; }
     .remember-hint { display: block; font-size: 12px; font-weight: 500; color: var(--ox-text-muted); }
     @container pn (max-width: 420px) {
-      .fi-item { grid-template-columns: minmax(0, 1fr); }
-      .fi-toggle { justify-self: start; }
+      .fi-item { align-items: center; }
+      .fi-v { padding: 0 9px; }
     }
     @media (prefers-reduced-motion: no-preference) {
       .fq-body[data-dir="fwd"] { animation: pn-from-right 220ms var(--pn-ease) both; }
@@ -395,7 +399,7 @@
 @container pn (max-width: 620px) {
   .top.has-tabs { flex-wrap: wrap; row-gap: 0; }
   .top.has-tabs .pn-tabs {
-    order: 9; flex-basis: 100%; margin: 0 calc(-1 * var(--pn-gutter)); padding: 0 calc(var(--pn-gutter) - 10px);
+    order: 9; flex: 0 0 calc(100% + 2 * var(--pn-gutter)); margin: 0 calc(-1 * var(--pn-gutter)); padding: 0 calc(var(--pn-gutter) - 10px);
     border-top: 1px solid var(--ox-border); overflow-x: auto; scrollbar-width: none;
   }
   .top.has-tabs .pn-tabs::-webkit-scrollbar { display: none; }
@@ -411,18 +415,18 @@
 .pn-list { grid-area: list; min-width: 0; }
 .queue-n { margin-left: 4px; font-weight: 600; color: var(--ox-text-muted); font-variant-numeric: tabular-nums; }
 @container pn (min-width: 700px) {
-  /* Views without the split keep a readable measure. */
-  .panel > :not(.top):not(.pn-split):not(.notice):not(.pn-boot):not(.pn-work):not(.pn-outputs):not(.pn-goals):not(.pn-done):not(.pn-start):not(.ws-menu):not(.pn-skel):not(.pn-calm) { max-width: 760px; }
+  /* Views without the split keep a generous readable measure. */
+  .panel > :not(.top):not(.pn-split):not(.notice):not(.pn-boot):not(.pn-work):not(.pn-outputs):not(.pn-goals):not(.pn-done):not(.pn-start):not(.ws-menu):not(.pn-skel):not(.pn-calm) { max-width: 1080px; }
   .pn-split {
-    grid-template-columns: 320px minmax(0, 1fr); grid-template-rows: auto 1fr;
+    grid-template-columns: clamp(340px, 34%, 480px) minmax(0, 1fr); grid-template-rows: auto 1fr;
     grid-template-areas: "att att" "list detail"; margin: 0 calc(-1 * var(--pn-gutter));
   }
   .pn-att { padding: 0 var(--pn-gutter); border-bottom: 1px solid var(--ox-border); }
   .pn-list { border-right: 1px solid var(--ox-border); padding: 0 var(--pn-gutter); }
   .pn-detail { padding-top: 8px; }
   .pn-att ox-attention-line { margin: 0 calc(-1 * var(--pn-gutter)); }
-  .pn-detail { padding: 0 28px 16px; }
-  .pn-detail > * { max-width: 680px; }
+  .pn-detail { padding: 0 32px 24px; }
+  .pn-detail > * { max-width: 920px; }
   .pn-list .queue-head { margin-top: 12px; }
   /* In the 320px queue the quick actions get their own line under the meta,
      aligned with the text, so nothing overlaps at any title length. */
@@ -719,10 +723,9 @@
 
 /* ── Polish pass: layout, states and motion ─────────────────────────────── */
 
-/* A wide panel (ChatGPT's expanded sidebar) keeps one measure, centred, so the
-   tabs sit over the content they switch rather than a screen-width away. */
+/* Wide panels use the full available width up to a comfortable desktop ceiling. */
 @media (min-width: 1240px) {
-  .panel { max-width: 1200px; margin-inline: auto; }
+  .panel { max-width: 1600px; margin-inline: auto; }
 }
 
 /* Rows that share a title: the line that tells them apart. */
@@ -1117,7 +1120,7 @@
 .st-idea:hover { color: var(--ox-text); transform: translateY(-1px); box-shadow: inset 0 0 0 1px rgba(var(--st-tint), 0.45); }
 .st-idea:focus-visible, .st-who:focus-visible, .st-verb:focus-visible, .st-opt:focus-visible, .st-go:focus-visible { outline: 2px solid var(--ox-focus, rgba(191, 255, 0, .8)); outline-offset: 2px; }
 .st-link { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--ox-border); }
-.st-cta { background: var(--ox-primary); border-color: var(--ox-primary); color: #10140a; }
+.st-cta { background: var(--ox-action); border-color: var(--ox-action-border, transparent); color: var(--ox-action-fg); }
 @container pn (max-width: 560px) {
   .st-stage { padding: 32px 4px 24px; }
   .st-bar { flex-wrap: wrap; row-gap: 8px; }
@@ -1130,6 +1133,10 @@
    whatever font the device has (a wider fallback font pushed Done out of reach). */
 @container pn (max-width: 420px) {
   .pn-tabs { gap: 0; }
+  /* Every state filter stays on one row; it scrolls before it wraps to a stray second line. */
+  .seg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg-b { flex: none; padding: 0 8px; gap: 4px; }
   .pn-tab { flex: 1 1 auto; min-width: 0; justify-content: center; padding: 0 4px; gap: 4px; font-size: 12.5px; }
   .pn-tab > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pn-tab-n { flex: none; padding: 3px 5px; }
@@ -1260,11 +1267,19 @@
 .rc-cs { font-size: 11.5px; font-weight: 600; color: var(--ox-text-muted); white-space: nowrap; padding-top: 1px; }
 .rc-c[data-s="unmet"] .rc-cs { color: var(--ox-danger, #f43f5e); }
 .rc-p { margin: 0; font-size: 13px; line-height: 1.5; }
-.rc-arts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.rc-arts li { display: flex; align-items: baseline; gap: 8px; }
-.rc-art { appearance: none; border: 0; padding: 0; background: none; color: var(--ox-text); font: 600 13px var(--ox-font); cursor: pointer; text-decoration: underline; text-decoration-color: var(--ox-border-strong, rgba(127,127,127,.4)); text-underline-offset: 3px; }
-.rc-art.is-plain { text-decoration: none; cursor: default; font-weight: 500; }
-.rc-ak { font-size: 11.5px; color: var(--ox-text-muted); }
+.rc-sum { margin: 0 0 6px; font-size: 13px; line-height: 1.5; color: var(--ox-text-muted); }
+.rc-sum b { color: var(--ox-text); font-weight: 650; font-variant-numeric: tabular-nums; }
+.rc-sum .xp-src { margin-left: 4px; vertical-align: 1px; }
+.rc-fold { margin-top: 2px; min-height: 36px; }
+/* Evidence: what kind it is, then what it says. The whole row opens it. */
+.rc-arts { list-style: none; margin: 0; padding: 0; }
+.rc-arts li + li { border-top: 1px solid var(--ox-border); }
+.rc-art { appearance: none; display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; min-height: 40px; padding: 9px 0; border: 0; background: none; color: var(--ox-text); font: 500 13px/1.45 var(--ox-font); text-align: left; cursor: pointer; }
+.rc-art.is-plain { cursor: default; }
+.rc-ak { font-size: 12px; color: var(--ox-text-muted); }
+.rc-an { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.rc-ao { color: var(--ox-text-muted); }
+button.rc-art:hover .rc-an { text-decoration: underline; text-decoration-color: var(--ox-border-strong, rgba(127,127,127,.4)); text-underline-offset: 3px; }
 .rc-unsure ul { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--ox-text-muted); line-height: 1.5; }
 .rc-quiet { margin: 0; font-size: 13px; color: var(--ox-text-muted); }
 .rc-loading { display: grid; gap: 8px; margin-top: 14px; }
@@ -1341,8 +1356,9 @@ html[data-platform="mobile"] .panel .top::after {
 }
 html[data-platform="mobile"] .panel .top.has-tabs .pn-tabs { border-top-color: color-mix(in srgb, var(--ox-border) 60%, transparent); }
 /* The tour's dim layer covers the whole view; its card never goes under the host's bars (panel-tour.js). */
-/* Full screen on a tablet: one readable measure, centred. */
-html[data-display-mode="fullscreen"] .panel { max-width: 820px; margin-inline: auto; }
+/* Full screen uses the full available viewport width and height instead of clamping to a narrow column. */
+html[data-display-mode="fullscreen"] .panel { max-width: 100%; min-height: 100dvh; margin-inline: auto; }
+html[data-display-mode="fullscreen"] .pn-split { min-height: calc(100dvh - 56px); }
 .pn-display { display: inline-grid; place-items: center; min-width: 44px; padding: 0; }
 .pn-display .pn-ic { width: 18px; height: 18px; }
 /* A finger has no hover: rows show their actions without waiting for one. */
@@ -1791,8 +1807,7 @@ button.crumb:hover { background: var(--ox-hover, rgba(127, 127, 127, 0.08)); col
 }
 .pn-panel-links, .pn-goals .md-acts, .oc-detail .md-acts { margin-top: 4px; }
 @container pn (max-width: 420px) {
-  .gl-init { grid-template-columns: 20px minmax(0, 1fr); padding-bottom: 8px; }
-  .gl-init-r { grid-column: 2; justify-content: flex-start; }
+  .gl-init { padding: 8px 0; }
 }
 
 /* Five tabs and the header's tools share one row down to 621px: the words
@@ -1943,3 +1958,68 @@ html[data-platform="mobile"] .gl-init-t { min-height: 44px; margin: -8px 0; }
 
 /* Tablet: the queue column gives the decision more room. */
 @container pn (min-width: 700px) and (max-width: 899px) { .pn-split { grid-template-columns: 264px minmax(0, 1fr); } .pn-detail { padding: 0 20px 16px; } }
+
+/* ══ Short pages: what you decide with stays in reach ════════════════════ */
+/* The decision's footer rides the bottom edge while its evidence scrolls.
+   .actions steps out of the box tree so the footer can travel the whole packet. */
+.pn-detail .actions:not(:has(.composer)) { display: contents; }
+.pn-detail .actions > :first-child:not(ox-footer):not(.primary-btn) { margin-top: 16px; }
+.pn-detail .actions > ox-footer, .pn-detail .actions > .primary-btn {
+  position: sticky; z-index: 4; bottom: max(var(--pn-float-bottom, 0px), env(safe-area-inset-bottom, 0px));
+}
+.pn-detail .actions > ox-footer { background: var(--ox-bg); margin-top: 14px; }
+.pn-detail .actions > .primary-btn { margin-top: 14px; bottom: calc(8px + max(var(--pn-float-bottom, 0px), env(safe-area-inset-bottom, 0px))); box-shadow: 0 0 0 10px var(--ox-bg); }
+
+/* Agents and connected clients sit at one size in a row. */
+.oc-m .md-av > :not(.cl-av) { zoom: 0.78; }
+.pn-att { display: flex; align-items: center; min-width: 0; }
+.pn-att ox-attention-line { flex: 1 1 auto; min-width: 0; }
+.pn-step, .qh-rest { display: none; }
+.pn-step-n { font-size: 12.5px; font-weight: 600; color: var(--ox-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pn-step-b { appearance: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ox-text); cursor: pointer; }
+.pn-step-b:hover { background: var(--pn-hover-bg); }
+.pn-step-b[disabled] { opacity: 0.35; cursor: default; }
+.queue-more { display: none; min-height: 44px; }
+
+/* The way out to OrgX is one mark at the row's end; the words are on the decision itself. */
+.out-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pn-list .row-acts.is-out .mini, .row-acts.is-out .mini.ghost { position: relative; min-width: 44px; min-height: 44px; padding: 0; border-color: transparent; background: none; color: var(--ox-text-muted); }
+.row-acts.is-out .mini::before { display: none; }
+.row-acts.is-out .mini:hover { color: var(--ox-text); background: var(--pn-hover-bg); }
+.queue .row:has(> .row-acts.is-out), .pn-list .queue .row:has(> .row-acts.is-out) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; position: static; padding: 4px 0; }
+.queue .row:has(> .row-acts.is-out) > .row-acts { position: static; margin: 0; }
+.queue .row:has(> .row-acts.is-out) .row-meta { display: block; min-height: 0; padding-right: 0; }
+
+/* The tint and aria-current already say which one is open. */
+@container pn (min-width: 700px) { .pn-list .row.is-current > .row-acts:has(> .row-open) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+
+@container pn (max-width: 699px) {
+  .pn-step { display: inline-flex; align-items: center; flex: none; margin-right: -10px; }
+  /* The open decision is on the page above; its row would only say it twice. */
+  .pn-list.has-open .row.is-current { display: none; }
+  .pn-list.has-open .qh-all { display: none; }
+  .pn-list.has-open .qh-rest { display: inline; }
+  .queue-more { display: inline-flex; align-items: center; }
+  .pn-list.is-short .is-folded { display: none; }
+  .outs li { row-gap: 0; }
+  /* With no task open, "Who holds what" repeats the list it sits under. */
+  .pn-work .pn-md:not(.has-sel) > .pn-md-detail { display: none; }
+}
+
+/* ── Stuck work: the way out, on the task itself ─────────────────────────── */
+.fix { display: grid; gap: 8px; margin: 0 0 14px; }
+.fix-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.fix-row .pn-btn { min-height: 44px; }
+.fix-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--ox-text-muted); }
+.fix-note[data-phase="done"] { color: var(--ox-teal, #00c9a7); }
+.fix-why { padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; background: var(--ox-warning-surface, rgba(161, 98, 7, 0.09)); }
+.fix-why b { font-weight: 650; }
+.fix-why p, .fix-why ul { margin: 2px 0 0; }
+.fix-why ul { padding-left: 18px; }
+.pn-btn.is-danger { color: var(--ox-danger); border-color: currentColor; }
+.ag-n[data-s="stalled"] { color: var(--ox-warning); background: var(--ox-warning-surface, rgba(161, 98, 7, 0.09)); }
+.ov-bar i[data-s="stalled"] { background: var(--ox-warning); }
+.seg-b[data-s="stalled"] .seg-n { color: var(--ox-warning); }
+/* A task title reads in full before it is cut: two lines, not an ellipsis at three words. */
+.wk-t { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
+.steer-hint + .md-acts, .steer-ok + .md-acts { margin-top: 12px; }

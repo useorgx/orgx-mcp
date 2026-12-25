@@ -4,6 +4,9 @@ compatibility_date = "2025-11-08"
 compatibility_flags = ["nodejs_compat"]
 account_id = "5e0f62b0acf89dd1493ff769187814c4"
 
+[placement]
+mode = "smart"
+
 # Static assets for landing page and widgets
 # html_handling = "none" prevents the assets handler from mapping / to index.html,
 # so POST / (MCP Streamable HTTP) passes through to the worker while
@@ -90,6 +93,9 @@ routes = [
   { pattern = "mcp.useorgx.com", custom_domain = true, zone_name = "useorgx.com" }
 ]
 
+[env.production.placement]
+mode = "smart"
+
 [env.production.durable_objects]
 bindings = [
   { name = "MCP_OBJECT", class_name = "OrgXMcp" },
@@ -128,6 +134,9 @@ SENTRY_TRACES_SAMPLE_RATE = "0.1"
 routes = [
   { pattern = "mcp-staging.useorgx.com", custom_domain = true, zone_name = "useorgx.com" }
 ]
+
+[env.preview.placement]
+mode = "smart"
 
 [env.preview.durable_objects]
 bindings = [

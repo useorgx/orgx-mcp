@@ -795,13 +795,7 @@
     if (activeProtocol === 'chatgpt') {
       startChatGPT();
     } else if (activeProtocol === 'mcp-apps-sdk' || activeProtocol === 'mcp-apps') {
-      render(null);
-      // Some ChatGPT clients deliver globals but never complete the SDK
-      // handshake; others deliver only SDK notifications. Observe both.
-      if (chatGptFallback && options.observeChatGPTGlobals === true) {
-        chatGptActionsFallback = true;
-        startChatGPT();
-      }
+      // Start the host handshake before any synchronous paint or globals.
       var activeBridge = getBridge(activeProtocol === 'mcp-apps-sdk');
       activeBridge.toolResultCallback = function onToolResult(result) {
         receiveResult(result);
@@ -816,6 +810,13 @@
         document.documentElement.setAttribute('data-protocol', 'chatgpt');
         startChatGPT();
       });
+      if (currentData === null) render(null);
+      // Some ChatGPT clients deliver globals but never complete the SDK
+      // handshake; others deliver only SDK notifications. Observe both.
+      if (chatGptFallback && options.observeChatGPTGlobals === true) {
+        chatGptActionsFallback = true;
+        startChatGPT();
+      }
     } else {
       render(null);
     }
@@ -972,13 +973,17 @@
     lastObservedToolSurface = lastResultMeta && lastResultMeta['orgx/toolSurface'] || null;
   }
 
+  // The command and its one-use token are a pair in widget-only metadata.
+  // Never recover a missing command from a title, a summary or a cached token.
+  function commandReview(meta, id) {
+    var review = meta?.command_reviews?.[id];
+    return review && typeof review.command === 'string' && review.command.trim() &&
+      review.command.length <= 4096 && typeof review.token === 'string' && review.token ? review : null;
+  }
+
   function getToolResponseMetadata(key) {
-    var meta = null;
-    if (getProtocol() === 'chatgpt') {
-      meta = global.openai && global.openai.toolResponseMetadata;
-    } else {
-      meta = receivedResultMeta ? lastResultMeta : (global.openai && global.openai.toolResponseMetadata);
-    }
+    var meta = getProtocol() !== 'chatgpt' && receivedResultMeta
+      ? lastResultMeta : global.openai?.toolResponseMetadata;
     if (!meta || typeof meta !== 'object') return null;
     return key ? (meta[key] === undefined ? null : meta[key]) : meta;
   }
@@ -1103,67 +1108,58 @@
   // Starts the host call; a synchronous throw from the host becomes a rejection.
   function attemptHostCall(start) {
     try {
-      return Promise.resolve(start());
+      var response = Promise.resolve(start());
+      // A lost host reply says nothing about whether a write committed.
+      // Never replay it. Late replies cannot update the visible result.
+      return new Promise(function wait(resolve, reject) {
+        var timer = global.setTimeout(function expired() {
+          var error = new Error('No reply from OrgX. Refresh to check the latest state before repeating an action.');
+          error.code = 'timeout';
+          reject(error);
+        }, 30000);
+        response.then(function ok(value) { global.clearTimeout(timer); resolve(value); },
+          function failed(error) { global.clearTimeout(timer); reject(error); });
+      });
     } catch (error) {
       return Promise.reject(error);
     }
   }
 
+  function invokeHost(call, raw, reportedName) {
+    var protocol = getProtocol();
+    var name = reportedName || call.name;
+    return attemptHostCall(function () {
+      if (protocol === 'chatgpt' || (chatGptActionsFallback && (!bridge || !bridge.connected) && global.openai && global.openai.callTool)) {
+        if (!global.openai || !global.openai.callTool) throw hostUnavailableError(name);
+        return global.openai.callTool(call.name, call.args);
+      }
+      if (protocol !== 'mcp-apps-sdk' && protocol !== 'mcp-apps') throw hostUnavailableError(name);
+      var host = getBridge(protocol === 'mcp-apps-sdk');
+      var params = { name: call.name, arguments: call.args };
+      return raw ? host.callServerToolRaw(params) : host.callServerTool(params);
+    }).then(raw ? finishToolResult : rejectToolFailure).catch(function normalize(error) {
+      throw normalizeToolError(error, name);
+    });
+  }
+
   function callTool(name, args) {
-    var call = resolveToolCall(name, args);
-    var normalize = function normalize(error) { throw normalizeToolError(error, name); };
-    var activeProtocol = getProtocol();
-    if (activeProtocol === 'chatgpt' || (chatGptActionsFallback && (!bridge || !bridge.connected) && global.openai && global.openai.callTool)) {
-      if (!global.openai || !global.openai.callTool) return Promise.reject(hostUnavailableError(name));
-      return attemptHostCall(function () { return global.openai.callTool(call.name, call.args); })
-        .then(rejectToolFailure)
-        .catch(normalize);
-    }
-    if (activeProtocol === 'mcp-apps-sdk' || activeProtocol === 'mcp-apps') {
-      return attemptHostCall(function () {
-        return getBridge(activeProtocol === 'mcp-apps-sdk').callServerTool({
-          name: call.name,
-          arguments: call.args,
-        });
-      }).then(rejectToolFailure).catch(normalize);
-    }
-    return Promise.reject(hostUnavailableError(name));
+    return invokeHost(resolveToolCall(name, args), false, name);
   }
 
-  // Like callTool, but resolves to { data, meta } so a widget can read the
-  // widget-only result _meta (approval tokens) of a refresh it started.
+  // Preserve widget-only _meta (including approval tokens) on explicit reads.
   function callToolResult(name, args) {
-    var call = resolveToolCall(name, args);
-    return callToolResultExact(call.name, call.args, name);
+    return invokeHost(resolveToolCall(name, args), true, name);
   }
 
-  function callToolResultExact(name, args, reportedName) {
-    var call = { name: name, args: args || {} };
-    var normalize = function normalize(error) { throw normalizeToolError(error, reportedName || name); };
-    var activeProtocol = getProtocol();
-    var finish = function finish(result) {
+  function callToolResultExact(name, args) {
+    return invokeHost({ name: name, args: args || {} }, true);
+  }
+
+  function finishToolResult(result) {
       rejectToolFailure(result);
-      var meta = result && typeof result === 'object' && result._meta && typeof result._meta === 'object'
-        ? result._meta
-        : null;
+      var meta = result && typeof result._meta === 'object' && result._meta || null;
       if (meta && meta['orgx/toolSurface']) lastObservedToolSurface = meta['orgx/toolSurface'];
       return { data: extractStructuredWidgetData(result, true), meta: meta };
-    };
-    if (activeProtocol === 'chatgpt') {
-      if (!global.openai || !global.openai.callTool) return Promise.reject(hostUnavailableError(name));
-      return attemptHostCall(function () { return global.openai.callTool(call.name, call.args); })
-        .then(finish)
-        .catch(normalize);
-    }
-    if (activeProtocol === 'mcp-apps-sdk' || activeProtocol === 'mcp-apps') {
-      return attemptHostCall(function () {
-        return getBridge(activeProtocol === 'mcp-apps-sdk').callServerToolRaw({
-          name: call.name,
-          arguments: call.args,
-        });
-      }).then(finish).catch(normalize);
-    }
-    return Promise.reject(hostUnavailableError(name));
   }
 
   // The connected MCP Apps App instance, or null (ChatGPT, legacy, standalone).
@@ -1281,11 +1277,12 @@
 
   function requestDisplayMode(mode) {
     var activeProtocol = getProtocol();
-    if (activeProtocol === 'chatgpt') {
-      if (global.openai && global.openai.requestDisplayMode) {
-        return Promise.resolve(global.openai.requestDisplayMode({ mode: mode }));
-      }
-      return Promise.resolve(null);
+    // In a hybrid ChatGPT iframe the MCP bridge may still be connecting.
+    // Invoke the host method synchronously within the user's tap.
+    if ((activeProtocol === 'chatgpt' || chatGptActionsFallback) &&
+        global.openai && typeof global.openai.requestDisplayMode === 'function') {
+      try { return Promise.resolve(global.openai.requestDisplayMode({ mode: mode })); }
+      catch (error) { return Promise.reject(error); }
     }
     if (activeProtocol === 'mcp-apps-sdk' || activeProtocol === 'mcp-apps') {
       return getBridge(activeProtocol === 'mcp-apps-sdk').requestDisplayMode(mode);
@@ -1982,6 +1979,7 @@
     TOOL_ERROR_CODES: TOOL_ERROR_CODES.slice(),
     TOOL_ALIASES: TOOL_ALIASES,
     getTheme: getTheme,
+    commandReview: commandReview,
     getToolResponseMetadata: getToolResponseMetadata,
     getToolSurface: getToolSurface,
     getWidgetToolName: getWidgetToolName,

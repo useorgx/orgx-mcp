@@ -1,5 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { getSharedJsonSchemaValidator } from '../src/cachedJsonSchemaValidator';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AUTHORIZATION_PRESETS } from '../src/authorizationPolicy';
@@ -79,7 +80,10 @@ async function connectFixture(profile = 'claude-directory-legacy', authOverrides
   // Observation only: keep the real method, including its directory suppression.
   const saveContext = vi.spyOn(worker, 'saveSessionContext');
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: 'bootstrap-access-fixture', version: '1.0.0' });
+  const client = new Client(
+    { name: 'bootstrap-access-fixture', version: '1.0.0' },
+    { jsonSchemaValidator: getSharedJsonSchemaValidator() },
+  );
   await worker.server.connect(serverTransport);
   await client.connect(clientTransport);
   return { client, worker, saveContext, storagePut, sqlExec };

@@ -206,3 +206,13 @@ export async function handleWidgetTelemetry(
   });
   return response(204);
 }
+
+/**
+ * The panel re-reads itself every few seconds and warms its tabs unasked.
+ * Those reads say nothing about what a person did, so only the failed ones
+ * are reported.
+ */
+export function isAutomaticPanelRead(event: WidgetTelemetryEvent): boolean {
+  return event.name === 'panel_read' && event.properties.ok === true &&
+    ['live', 'warm'].includes(String(event.properties.panel_trigger));
+}

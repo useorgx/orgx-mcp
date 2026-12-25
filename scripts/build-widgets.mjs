@@ -135,6 +135,7 @@ const SHARED_ALLOWLIST = new Set([
   'shared/panel/panel-packet.js',
   'shared/panel/panel-outputs.js',
   'shared/panel/panel-goals.js',
+  'shared/panel/panel-memory.js',
   'shared/panel/panel-app.js',
   'shared/demo-data.js',
 ]);
@@ -186,6 +187,7 @@ const RUNTIME_INLINED_PATHS = new Set([
   'shared/panel/panel-packet.js',
   'shared/panel/panel-outputs.js',
   'shared/panel/panel-goals.js',
+  'shared/panel/panel-memory.js',
   'shared/panel/panel-app.js',
 ]);
 

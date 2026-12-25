@@ -36,11 +36,29 @@ export const workspaceFactWrite = z.object({
   label: z.string().trim().min(1).max(60).optional(),
   source: z.string().trim().min(1).max(120).optional(),
 }).strict();
+/** Something the person corrected, checked on later work. `about` limits it to one client or subject. */
+export const workspaceRuleWrite = z.object({
+  statement: z.string().trim().min(8).max(240),
+  about: z.string().trim().min(2).max(80).optional(),
+  remove: z.literal(true).optional(),
+}).strict();
 export const workspaceProfileFields = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().max(2000).nullable().optional(),
   facts: z.array(workspaceFactWrite).min(1).max(12).optional(),
-}).strict().refine((fields) => fields.name !== undefined || fields.description !== undefined || fields.facts !== undefined, 'Provide name, description or facts.');
+  rules: z.array(workspaceRuleWrite).min(1).max(12).optional(),
+}).strict().refine((fields) => fields.name !== undefined || fields.description !== undefined || fields.facts !== undefined || fields.rules !== undefined, 'Provide name, description, facts or rules.');
+const savedRules = z.object({
+  saved: z.array(z.object({ statement: z.string(), about: z.string().nullish() }).passthrough()),
+  removed: z.array(z.string()), not_found: z.array(z.string()),
+});
+function rulesMessage(rules: z.infer<typeof savedRules>): string {
+  return [
+    ...rules.saved.map((rule) => `OrgX will check this from now on${rule.about ? ` for ${rule.about}` : ''}: ${rule.statement}`),
+    rules.removed.length ? `${rules.removed.length} rule(s) dropped.` : '',
+    rules.not_found.length ? `${rules.not_found.length} rule(s) to drop were not found.` : '',
+  ].filter(Boolean).join(' ');
+}
 const kindKey = z.string().trim().min(1).max(200).regex(/^[a-z0-9_.-]+$/i);
 
 export function validateProfileWorkUpdate(args: Record<string, unknown>): void {
@@ -90,11 +108,14 @@ export async function executeProfileWorkUpdate(
       body: JSON.stringify({ ...workspaceProfileFields.parse(args.fields), workspace_id: args.id, ...retry }),
     });
     const saved = z.object({ workspace: z.object({ id: z.string().guid(), name: z.string(), description: z.string().nullable() }).passthrough(),
-      facts: z.object({ written: z.array(z.string()), skipped_confirmed: z.array(z.string()) }).optional() }).parse(raw.data);
+      facts: z.object({ written: z.array(z.string()), skipped_confirmed: z.array(z.string()) }).optional(),
+      rules: savedRules.optional() }).parse(raw.data);
     if (saved.workspace.id !== args.id) throw new Error('Workspace acknowledgement does not match the requested workspace.');
-    data = saved.facts ? { ...saved.workspace, facts: saved.facts } : saved.workspace;
-    message = !saved.facts ? 'Workspace updated.'
-      : `${saved.facts.written.length} fact(s) saved as derived; a person confirms them.${saved.facts.skipped_confirmed.length ? ` Not changed, already confirmed by a person: ${saved.facts.skipped_confirmed.join(', ')}.` : ''}`;
+    data = { ...saved.workspace, ...(saved.facts ? { facts: saved.facts } : {}), ...(saved.rules ? { rules: saved.rules } : {}) };
+    message = [
+      saved.facts && `${saved.facts.written.length} fact(s) saved as derived; a person confirms them.${saved.facts.skipped_confirmed.length ? ` Not changed, already confirmed by a person: ${saved.facts.skipped_confirmed.join(', ')}.` : ''}`,
+      saved.rules && rulesMessage(saved.rules),
+    ].filter(Boolean).join(' ') || 'Workspace updated.';
   } else {
     throw new Error('Unsupported profile work update.');
   }

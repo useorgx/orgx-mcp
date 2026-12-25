@@ -22,3 +22,9 @@ try {
 if (previousSource !== nextSource) {
   writeFileSync(outputFile, nextSource, 'utf8');
 }
+
+// Produce the same static MCP document as the worker, without a chain of
+// asset requests on each cold isolate. No tool data or host metadata goes here.
+const { tsImport } = await import('tsx/esm/api');
+const { writeWidgetDocuments } = await tsImport('./lib/widgetDocuments.ts', import.meta.url);
+writeWidgetDocuments(widgetRoot, widgetBuildVersion);

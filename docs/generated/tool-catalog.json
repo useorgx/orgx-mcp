@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-11-20T22:42:07.708Z",
-  "sourceHash": "ad290713895e3f79",
+  "generatedAt": "2026-12-25T15:30:18.594Z",
+  "sourceHash": "0833028b291a6c40",
   "version": "1.0.0",
-  "totalTools": 164,
+  "totalTools": 167,
   "categories": [
     "Agents",
     "Billing",
@@ -125,6 +125,11 @@
             "type": "boolean",
             "description": "If true (default), spawn a new agent run for the target agent"
           },
+          "execution_profile": {
+            "type": "string",
+            "const": "bounded_text_only",
+            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -148,6 +153,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -256,6 +265,242 @@
       "source": "chatgpt",
       "profiles": [
         "legacy"
+      ]
+    },
+    {
+      "id": "orgx_bootstrap_run",
+      "title": "Start a Confirmed OrgX Task",
+      "description": "USE WHEN: starting one reviewed task with its exact preview digest, current aggregate version, explicit approved spend ceiling, and a stable idempotency key. Can debit the approved budget and dispatch work. NEXT: use the returned job and scoped startup context. Reconcile unconfirmed results before requesting another start. DO NOT USE: to estimate a task or obtain approval to spend.",
+      "category": "Agents",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical workspace UUID"
+          },
+          "initiative_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Initiative UUID containing the task"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID of the one existing task to start"
+          },
+          "workstream_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional additional parent workstream constraint"
+          },
+          "expected_aggregate_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Current initiative aggregate version"
+          },
+          "model_tier": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "balanced",
+              "precision",
+              "local"
+            ],
+            "description": "Model tier from the reviewed plan"
+          },
+          "autonomy_ceiling": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "gated",
+              "autopilot"
+            ],
+            "description": "Optional lower autonomy ceiling"
+          },
+          "hosted_coding_model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Hosted model selection under the standard spend cap"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[\\x20-\\x7e]+$",
+            "description": "Stable key for this request. Reuse the exact execution key and input when reconciling a lost reply."
+          },
+          "launch_plan_digest": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "description": "Exact digest from the reviewed task preview"
+          },
+          "cost_ceiling_cents": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Explicit approved spend ceiling in US cents"
+          },
+          "cached_prefix_sha": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$",
+            "description": "Content hash of the cached context prefix"
+          },
+          "max_context_tokens": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8192,
+            "description": "Maximum startup context tokens"
+          },
+          "reader_tokenizer": {
+            "type": "string",
+            "enum": [
+              "o200k_base",
+              "cl100k_base"
+            ],
+            "description": "Tokenizer for the startup context budget"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "initiative_id",
+          "task_id",
+          "expected_aggregate_version",
+          "idempotency_key",
+          "launch_plan_digest",
+          "cost_ceiling_cents"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "securityScopes": [
+        "agents:write",
+        "initiatives:write"
+      ],
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "agents:write",
+            "initiatives:write"
+          ]
+        }
+      ],
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "readOnly": false,
+      "source": "contract",
+      "profiles": [
+        "extended"
+      ]
+    },
+    {
+      "id": "orgx_preview_run_bootstrap",
+      "title": "Preview OrgX Task Startup",
+      "description": "USE WHEN: checking the launch plan, readiness, blockers, and estimated cost for one existing task. NEXT: review readiness and use the returned digest when requesting a start under an approved spend ceiling. This preview does not dispatch work.",
+      "category": "Agents",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical workspace UUID"
+          },
+          "initiative_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Initiative UUID containing the task"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "UUID of the one existing task to start"
+          },
+          "workstream_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional additional parent workstream constraint"
+          },
+          "expected_aggregate_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Current initiative aggregate version"
+          },
+          "model_tier": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "balanced",
+              "precision",
+              "local"
+            ],
+            "description": "Model tier from the reviewed plan"
+          },
+          "autonomy_ceiling": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "gated",
+              "autopilot"
+            ],
+            "description": "Optional lower autonomy ceiling"
+          },
+          "hosted_coding_model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Hosted model selection under the standard spend cap"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[\\x20-\\x7e]+$",
+            "description": "Stable key for this request. Reuse the exact execution key and input when reconciling a lost reply."
+          },
+          "cost_ceiling_cents": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "description": "Optional spend ceiling for plan validation, in US cents"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "initiative_id",
+          "task_id",
+          "expected_aggregate_version",
+          "idempotency_key"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "securityScopes": [
+        "agents:write",
+        "initiatives:write"
+      ],
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "agents:write",
+            "initiatives:write"
+          ]
+        }
+      ],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "readOnly": true,
+      "source": "contract",
+      "profiles": [
+        "extended"
       ]
     },
     {
@@ -440,6 +685,11 @@
             ],
             "description": "Optional provider preference. Use auto unless the user requests a specific provider or the budget/capability comparison has selected one."
           },
+          "execution_profile": {
+            "type": "string",
+            "const": "bounded_text_only",
+            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -463,6 +713,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -3040,7 +3294,9 @@
         "extended",
         "chatgpt",
         "claude-directory",
-        "claude-directory-legacy"
+        "claude-directory-legacy",
+        "commander",
+        "planner"
       ]
     },
     {
@@ -4578,6 +4834,11 @@
             "const": true,
             "description": "Set true for unattended or scheduled work. Narrows execution to the existing autonomous credential policy; never grants org-key fallback or additional effects. False is not supported and cannot clear inherited restrictions."
           },
+          "execution_profile": {
+            "type": "string",
+            "const": "bounded_text_only",
+            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -4601,6 +4862,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -5420,7 +5685,7 @@
     {
       "id": "check_execution_readiness",
       "title": "Check Execution Readiness",
-      "description": "Check whether the workspace has the credentials needed to dispatch agent work, BEFORE spawning. USE WHEN: about to call orgx_spawn / spawn_agent_task and you want to confirm execution credentials exist — avoids dispatching a run that fails on missing keys. NEXT: if not ready, surface what is missing and resolve it; if ready, proceed to orgx_spawn. Read-only; dispatches nothing.",
+      "description": "Check whether the workspace has the credentials needed to dispatch agent work, BEFORE spawning. USE WHEN: about to call orgx_spawn / spawn_agent_task and you want to confirm execution credentials exist — avoids dispatching a run that fails on missing keys. NEXT: follow agent_start. If agent_start.allowed is true, proceed to orgx_spawn; if false, tell the person its message and do the task in this client. The ready field reports evidence only and stays false before a run is admitted, so do not wait for it. Read-only; dispatches nothing.",
       "category": "Other",
       "inputSchema": {
         "type": "object",
@@ -6401,6 +6666,11 @@
             "const": true,
             "description": "Set true for unattended or scheduled work. Narrows execution to the existing autonomous credential policy; never grants org-key fallback or additional effects. False is not supported and cannot clear inherited restrictions."
           },
+          "execution_profile": {
+            "type": "string",
+            "const": "bounded_text_only",
+            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -6424,6 +6694,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -8316,6 +8590,54 @@
       "source": "claude_directory",
       "profiles": [
         "claude-directory-legacy"
+      ]
+    },
+    {
+      "id": "orgx_wait_decision",
+      "title": "Wait for an OrgX Decision",
+      "description": "Creates a resumable MCP Task for one decision. USE WHEN: a task-capable MCP client needs to wait for an existing decision in the active workspace. NEXT: save the task ID, use tasks/get for status, and read tasks/result for the observed decision outcome.",
+      "category": "Other",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "decision_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Canonical decision UUID"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Active OrgX workspace UUID"
+          }
+        },
+        "required": [
+          "decision_id",
+          "workspace_id"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "securityScopes": [
+        "initiatives:read"
+      ],
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "initiatives:read"
+          ]
+        }
+      ],
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "readOnly": true,
+      "source": "contract",
+      "profiles": [
+        "extended"
       ]
     },
     {
@@ -12459,6 +12781,11 @@
             "type": "string",
             "description": "Optional voice, format, or style constraints"
           },
+          "execution_profile": {
+            "type": "string",
+            "const": "bounded_text_only",
+            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -12482,6 +12809,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -13535,6 +13866,7 @@
       "source": "workflow_operation",
       "profiles": [
         "v2",
+        "legacy",
         "extended",
         "chatgpt",
         "claude-directory"
@@ -13676,7 +14008,7 @@
     {
       "id": "orgx_check_execution_readiness",
       "title": "Check OrgX Execution Readiness",
-      "description": "Read whether the authorized workspace has execution credentials and configuration before dispatching agent work. Never dispatches a run.",
+      "description": "Read whether OrgX can run an agent for this account (agent_start: plan and model access, with the next step when it cannot), plus execution configuration. The ready field is evidence only and stays false before a run is admitted, so do not wait for it. Never dispatches a run.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -14233,7 +14565,7 @@
     {
       "id": "orgx_complete_work_with_proof",
       "title": "Complete OrgX Work With Proof",
-      "description": "Register typed proof, verify completion requirements, and apply the allowed work completion transition. May return proof recorded with completion blocked or awaiting review. Verification and human acceptance remain separate facts.",
+      "description": "Register typed proof, verify completion requirements, and apply the allowed work completion transition. May return proof recorded with completion blocked or awaiting review. Verification and human acceptance remain separate facts. For a task whose result is text, numbers or test output, send check before telling the person it is done: OrgX compares the work with its source, with what you said, and with the corrections the person has made before. If a check fails, fix the work and send it again with a new retry key. The initiative card shows the result.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -14393,7 +14725,8 @@
             "required": [
               "artifact_type"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Linked proof. Required unless check carries the finished work of a task."
           },
           "verification": {
             "type": "array",
@@ -14425,6 +14758,54 @@
             "type": "string",
             "description": "Optional OrgX conversation-session context."
           },
+          "check": {
+            "type": "object",
+            "properties": {
+              "work": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 25000,
+                "description": "The finished work itself, as text. For code, use the test output or the diff."
+              },
+              "said": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "What you are about to tell the person about it, word for word."
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "What the person calls it, such as \"your sheet\" or \"the test log\"."
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60000
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 6,
+                "description": "What the work was made from: the sheet, notes, log or brief. Copy the parts it used exactly as they are."
+              }
+            },
+            "required": [
+              "work"
+            ],
+            "additionalProperties": false,
+            "description": "Tasks only. The finished work and its source, to be compared. Source text is read once and not stored."
+          },
           "workspace_id": {
             "type": "string",
             "format": "uuid",
@@ -14434,7 +14815,6 @@
         "required": [
           "type",
           "id",
-          "artifact",
           "idempotency_key"
         ],
         "additionalProperties": false,
@@ -15004,6 +15384,11 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "execution_profile": {
+            "type": "string",
+            "const": "bounded_text_only",
+            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -15027,6 +15412,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -15319,7 +15708,7 @@
     {
       "id": "orgx_create_initiative_hierarchy",
       "title": "Create OrgX Initiative Hierarchy",
-      "description": "Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained.",
+      "description": "Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained. Pass number when the person said what it should change.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -15578,6 +15967,41 @@
             "required": [
               "verification_state"
             ],
+            "additionalProperties": false
+          },
+          "number": {
+            "type": "object",
+            "properties": {
+              "measure": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 160,
+                "description": "What should change, in the person's words."
+              },
+              "read_from": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 240,
+                "description": "Where it can be read again."
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "goal": {
+                "type": "number"
+              },
+              "reading": {
+                "type": "number",
+                "description": "What it says today, never an estimate. The first is kept as the starting point."
+              },
+              "replace": {
+                "type": "boolean",
+                "const": true,
+                "description": "Drop the old number and its readings."
+              }
+            },
             "additionalProperties": false
           },
           "plan_digest": {
@@ -16284,10 +16708,11 @@
             "type": "string",
             "enum": [
               "overview",
-              "full"
+              "full",
+              "signals"
             ],
             "default": "overview",
-            "description": "Overview uses compact artifact heads. Full includes artifact details."
+            "description": "Signals returns advisory agent states and counts only. Overview includes compact artifact heads. Full includes artifact details."
           }
         },
         "additionalProperties": false,
@@ -16632,6 +17057,14 @@
             "type": "string",
             "minLength": 1
           },
+          "projection": {
+            "type": "string",
+            "enum": [
+              "onboarding",
+              "full"
+            ],
+            "description": "Use onboarding with workspace_id alone for a small first read with links, runner readiness and next actions. Omit for full context."
+          },
           "bars": {
             "type": "string",
             "enum": [
@@ -16756,6 +17189,11 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "execution_profile": {
+            "type": "string",
+            "const": "bounded_text_only",
+            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -16779,6 +17217,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -17983,6 +18425,7 @@
       "source": "workflow_operation",
       "profiles": [
         "v2",
+        "legacy",
         "extended",
         "chatgpt",
         "claude-directory"
@@ -18049,6 +18492,7 @@
       "source": "workflow_operation",
       "profiles": [
         "v2",
+        "legacy",
         "extended",
         "chatgpt",
         "claude-directory"
@@ -18623,6 +19067,11 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "execution_profile": {
+            "type": "string",
+            "const": "bounded_text_only",
+            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -18646,6 +19095,10 @@
             "minimum": 1,
             "maximum": 16,
             "description": "Optional cap on concurrent workers for this dispatch. Work that shares a repository is usually integration-bound well below this: more workers add merge contention, not throughput."
+          },
+          "start_without_connections": {
+            "type": "boolean",
+            "description": "Optional. OrgX refuses to start when the task asks it to open a service it is not connected to (connection_missing). Set true only when the person says the run does not need that access."
           },
           "expected_artifacts": {
             "type": "array",
@@ -19001,7 +19454,7 @@
     {
       "id": "orgx_update_work",
       "title": "Update OrgX Work Content",
-      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description and facts (owner only). fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context.",
+      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -19395,8 +19848,80 @@
                     },
                     "minItems": 1,
                     "maxItems": 12
+                  },
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "statement": {
+                          "type": "string",
+                          "minLength": 8,
+                          "maxLength": 240
+                        },
+                        "about": {
+                          "type": "string",
+                          "minLength": 2,
+                          "maxLength": 80
+                        },
+                        "remove": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "statement"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 12
                   }
                 },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "object",
+                    "properties": {
+                      "measure": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 160,
+                        "description": "What should change, in the person's words."
+                      },
+                      "read_from": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 240,
+                        "description": "Where it can be read again."
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "goal": {
+                        "type": "number"
+                      },
+                      "reading": {
+                        "type": "number",
+                        "description": "What it says today, never an estimate. The first is kept as the starting point."
+                      },
+                      "replace": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "Drop the old number and its readings."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "number"
+                ],
                 "additionalProperties": false
               }
             ]
@@ -19544,7 +20069,9 @@
             "description": "Required idempotency key for this write. Generate one stable value per intended change (for example \"<client>:<operation>:<uuid>\") and resend the same key with identical input when retrying after a timeout or unknown outcome; OrgX applies the write at most once and replays the original result. Use a new key for a different change; reusing a key with different input is rejected."
           },
           "session_id": {
-            "$ref": "#/properties/id"
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional OrgX conversation-session context."
           }
         },
         "required": [

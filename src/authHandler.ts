@@ -32,6 +32,16 @@ import {
 } from './toolDefinitions';
 import { toSkybridgeResourceUri } from './widgetConfig';
 import serverManifest from '../server.json';
+
+let cachedPublishedServerManifestJson: string | null = null;
+function getPublishedServerManifestJson(): string {
+  if (cachedPublishedServerManifestJson === null) {
+    cachedPublishedServerManifestJson = JSON.stringify(
+      buildPublishedManifest(serverManifest)
+    );
+  }
+  return cachedPublishedServerManifestJson;
+}
 import glamaConnectorManifest from '../glama.json';
 import { signSessionToken } from './sessionToken';
 import {
@@ -55,6 +65,7 @@ import { buildExecutionGraphHookBundle } from './executionGraphHookBundle';
 import { DEFAULT_TOOL_PROFILE } from './toolProfiles';
 import { SMITHERY_TOOL_PROFILES } from './smitheryConfig';
 import { captureOAuthJourney, captureOAuthIdentityFailure, handleConsentTrace, type OAuthJourney } from './oauthJourney';
+import type { OAUTH_CONNECTING_CLIENTS } from './oauthJourneyContract';
 import type { PosthogTelemetryEnv } from './posthogTelemetry';
 
 // Re-export type for use in index.ts
@@ -141,25 +152,7 @@ export function normalizeRegistryPublicKey(value: string): string | null {
   return null;
 }
 
-type ClientIconKind =
-  | 'chatgpt'
-  | 'codex'
-  | 'claude'
-  | 'cursor'
-  | 'vscode'
-  | 'github_copilot'
-  | 'windsurf'
-  | 'zed'
-  | 'cline'
-  | 'roo_code'
-  | 'continue'
-  | 'raycast'
-  | 'gemini'
-  | 'goose'
-  | 'openclaw'
-  | 'opencode'
-  | 'local'
-  | 'unverified';
+type ClientIconKind = typeof OAUTH_CONNECTING_CLIENTS[number];
 
 type ClientIdentityTrust =
   | 'verified_redirect'
@@ -173,7 +166,7 @@ type ClientPresentation = {
   identityTrust: ClientIdentityTrust;
 };
 
-type OAuthScopeSource = 'client_request' | 'server_read_default';
+type OAuthScopeSource = 'client_request' | 'server_read_default' | 'server_operate_default';
 
 type StoredAuthRequest = AuthRequest & {
   clientPresentation?: ClientPresentation;
@@ -868,13 +861,27 @@ export const authHandler = {
     // so directory reviewers can validate the live metadata directly.
     // =========================================================================
     if (request.method === 'GET' && url.pathname === '/server.json') {
-      return withCors(
-        Response.json(buildPublishedManifest(serverManifest), {
+      const cache =
+        typeof caches !== 'undefined'
+          ? (caches as unknown as { default?: Cache }).default
+          : undefined;
+      const cacheKey = new Request(url.toString(), { method: 'GET' });
+      if (cache) {
+        const hit = await cache.match(cacheKey);
+        if (hit) return hit;
+      }
+      const response = withCors(
+        new Response(getPublishedServerManifestJson(), {
           headers: {
-            'Cache-Control': 'public, max-age=300',
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=300, s-maxage=300',
           },
         })
       );
+      if (cache) {
+        ctx?.waitUntil?.(cache.put(cacheKey, response.clone()).catch(() => undefined));
+      }
+      return response;
     }
 
     if (request.method === 'GET' && url.pathname === '/.well-known/glama.json') {
@@ -1913,7 +1920,7 @@ async function handleAuthorize(
       hasClientId: Boolean(oauthReqInfo.clientId),
     });
   }
-  const shouldApplyReadDefault =
+  const shouldApplyOperateDefault =
     requestedScope === null && (oauthReqInfo.scope?.length ?? 0) === 0;
   const storedAuthRequest: StoredAuthRequest = {
     ...oauthReqInfo,
@@ -1922,16 +1929,16 @@ async function handleAuthorize(
     telemetryOptOut: request.headers.get('dnt') === '1',
     // OAuth scope is optional. Claude Code and Cursor can omit it entirely.
     // When neither the URL nor the provider parser resolves client scopes,
-    // treat omission as the documented server-side Read preset, while an
+    // offer the documented server-side Operate preset for human review, while an
     // explicit empty or unsupported scope still fails closed. The same value
     // is persisted into the AuthRequest used by completeAuthorization(), so
-    // the browser can never select beyond this least-privilege baseline.
+    // the browser can narrow the grant but cannot add other permissions.
     scope:
-      shouldApplyReadDefault
-        ? [...AUTHORIZATION_PRESETS.read.scopes]
+      shouldApplyOperateDefault
+        ? [...AUTHORIZATION_PRESETS.operate.scopes]
         : oauthReqInfo.scope,
     scopeSource:
-      shouldApplyReadDefault ? 'server_read_default' : 'client_request',
+      shouldApplyOperateDefault ? 'server_operate_default' : 'client_request',
     clientPresentation: resolveClientPresentation(
       oauthReqInfo.redirectUri,
       clientInfo
@@ -2153,8 +2160,9 @@ async function handleConsentSession(
       ? oauthReqInfo.scope.length
       : 0;
     const scopeSource: OAuthScopeSource =
+      oauthReqInfo.scopeSource === 'server_operate_default' ||
       oauthReqInfo.scopeSource === 'server_read_default'
-        ? 'server_read_default'
+        ? oauthReqInfo.scopeSource
         : 'client_request';
     const clientPresentation =
       oauthReqInfo.clientPresentation ??
