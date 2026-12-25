@@ -70,6 +70,33 @@ describe('public operation read transport', () => {
     expect(api.json.mock.calls[0][2].signal).toBe(controller.signal);
     expect(api.json.mock.calls[0][3].timeoutMs).toBe(10_000);
   });
+
+  it('adds a dispatch preview to the readiness answer in one read with the signed-in grant', async () => {
+    const worker = workerFixture();
+    worker.delegationClaims = () => ({});
+    worker.resolveGrantedOAuthScopes = () => ['initiatives:read', 'agents:read'];
+    const handlers = new Map<string, (...args: any[]) => Promise<any>>();
+    worker.server = { registerTool: (name: string, _config: unknown, handler: (...args: any[]) => Promise<any>) => handlers.set(name, handler) };
+    worker.usesLegacyDirectoryContracts = () => false;
+    worker.withClientContext = (schema: unknown) => schema;
+    worker.buildAuthRequiredResponse = () => null;
+    worker.withOrgx = (runner: () => unknown) => runner();
+    const readiness = vi.fn(async (_args: unknown) => ({ content: [{ type: 'text', text: 'ready' }], structuredContent: { can_execute: true } }));
+    worker.registerPublicOperations(new Set(['orgx_check_execution_readiness']),
+      new Map([['check_execution_readiness', { handler: readiness }]]));
+    const target = { initiative_id: '11111111-1111-4111-8111-111111111111', workstream_id: '22222222-2222-4222-8222-222222222222' };
+    const preview = { dispatch_status: 'dispatchable', block_reasons: [], requires_confirmation: false, remediation: [],
+      recommended_execution_target: 'e2b', eligible_workers: [] };
+    api.json.mockResolvedValueOnce(Response.json({ ok: true, data: preview }));
+
+    const result = await handlers.get('orgx_check_execution_readiness')!({ target }, {});
+
+    expect(readiness.mock.calls[0][0]).toEqual({});
+    expect(result.structuredContent).toEqual({ can_execute: true, dispatch_preview: preview });
+    expect(api.json).toHaveBeenCalledExactlyOnceWith(worker.env, '/api/v1/dispatch/preflight',
+      { method: 'POST', body: JSON.stringify(target), signal: undefined },
+      expect.objectContaining({ scopes: ['initiatives:read', 'agents:read'], timeoutMs: 10_000, allowFallback: false }));
+  });
 });
 
 it('limits onboarding in both response channels even against a full-context API and leaves the default intact', async () => {
