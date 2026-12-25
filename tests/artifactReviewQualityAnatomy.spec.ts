@@ -201,6 +201,17 @@ describe('artifact review quality anatomy', () => {
     expect(gauge?.textContent).not.toContain('NaN');
   });
 
+  it('never calls criteria passed when no one has judged them', () => {
+    const output = canonicalToolOutput();
+    output.reviewContract.evidence.layers = [
+      { key: 'evidence', label: 'Evidence', verdict: null },
+      { key: 'clarity', label: 'Clarity', verdict: null },
+    ] as never[];
+    const dom = createWidget('', output);
+    expect(checks(dom)[0].status).toBe('not-run');
+    expect(dom.window.document.querySelector('[data-quality-gauge]')?.textContent).not.toContain('Passed');
+  });
+
   it('uses the canonical current-run anatomy over contradictory artifact metadata', () => {
     const dom = createWidget('anatomy=expanded', {
       artifact: {

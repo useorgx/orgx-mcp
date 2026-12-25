@@ -65,6 +65,7 @@ import { buildExecutionGraphHookBundle } from './executionGraphHookBundle';
 import { DEFAULT_TOOL_PROFILE } from './toolProfiles';
 import { SMITHERY_TOOL_PROFILES } from './smitheryConfig';
 import { captureOAuthJourney, captureOAuthIdentityFailure, handleConsentTrace, type OAuthJourney } from './oauthJourney';
+import type { OAUTH_CONNECTING_CLIENTS } from './oauthJourneyContract';
 import type { PosthogTelemetryEnv } from './posthogTelemetry';
 
 // Re-export type for use in index.ts
@@ -151,25 +152,7 @@ export function normalizeRegistryPublicKey(value: string): string | null {
   return null;
 }
 
-type ClientIconKind =
-  | 'chatgpt'
-  | 'codex'
-  | 'claude'
-  | 'cursor'
-  | 'vscode'
-  | 'github_copilot'
-  | 'windsurf'
-  | 'zed'
-  | 'cline'
-  | 'roo_code'
-  | 'continue'
-  | 'raycast'
-  | 'gemini'
-  | 'goose'
-  | 'openclaw'
-  | 'opencode'
-  | 'local'
-  | 'unverified';
+type ClientIconKind = typeof OAUTH_CONNECTING_CLIENTS[number];
 
 type ClientIdentityTrust =
   | 'verified_redirect'

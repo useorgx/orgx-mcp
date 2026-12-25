@@ -229,6 +229,17 @@ describe('fixed workflow operation contracts', () => {
     expect(() => parse('orgx_complete_work_with_proof', { type: 'task', id: UUID, artifact: { artifact_type: 'eng.pull_request', external_url: 'https://example.com/proof', status: 'approved' } })).toThrow();
   });
 
+  it('takes finished work and its source to compare, for tasks only', () => {
+    const tool = adapter('orgx_complete_work_with_proof');
+    const check = { work: 'Sign-ups grew 40%.', said: 'The report is done.', sources: [{ label: 'your sheet', text: '100 last week, 131 this week' }] };
+    expect(tool.toCanonicalArgs(parse(tool.id, { type: 'task', id: UUID, check }))).toMatchObject({ type: 'task', check });
+    expect(() => tool.toCanonicalArgs(parse(tool.id, { type: 'milestone', id: UUID, check }))).toThrow('only to tasks');
+    expect(() => tool.toCanonicalArgs(parse(tool.id, { type: 'task', id: UUID }))).toThrow('Send artifact');
+    expect(() => parse(tool.id, { type: 'task', id: UUID, check: { ...check, passed: true } })).toThrow();
+    expect(() => parse(tool.id, { type: 'task', id: UUID, check: { ...check, sources: [{ label: 'a', text: 'x'.repeat(40_000) }, { label: 'b', text: 'x'.repeat(40_000) }] } })).toThrow('together');
+    expect(tool._meta).toHaveProperty('openai/outputTemplate');
+  });
+
   it('accepts versioned producer execution evidence without granting review or quality authority', () => {
     const modality_proof = { kind: 'execution', status: 'passed', artifact_version: 1,
       checked_at: '2026-10-10T01:30:00Z',

@@ -29,7 +29,6 @@
     body {
       margin: 0;
       padding: 12px 12px 18px;
-      min-height: 100vh;
       overflow-x: hidden;
       font-family: var(--ox-font);
       -webkit-font-smoothing: antialiased;
@@ -106,6 +105,8 @@
     .qv-checks { list-style: none; margin: 0; padding: 0; }
     .qv-check { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 9px 0; border-top: 1px solid var(--ox-border); }
     .qv-check:first-child { border-top: 0; }
+    /* The ruling stays in reach while the evidence scrolls. */
+    #reviewFooter, #handoffFooter { position: sticky; bottom: env(safe-area-inset-bottom, 0px); z-index: 3; background: var(--ox-panel-solid, var(--ox-panel)); border-radius: 0 0 16px 16px; }
     .qv-check > .ox-icon { margin-top: 1px; color: var(--ox-text-muted); }
     .qv-check[data-status="passed"] > .ox-icon { color: var(--ox-teal); }
     .qv-check[data-status="failed"] > .ox-icon { color: var(--ox-danger); }
@@ -251,6 +252,11 @@
       .hd .ox-open .ox-open__long { display: none; }
       .hd .ox-open { min-width: 44px; justify-content: center; }
 
+      .qv-checks.is-none { display: flex; flex-wrap: wrap; gap: 0 14px; padding-bottom: 8px; }
+      .qv-checks.is-none .qv-check { border: 0; padding: 4px 0; grid-template-columns: 18px auto; gap: 6px; }
+      .qv-checks.is-none .qv-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+      .qv-check[data-status="passed"] { padding: 7px 0; }
+      .qv-check[data-status="passed"] > span > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
       .qv-check[data-status="not-run"] { padding: 6px 0; align-items: center; }
       .qv-check[data-status="not-run"] > span > span { display: none; }
       .review-control { gap: 8px; }
@@ -349,6 +355,10 @@
         return String(text == null ? '' : text).replace(/(^|[^\w./:#=?&@-])([a-z][a-z0-9]*(?:_[a-z0-9]+)+)(?![\w/=@-]|\.\w)/g, function (all, lead, code) {
           return lead + (CODE_COPY[code] || code.replace(/_/g, ' '));
         });
+      }
+      // A full commit hash is 40 characters nobody reads; seven identify it. Links keep theirs.
+      function shortCommits(text) {
+        return String(text == null ? '' : text).replace(/(^|[\s(`])([0-9a-f]{7})[0-9a-f]{33}(?![\w/])/g, '$1$2');
       }
       function looksRaw(text) {
         return /^[\s{[<"]/.test(text) || /^[\s{}[\]"',:]*$/.test(text) || /"\s*:/.test(text);
@@ -1049,7 +1059,8 @@
           return renderDiff(code || content);
         }
 
-        if (code || (!documentFormat && (type.includes('code') || type.includes('pull_request')))) {
+        // A pull request's text is its written description, so it reads as a document below. Only real code is set as code.
+        if (code || (!documentFormat && type.includes('code'))) {
           return '<pre>' + escapeHtml(code || content) + '</pre>';
         }
 
@@ -1062,7 +1073,7 @@
         }
 
         if (type.includes('markdown') || type.includes('doc') || type.includes('report') || type.includes('brief') || content) {
-          return '<div class="artifact-preview__markdown ox-markdown">' + window.OrgXMarkdown.render(humanizeCodes(content), { linkAllowed: isAllowedArtifactLinkUrl }) + '</div>';
+          return '<div class="artifact-preview__markdown ox-markdown">' + window.OrgXMarkdown.render(shortCommits(humanizeCodes(content)), { linkAllowed: isAllowedArtifactLinkUrl }) + '</div>';
         }
 
         if (payload) return renderStructured(payload);
@@ -1153,8 +1164,14 @@
         });
         const criteria = rec.criteria.length ? rec.criteria : rec.supportingLayers.length ? rec.supportingLayers : findings;
         const below = criteria.filter(function (c) { return evidenceRecordVerdict(c, evidence.threshold) === false; });
+        // A criterion with no score and no verdict was listed, not judged. It never counts as a pass.
+        const judged = criteria.filter(function (c) { return evidenceRecordVerdict(c, evidence.threshold) !== null; });
         const checks = [];
-        if (criteria.length) {
+        if (criteria.length && !judged.length) {
+          checks.push({ status: 'not-run', label: 'Judged against criteria', detail: criteria.length + (criteria.length === 1 ? ' criterion' : ' criteria') + ' set, none judged yet: ' + labelsOf(criteria, false, 3) });
+        } else if (judged.length < criteria.length && !below.length) {
+          checks.push({ status: 'missing', label: 'Judged against criteria', detail: judged.length + ' of ' + criteria.length + ' judged, all at or above the bar' });
+        } else if (criteria.length) {
           checks.push(below.length
             ? { status: 'failed', label: 'Judged against criteria', detail: below.length + ' of ' + criteria.length + ' below the bar: ' + labelsOf(below, true) }
             : { status: 'passed', label: 'Judged against criteria', detail: 'All ' + criteria.length + ' at or above the bar' + (labelsOf(criteria, true, 3) ? ': ' + labelsOf(criteria, true, 3) : '') });
@@ -1203,7 +1220,9 @@
             '<span class="qv-mark" style="left:' + bar + '%" title="' + bar + ' needed"></span></div>' +
             '<div class="qv-scale"><span>' + (score === null ? 'Older version' : 'Scored') + ' <b>' + shownScore + '</b></span><span><b>' + bar + '</b> needed</span></div></div>'
           : '';
-        const checks = buildChecks(anatomy, evidence).map(function (c) {
+        const checkList = buildChecks(anatomy, evidence);
+        const noneRun = checkList.every(function (c) { return c.status === 'not-run'; });
+        const checks = checkList.map(function (c) {
           return '<li class="qv-check" data-status="' + c.status + '">' + oxIcon(CHECK_ICON[c.status], 18) +
             '<span><b>' + escapeHtml(c.label) + '</b><span>' + escapeHtml(c.detail) + '</span></span>' +
             '<span class="qv-state">' + CHECK_WORD[c.status] + '</span></li>';
@@ -1212,7 +1231,8 @@
           '<section class="qv" data-quality-gauge data-quality-state="' + escapeAttribute(evidence.state) + '" aria-label="Quality check">' +
           '<div class="qv-verdict">' + oxIcon(verdict.icon, 20) + '<div><p class="qv-title">' + escapeHtml(verdict.title) + '</p><p class="qv-detail">' + escapeHtml(verdict.detail) + '</p></div></div>' +
           meter +
-          '<p class="qv-checks-label">What was checked</p><ul class="qv-checks">' + checks + '</ul>' +
+          // Four rows that all say "Not run" are one fact: on a phone they share a line.
+          '<p class="qv-checks-label">' + (noneRun ? 'Nothing has been checked yet' : 'What was checked') + '</p><ul class="qv-checks' + (noneRun ? ' is-none' : '') + '">' + checks + '</ul>' +
           renderQualityAnatomy(artifact, evidence, reviewContract, anatomy) +
           '</section>'
         );
@@ -1524,7 +1544,7 @@
             : '') +
           '<div class="composer" id="artifact-change-composer" data-composer hidden>' +
           '<label for="composer-input">What needs to change?</label>' +
-          '<textarea id="composer-input" data-composer-input maxlength="' + CHANGE_NOTE_MAX + '" aria-describedby="composer-count" placeholder="Be specific — this creates a decision entity linked to the artifact."></textarea>' +
+          '<textarea id="composer-input" data-composer-input maxlength="' + CHANGE_NOTE_MAX + '" aria-describedby="composer-count" placeholder="Say what should be different. The agent works from these words."></textarea>' +
           '<span class="composer__count" id="composer-count" data-composer-count hidden></span>' +
           '</div>' +
           '<div class="review-feedback" role="status" aria-live="polite" data-review-feedback></div>'
@@ -1810,6 +1830,8 @@
         }
       }
 
+      function noteKeyFor(artifact) { return 'orgx.review.note.v1:' + (artifact.id || '') + ':' + (artifact.version || 1); }
+
       async function submitChangeRequest(artifact, notes) {
         const generation = renderGeneration;
         const button = document.querySelector('[data-composer-submit]');
@@ -1833,6 +1855,7 @@
           const settled = await settleCommand(result);
           if (generation !== renderGeneration) return;
           const updated = confirmedReviewArtifact(artifact, settled, 'changes_requested');
+          try { window.sessionStorage.setItem(noteKeyFor(artifact), ''); } catch (_) { /* memory only */ }
           // The ruling is durable even if the separate revision dispatch failed.
           // Never offer another submission with a spent review capability.
           const rework = asRecord(settled.rework);
@@ -2015,6 +2038,7 @@
           : mode === 'resolve' ? 'What’s blocking, and what clears it?'
           : mode === 'inspect' ? 'What does this record show?'
           : evidence.canReview === false ? 'What does the current evidence establish?'
+          : !canReview ? 'What still has to happen before you can sign?'
           : 'Is this version good enough to sign?';
         const consequence = rulingRecorded
           ? 'The ruling stays recorded. Quality, visual proof and later outcomes stay separate.'
@@ -2024,6 +2048,7 @@
               ? 'This is evidence for other work. Nothing here needs your signature.'
               : evidence.canReview === false
                 ? 'Your role can read this evidence; the ruling is recorded in OrgX.'
+                : !canReview ? 'You can’t sign this version from here. Open it in OrgX to see what is missing or decide.'
                 : 'Your decision applies to this version. If you request changes, OrgX saves your note with it.';
         // A blocker with no score skips the quality check entirely: there is nothing to grade.
         const showQuality = !(mode === 'resolve' && evidence.score === null) && !(mode === 'inspect' && evidence.state === 'not_scored');
@@ -2107,6 +2132,14 @@
         if (changesCard && composer) changesCard.addEventListener('click', openComposer);
         if (composerCancel) composerCancel.addEventListener('click', closeComposer);
         const composerCount = stage.querySelector('[data-composer-count]');
+        // Unsent words survive a re-render or a re-created frame, for this version only.
+        function keepNote() {
+          try { window.sessionStorage.setItem(noteKeyFor(artifact), composerInput.value); } catch (_) { /* memory only */ }
+        }
+        if (composerInput && canReview && artifact.id) {
+          try { composerInput.value = window.sessionStorage.getItem(noteKeyFor(artifact)) || ''; } catch (_) { /* memory only */ }
+          composerInput.addEventListener('input', keepNote);
+        }
         function syncNoteCount() {
           if (!composerInput || !composerCount) return 0;
           const length = (composerInput.value || '').trim().length;

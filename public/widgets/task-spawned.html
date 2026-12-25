@@ -28,7 +28,6 @@
     body {
       margin: 0;
       padding: 12px 12px 18px;
-      min-height: 100vh;
       overflow-x: hidden;
       font-family: var(--ox-font);
       -webkit-font-smoothing: antialiased;
@@ -217,12 +216,12 @@
       entity.workspace_name = null;
       entity.status = fixtureState === 'error' ? 'failed' : 'queued';
       entity.note = fixtureState === 'error'
-        ? 'The handoff ended before an execution receipt was created.'
-        : 'Dispatch accepted; waiting for the execution receipt.';
+        ? 'It stopped before the run was recorded.'
+        : 'Accepted; waiting for the run to start.';
     }
     if (fixtureState === 'blocked' && entity) {
       entity.status = 'blocked';
-      entity.note = 'This task is waiting on an explicit approval before work can continue.';
+      entity.note = 'This task needs an approval before work can continue.';
     }
     if (fixtureState === 'stale' && entity) {
       entity.status = 'in_progress';
@@ -676,7 +675,7 @@
         state = 'cancelled';
       }
 
-      const executionLabel = stateMeta.state === 'completed' ? 'View result' : stateMeta.state === 'stale' || stateMeta.state === 'blocked' ? 'Open current state' : 'Open execution';
+      const executionLabel = stateMeta.state === 'completed' ? 'View result' : stateMeta.state === 'stale' || stateMeta.state === 'blocked' ? 'Open task' : 'Open run';
       var checked = runStatus.checkedAt ? 'checked ' + formatClock(runStatus.checkedAt) : null;
       var age = window.OrgXWidgetState ? window.OrgXWidgetState.formatAge(model) : null;
       if (age === 'Sync time unavailable') age = null;
@@ -709,7 +708,7 @@
           view = { chip: 'handed_off', chipLabel: 'Awaiting state', edge: 'mute', footer: { variant: 'queues-work', state: 'queued', heading: 'Awaiting state', detail: 'OrgX has not reported a state yet', action: executionLabel + ' ↗' } };
       }
       view.key = state;
-      view.kind = model.action === 'handoff' ? 'Handed off' : 'Started';
+      view.kind = model.action === 'handoff' ? 'Handed off' : state === 'failed' ? 'Stopped' : state === 'blocked' || state === 'queued' || state === 'starting' ? 'Assigned' : 'Started';
       view.note = state === 'in_progress' || state === 'completed' || state === 'queued' ? null : (model.note || stateMeta.description);
       if (state === 'starting' && !model.note) view.note = stateMeta.description;
       if (runStatus.missing) view.note = 'OrgX has no status for this run yet. Showing what was reported when it started.';
@@ -812,7 +811,7 @@
       }
       var receiptId = firstString([model.receipt_id, model.receiptId, model.run_id, model.runId, model.execution_id, model.executionId]);
       if (receiptId) {
-        var shortId = UUID_RE.test(receiptId) ? receiptId.slice(0, 8) : receiptId.replace(/^run[-_]/i, '');
+        var shortId = UUID_RE.test(receiptId) ? 'on record' : receiptId.replace(/^run[-_]/i, '');
         return receiptRow({
           status: view.key === 'failed' ? 'fail' : view.key === 'completed' ? 'met' : 'unverified',
           label: 'Run ' + shortId,
@@ -820,7 +819,7 @@
           value: runStatus.checkedAt ? formatClock(runStatus.checkedAt) : ''
         });
       }
-      return receiptRow({ status: 'unverified', label: 'No run yet', detail: model.workspace_ready ? model.workspace_name : 'OrgX will start one when a slot opens' });
+      return receiptRow({ status: 'unverified', label: view.key === 'failed' ? 'No run on record' : 'No run yet', detail: view.key === 'failed' ? 'Nothing ran to completion' : view.key === 'blocked' ? 'One starts once this is approved' : model.workspace_ready ? model.workspace_name : 'OrgX will start one when a slot opens' });
     }
 
     // Match the canonical identity checks in src/runOutputs.ts. An arbitrary
@@ -933,7 +932,7 @@
       if (!model) {
         watchRun(null);
         currentView = null;
-        injectHtml('<article class="wcard ox-surface"><div class="empty"><b>No dispatch receipt</b><span>No agent handoff was returned. Nothing is presented as running until OrgX supplies a task or run receipt.</span></div></article>');
+        injectHtml('<article class="wcard ox-surface"><div class="empty"><b>Nothing was handed off</b><span>OrgX didn’t return a task for this request, so nothing is running. Ask again, or start it in OrgX.</span></div></article>');
         return;
       }
       watchRun(model.dispatched !== false ? model.run_id : null);

@@ -198,22 +198,16 @@ describe('B1 · decisions: "Not sent" never shows a raw payload', () => {
 });
 
 describe('B2 · decisions: no "status: unavailable", and the OrgX mark renders', () => {
-  it('says "No recommendation yet" quietly and draws the OrgX mark inline', async () => {
+  it('gives a recommendation nobody made no line at all', async () => {
     mountDecisions([packetDecision(D1, 'Rotate billing API keys?')], { [D1]: 't1' }, () => ({}));
-    await vi.waitFor(() => expect(document.querySelector('.dq-rec')).not.toBeNull());
-    const rec = document.querySelector('.dq-rec')!;
-    expect(rec.classList.contains('is-quiet')).toBe(true);
-    expect(rec.textContent).toContain('No recommendation yet');
+    await vi.waitFor(() => expect(visibleText()).toContain('Rotate billing API keys?'));
+    expect(document.querySelector('.dq-rec')).toBeNull();
+    expect(visibleText()).not.toContain('No recommendation yet');
     expect(visibleText()).not.toMatch(/status:\s*unavailable/i);
     expect(visibleText()).not.toContain('recommends');
-    // The kit avatar draws the OrgX mark (never an empty circle) at the inline size (28 px).
-    const avatar = rec.querySelector('.agent-avatar--system ox-avatar')!;
-    expect(avatar.getAttribute('agent')).toBe('system');
-    expect(avatar.getAttribute('size')).toBe('inline');
-    expect(rec.querySelector('img')).toBeNull();
   });
 
-  it('keeps a real packet recommendation and marks an unverified one', async () => {
+  it('keeps a real packet recommendation and leaves out receipt words', async () => {
     mountDecisions(
       [packetDecision(D1, 'Rotate billing API keys?', { recommendation: { status: 'unverified', action: 'Rotate tonight', rationale: 'Keys are 212 days old.' } })],
       { [D1]: 't1' },
@@ -221,7 +215,7 @@ describe('B2 · decisions: no "status: unavailable", and the OrgX mark renders',
     );
     await vi.waitFor(() => expect(document.querySelector('.dq-why')).not.toBeNull());
     expect(document.querySelector('.dq-why')!.textContent).toBe('Rotate tonight. Keys are 212 days old.');
-    expect(document.querySelector('.dq-rec')!.textContent).toContain('unverified');
+    expect(document.querySelector('.dq-rec')!.textContent).toBe('OrgX recommends');
   });
 });
 
@@ -382,8 +376,8 @@ describe('B4 · short headlines', () => {
     // The rest is structured: the labelled reason is a fact, the remainder a short lede.
     expect(document.querySelector('.fact dt')!.textContent).toBe('Agent’s reason');
     expect(document.querySelector('.q-body')!.textContent).toMatch(/^Required GitHub CI did not start/);
-    // B2 in the panel: a recommendation OrgX couldn't make is said quietly.
-    expect(document.querySelector('.fact dd.quiet')!.textContent).toBe('No recommendation yet');
+    // B2 in the panel: a recommendation nobody made gets no row.
+    expect(document.body.textContent).not.toContain('No recommendation yet');
     expect(document.body.textContent).not.toMatch(/status:\s*unavailable/i);
   });
 
