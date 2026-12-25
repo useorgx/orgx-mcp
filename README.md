@@ -124,6 +124,8 @@ The default catalog is defined in [server.json](server.json); exact input schema
 | Review decisions and artifacts | `orgx_open_decision_review`, `orgx_open_artifact_review` |
 | Record proof and inspect receipts | `orgx_attach_artifact`, `orgx_get_work_receipt`, `orgx_complete_work_with_proof` |
 
+`orgx_check_execution_readiness` also takes one optional `target`: a production `revision`, an `action_id`, or an `initiative_id` with a `workstream_id`. It then adds `action_check` (evidence and authority, kept separate) or `dispatch_preview` (what would block a dispatch) to the readiness answer. It never dispatches, approves or executes.
+
 <details>
 <summary>Legacy compatibility names</summary>
 

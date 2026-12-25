@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-25T15:25:12.322Z",
-  "sourceHash": "446b5fb19da1c7c4",
+  "generatedAt": "2026-12-25T15:45:46.402Z",
+  "sourceHash": "a95b1849011d3432",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -281,21 +281,23 @@
             "description": "Canonical workspace UUID"
           },
           "initiative_id": {
-            "$ref": "#/properties/workspace_id",
+            "type": "string",
+            "format": "uuid",
             "description": "Initiative UUID containing the task"
           },
           "task_id": {
-            "$ref": "#/properties/workspace_id",
+            "type": "string",
+            "format": "uuid",
             "description": "UUID of the one existing task to start"
           },
           "workstream_id": {
-            "$ref": "#/properties/workspace_id",
+            "type": "string",
+            "format": "uuid",
             "description": "Optional additional parent workstream constraint"
           },
           "expected_aggregate_version": {
             "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
+            "minimum": 0,
             "description": "Current initiative aggregate version"
           },
           "model_tier": {
@@ -338,8 +340,6 @@
           "cost_ceiling_cents": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
             "description": "Explicit approved spend ceiling in US cents"
           },
           "cached_prefix_sha": {
@@ -412,21 +412,23 @@
             "description": "Canonical workspace UUID"
           },
           "initiative_id": {
-            "$ref": "#/properties/workspace_id",
+            "type": "string",
+            "format": "uuid",
             "description": "Initiative UUID containing the task"
           },
           "task_id": {
-            "$ref": "#/properties/workspace_id",
+            "type": "string",
+            "format": "uuid",
             "description": "UUID of the one existing task to start"
           },
           "workstream_id": {
-            "$ref": "#/properties/workspace_id",
+            "type": "string",
+            "format": "uuid",
             "description": "Optional additional parent workstream constraint"
           },
           "expected_aggregate_version": {
             "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
+            "minimum": 0,
             "description": "Current initiative aggregate version"
           },
           "model_tier": {
@@ -464,8 +466,6 @@
           "cost_ceiling_cents": {
             "type": "integer",
             "exclusiveMinimum": 0,
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
             "description": "Optional spend ceiling for plan validation, in US cents"
           }
         },
@@ -14008,7 +14008,7 @@
     {
       "id": "orgx_check_execution_readiness",
       "title": "Check OrgX Execution Readiness",
-      "description": "Read whether OrgX can run an agent for this account (agent_start: plan and model access, with the next step when it cannot), plus execution configuration. The ready field is evidence only and stays false before a run is admitted, so do not wait for it. Never dispatches a run.",
+      "description": "Read whether OrgX can run an agent for this account (agent_start: plan and model access, with the next step when it cannot), plus execution configuration. The ready field is evidence only and stays false before a run is admitted, so do not wait for it. Give a target to also check one thing: a production release revision, an existing action, or a dispatch preview of a workstream or task with its blockers. Never dispatches, approves or executes.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -14017,6 +14017,78 @@
             "type": "string",
             "format": "uuid",
             "description": "Workspace UUID. Defaults to the authenticated session workspace when unambiguous."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-fA-F]{40}$",
+                    "description": "Full Git commit SHA for the OrgX production release."
+                  }
+                },
+                "required": [
+                  "revision"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Existing OrgX action UUID in this workspace."
+                  }
+                },
+                "required": [
+                  "action_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "initiative_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Initiative UUID."
+                  },
+                  "workstream_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Workstream UUID."
+                  },
+                  "task_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Task UUID. Omit for a workstream-level preview."
+                  },
+                  "domain": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Specialist domain fallback when the work has no assignment."
+                  },
+                  "launch_mode": {
+                    "type": "string",
+                    "enum": [
+                      "autopilot",
+                      "manual"
+                    ],
+                    "description": "Defaults to autopilot."
+                  }
+                },
+                "required": [
+                  "initiative_id",
+                  "workstream_id"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Optional. Exactly one of: revision (is this commit live), action_id (is this action allowed), or initiative_id with workstream_id (what would block a dispatch)."
           }
         },
         "additionalProperties": false,

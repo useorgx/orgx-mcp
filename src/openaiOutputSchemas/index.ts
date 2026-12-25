@@ -13,6 +13,7 @@ import {
 } from './shared';
 import { OUTPUT_SCHEMA_ALIASES, V2_OUTPUT_SCHEMAS } from './v2';
 import { WIDGET_OUTPUT_SCHEMAS } from './widgets';
+import { readinessTargetOutput } from '../readinessCheck';
 import { reviewContractSchema } from './presentation';
 import { WORKFLOW_TOOL_ADAPTERS, EXTENDED_WORKFLOW_TOOL_ADAPTERS, WORKFLOW_OUTPUT_SCHEMAS } from '../workflowTools';
 import { RECEIPT_OPERATION_OUTPUT_SCHEMAS } from '../receiptOperationTools';
@@ -101,6 +102,8 @@ const rawOutputSchemas: Record<string, SourceOutputSchema> = {
   ...operationOutputSchemas,
   ...RECEIPT_OPERATION_OUTPUT_SCHEMAS,
   ...WIDGET_OPERATION_OUTPUT_SCHEMAS,
+  // Only the public operation takes a target; the legacy contract stays as it was.
+  orgx_check_execution_readiness: WIDGET_OUTPUT_SCHEMAS.check_execution_readiness.extend(readinessTargetOutput),
   orgx_complete_work_with_proof: WORKFLOW_COMPLETION_OUTPUT_SCHEMA,
   orgx_open_artifact_review: z.object({
     artifact: z.record(z.string(), jsonValueSchema).nullable(),

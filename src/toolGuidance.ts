@@ -203,7 +203,7 @@ function canonicalizeOperationAlias(tool: string, args: JsonRecord): { tool: str
     case 'orgx_command_status':
       return { tool: 'orgx_get_operation_status', args: copyDefined(args, ['operation_id', 'kind', 'id']) };
     case 'check_execution_readiness':
-      return { tool: 'orgx_check_execution_readiness', args: copyDefined(args, ['workspace_id']) };
+      return { tool: 'orgx_check_execution_readiness', args: copyDefined(args, ['workspace_id', 'target']) };
     case 'get_pending_decisions':
       return { tool: 'orgx_list_pending_decisions', args: copyDefined(args, ['initiative_id', 'workspace_id', 'session_id']) };
     case 'approve_agent_work':

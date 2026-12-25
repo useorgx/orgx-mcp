@@ -1,5 +1,6 @@
 import { projectOnboardingContext } from './onboardingContext';
 import { projectChronicleOverview } from './reportOverview';
+import { checkReadinessTarget } from './readinessCheck';
 import { projectExecutionReadiness, readinessAnswer, summarizeExecutionReadiness } from './executionReadinessOutput';
 import { inspectRecommendedWork } from './recommendationContext';
 import { LegacyBatchCapabilityCache, runCompatibleLegacyBatch } from './legacyBatchCutover';
@@ -8401,14 +8402,17 @@ export class OrgXMcp extends McpAgent<
     }, () => this.isDirectoryReviewProfile() ? Promise.resolve(null) : buildSearchDiagnosticsContext(this.env), this.isDirectoryReviewProfile(), this.props?.profile, this.usesLegacyDirectoryContracts());
   }
 
-  private async requestPublicOperation(path: string, init: RequestInit = {}, options: { allowFallback?: boolean } = {}): Promise<Record<string, unknown>> {
+  private async requestPublicOperation(path: string, init: RequestInit = {}, options: { allowFallback?: boolean; timeoutMs?: number; forwardReadScopes?: boolean } = {}): Promise<Record<string, unknown>> {
     const userId = this.resolveUserId();
+    const { forwardReadScopes, ...callOptions } = options;
+    const delegation = this.delegationClaims();
     const response = await callOrgxApiJson(this.env, path, init, {
-      userId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(),
+      userId, userEmail: this.resolveUserEmail(), ...delegation,
+      ...(forwardReadScopes ? { scopes: this.resolveGrantedOAuthScopes() ?? delegation.scopes } : {}),
       // Return a result or a typed failure before the host abandons the call.
       // Writes retain their existing execution budget and retry policy.
       ...(['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase()) ? { timeoutMs: 10_000 } : {}),
-      orgxUserId: this.resolveOrgxUserId(userId), ...options,
+      orgxUserId: this.resolveOrgxUserId(userId), ...callOptions,
     });
     return await response.json() as Record<string, unknown>;
   }
@@ -8526,6 +8530,25 @@ export class OrgXMcp extends McpAgent<
           return detail === 'full' || report.isError || !report.structuredContent
             ? report
             : { ...report, structuredContent: projectChronicleOverview(report.structuredContent) };
+        }
+        if (tool.id === 'orgx_check_execution_readiness' && canonicalArgs.target !== undefined) {
+          const { target, ...readinessArgs } = canonicalArgs;
+          return this.withOrgx(async () => {
+            const [checked, readiness] = await Promise.all([
+              checkReadinessTarget({
+                target, workspaceId: typeof effective.workspace_id === 'string' ? effective.workspace_id : null,
+                signal: (extra as { signal?: AbortSignal } | undefined)?.signal,
+              }, (path, init, options) => this.requestPublicOperation(path, init, options)),
+              implementation.handler(readinessArgs, extra) as Promise<CallToolResult>,
+            ]);
+            if (!checked.ok) return this.toolError(checked.message, { code: checked.code, status: checked.status });
+            if (readiness.isError || !readiness.structuredContent) return readiness;
+            return {
+              ...readiness,
+              content: [{ type: 'text' as const, text: JSON.stringify(checked.fields) }, ...readiness.content],
+              structuredContent: { ...readiness.structuredContent, ...checked.fields },
+            };
+          }, tool.id, effective);
         }
         const result = await implementation.handler(canonicalArgs, extra) as CallToolResult;
         if (tool.id === 'orgx_open_artifact_review' && result.structuredContent) {
