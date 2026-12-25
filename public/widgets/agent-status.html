@@ -41,7 +41,6 @@
 
     .agent-board { max-width: 640px; margin: 0 auto; }
     .agent-readout-note { padding: 0 20px 12px; }
-    .skeleton-wrapper { transition: opacity 200ms ease; }
 
     @keyframes agentIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     .animate-in { animation: agentIn var(--ox-dur-medium, 220ms) var(--ox-ease-out, ease-out) both; }
@@ -206,22 +205,9 @@
       if (theme) document.documentElement.setAttribute('data-theme', theme);
     })();
 
-    var hasLoadedOnce = false;
     function injectHtml(html) {
-      var content = document.getElementById('content');
-      var skeleton = content.querySelector('.skeleton-wrapper');
-      if (skeleton && !hasLoadedOnce) {
-        skeleton.style.opacity = '0';
-        setTimeout(function() {
-          content.innerHTML = html;
-          hasLoadedOnce = true;
-          requestAnimationFrame(_sendSize);
-        }, 300);
-      } else {
-        content.innerHTML = html;
-        hasLoadedOnce = true;
-        requestAnimationFrame(_sendSize);
-      }
+      document.getElementById('content').innerHTML = html;
+      requestAnimationFrame(_sendSize);
     }
 
     function _sendSize() {
@@ -1407,6 +1393,9 @@
         emptyLabel: 'No agents running',
       },
       render: function (payload) {
+        var runtime = window.OrgXWidgetRuntime;
+        if (payload === null && !demoPayload && (runtime.getToolCallState().awaitingResult ||
+            runtime.detectProtocol().startsWith('mcp-apps'))) return;
         renderBoard(payload || demoPayload);
       }
     });

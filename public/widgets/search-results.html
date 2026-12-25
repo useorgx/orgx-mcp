@@ -770,8 +770,6 @@
       // Overwrite initWidget to do nothing so it hangs on loading
       initWidget = () => { render(); };
     }
-    var bootStartedAt = Date.now();
-    var MIN_LOADING_MS = 220;
     var SEARCH_RESPONSE_TIMEOUT_MS = Number(window.__ORGX_SEARCH_RESPONSE_TIMEOUT_MS) || 12000;
     // A host that mounts the card while the search is still running (ChatGPT
     // publishes toolInput first and toolOutput when the call returns) gets this
@@ -791,23 +789,15 @@
       if (!payload.error && payload.ok !== false && !Array.isArray(payload.results) &&
           !Array.isArray(payload.decisions) && !Array.isArray(payload.recommendations) &&
           !payload.next_action) { sawIncompletePayload = true; return; }
-      var commit = function() {
-        data = payload;
-        bootError = '';
-        loadMoreError = '';
-        isLoading = false;
-        if (bootTimeoutId !== null) window.clearTimeout(bootTimeoutId);
-        bootTimeoutId = null;
-        if (typeof stopHostPoll === 'function') stopHostPoll();
-        render();
-      };
-      if (loadingSettled) {
-        commit();
-        return;
-      }
       loadingSettled = true;
-      var delay = Math.max(0, MIN_LOADING_MS - (Date.now() - bootStartedAt));
-      window.setTimeout(commit, delay);
+      data = payload;
+      bootError = '';
+      loadMoreError = '';
+      isLoading = false;
+      if (bootTimeoutId !== null) window.clearTimeout(bootTimeoutId);
+      bootTimeoutId = null;
+      stopHostPoll();
+      render();
     };
     var isCompleteSearchPayload = function(payload) {
       return !!payload && typeof payload === 'object' && !Array.isArray(payload) &&

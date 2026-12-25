@@ -191,9 +191,7 @@
 
     var injectHtml = (html) => {
       const content = document.getElementById('content');
-      // Never create a blank interval between the loading skeleton and the
-      // committed receipt. The boot timer already provides the minimum loading
-      // dwell; replacement itself must be atomic for embedded app hosts.
+      // The skeleton stays visible until the receipt is ready. The replacement itself must be atomic.
       content.innerHTML = html;
     };
 
@@ -273,22 +271,13 @@
     if (fixtureState === 'guard') entity = { action: 'guard', allowed: false, blockedReason: 'Over the daily spend cap for this workspace.' };
     var isLoading = !isDemo;
     if (isLoadingOverride) { isLoading = true; isDemo = false; }
-    var bootStartedAt = Date.now();
-    var MIN_LOADING_MS = 220;
-    var loadingSettled = false;
-    var applyBootPayload = function(assign) {
-      var commit = function() {
-        if (typeof assign === 'function') assign();
-        isLoading = false;
-        render();
-      };
-      if (loadingSettled) {
-        commit();
-        return;
-      }
-      loadingSettled = true;
-      var delay = Math.max(0, MIN_LOADING_MS - (Date.now() - bootStartedAt));
-      window.setTimeout(commit, delay);
+    var applyBootPayload = function(payload) {
+      var runtime = window.OrgXWidgetRuntime;
+      if (payload === null && (runtime.getToolCallState().awaitingResult ||
+          runtime.detectProtocol().startsWith('mcp-apps'))) return;
+      if (payload) entity = payload;
+      isLoading = false;
+      render();
     };
     function resolveWidgetAsset(path){
         try {
@@ -1036,7 +1025,7 @@
     else if (isDemo) applyBootPayload();
     else initWidget({
       live: { anchor: '#content', widget: 'task-spawned', emptyLabel: 'No agents running yet' },
-      render: d => { applyBootPayload(function(){ if(d) entity = d; }); }
+      render: applyBootPayload
     });
 
   </script>

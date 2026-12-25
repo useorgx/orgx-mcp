@@ -591,23 +591,22 @@
         };
       }
 
-      var bootStartedAt = Date.now();
-      var MIN_LOADING_MS = 220;
-      var loadingSettled = false;
-
-      var applyBootPayload = function (assign) {
-        var commit = function () {
-          if (typeof assign === "function") assign();
+      // Let the host attach live rows and metadata in this turn. The first
+      // render reads the latest state, so a newer result cannot be rolled back.
+      var renderQueued = false;
+      var applyBootPayload = function(payload) {
+        var runtime = window.OrgXWidgetRuntime;
+        if (payload === null && (runtime.getToolCallState().awaitingResult ||
+            runtime.detectProtocol().startsWith('mcp-apps'))) return;
+        if (payload) pulse = payload;
+        if (renderQueued) return;
+        if (!isLoading) return render();
+        renderQueued = true;
+        Promise.resolve().then(function() {
+          renderQueued = false;
           isLoading = false;
           render();
-        };
-        if (loadingSettled) {
-          commit();
-          return;
-        }
-        loadingSettled = true;
-        var delay = Math.max(0, MIN_LOADING_MS - (Date.now() - bootStartedAt));
-        window.setTimeout(commit, delay);
+        });
       };
 
       var asObject = function (value) {
@@ -1920,11 +1919,7 @@
             widget: 'initiative-pulse',
             emptyLabel: 'No workstreams running',
           },
-          render: function (data) {
-            applyBootPayload(function () {
-              if (data) pulse = data;
-            });
-          },
+          render: applyBootPayload,
         });
       }
     </script>
