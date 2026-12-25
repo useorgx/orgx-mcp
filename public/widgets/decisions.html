@@ -86,7 +86,6 @@
     .animate-in { animation: dqIn var(--ox-dur-medium, 220ms) var(--ox-ease-out, ease-out) both; }
     .decision-shell[data-page-direction="forward"] .decision-card,
     .decision-shell[data-page-direction="backward"] .decision-card { animation: dqIn var(--ox-dur-medium, 220ms) var(--ox-ease-out, ease-out) both; }
-    .skeleton-wrapper { transition: opacity 200ms ease; }
 
     .ox-card {
       position: relative;
@@ -395,18 +394,8 @@
     var isOgDecisionEmbed = embedMode === 'og-decision';
 
     var injectHtml = (html) => {
-      const content = document.getElementById('content');
-      const skeleton = content.querySelector('.skeleton-wrapper');
-      if (skeleton) {
-        skeleton.style.opacity = '0';
-        setTimeout(() => {
-          content.innerHTML = html;
-          afterRender();
-        }, 200);
-      } else {
-        content.innerHTML = html;
-        afterRender();
-      }
+      document.getElementById('content').innerHTML = html;
+      afterRender();
     };
 
     var _svg = function(c,s){var sz=typeof s==='number'?s+'px':(s||'1em');return '<svg width="'+sz+'" height="'+sz+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon" aria-hidden="true">'+c+'</svg>';};
@@ -664,24 +653,24 @@
       // Overwrite initWidget to do nothing so it hangs on loading
       initWidget = () => { render(); };
     }
-    var bootStartedAt = Date.now();
+    // Let the host attach live rows and metadata in this turn. The first
+    // render reads the latest state, so a newer result cannot be rolled back.
+    var renderQueued = false;
     var syncedAt = null;
-    var MIN_LOADING_MS = 220;
-    var loadingSettled = false;
-    var applyBootPayload = function(assign) {
-      var commit = function() {
-        if (typeof assign === 'function') assign();
-        syncedAt = new Date();
+    var applyBootPayload = function(payload) {
+      var runtime = window.OrgXWidgetRuntime;
+      if (payload == null && !isDemo && (runtime.getToolCallState().awaitingResult ||
+          runtime.detectProtocol().startsWith('mcp-apps'))) return;
+      if (payload) data = payload;
+      syncedAt = new Date();
+      if (renderQueued) return;
+      if (!isLoading) return render();
+      renderQueued = true;
+      Promise.resolve().then(function() {
+        renderQueued = false;
         isLoading = false;
         render();
-      };
-      if (loadingSettled) {
-        commit();
-        return;
-      }
-      loadingSettled = true;
-      var delay = Math.max(0, MIN_LOADING_MS - (Date.now() - bootStartedAt));
-      window.setTimeout(commit, delay);
+      });
     };
 
     var rejectComposerId = null;
@@ -2974,8 +2963,8 @@
       const paginated = all.slice(startIdx, startIdx + itemsPerPage);
       const current = paginated[0];
 
-      // Animate only when the card changes; reopening the composer re-renders in place.
-      const activeDirection = lastRenderedId === current.id ? 'still' : pageDirection;
+      // Keep the first card and its controls stationary. Animate only a switch between cards.
+      const activeDirection = lastRenderedId === null || lastRenderedId === current.id ? 'still' : pageDirection;
       lastRenderedId = current.id;
       pageDirection = 'forward';
 
@@ -3010,7 +2999,9 @@
     if(isDemo) applyBootPayload();
     else initWidget({
       live: { anchor: '#content', widget: 'decisions', emptyLabel: 'No decisions pending' },
-      render: d => { applyBootPayload(function(){ if(d) data = d; }); }
+      // Host approval metadata can arrive after the first result.
+      getData: window.OrgXWidgetRuntime.extractStructuredWidgetData,
+      render: applyBootPayload
     });
   </script>
 </body>

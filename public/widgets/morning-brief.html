@@ -229,8 +229,6 @@
     // Gallery previews (?gallery=true&state=…) read the same fixtures as ?demo=true.
     const isDemo = params.get('demo') === 'true' || params.get('gallery') === 'true';
     const isLoadingOverride = params.get('loading') === 'true' || params.get('state') === 'loading';
-    const bootStartedAt = Date.now();
-    const MIN_LOADING_MS = 220;
     const FALLBACK_REVIEW_URL = window.OrgXLinks.live();
 
     const state = {
@@ -1369,14 +1367,9 @@
     content.addEventListener('ox-action', openFooterLink);
 
     function settleBrief(payload) {
-      const commit = () => {
-        state.brief = payload || state.brief;
-        state.isLoading = false;
-        render();
-      };
-
-      const delay = Math.max(0, MIN_LOADING_MS - (Date.now() - bootStartedAt));
-      window.setTimeout(commit, delay);
+      state.brief = payload || state.brief;
+      state.isLoading = false;
+      render();
     }
 
     render();
@@ -1392,6 +1385,7 @@
         dataAvailabilityNotice: false,
         live: { anchor: '#content', widget: 'morning-brief', emptyLabel: 'No agents running' },
         render: (payload) => {
+          if (payload === null && window.OrgXWidgetRuntime.getToolCallState().awaitingResult) return;
           if (payload) {
             settleBrief(payload);
             return;

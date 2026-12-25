@@ -28,3 +28,4 @@ if (previousSource !== nextSource) {
 const { tsImport } = await import('tsx/esm/api');
 const { writeWidgetDocuments } = await tsImport('./lib/widgetDocuments.ts', import.meta.url);
 writeWidgetDocuments(widgetRoot, widgetBuildVersion);
+console.log(`Widget build version ${widgetBuildVersion}`);
