@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nextTaskSchema } from '../nextTask';
 
 import {
   agentSchema,
@@ -28,6 +29,20 @@ import {
   reviewContractSchema,
   workspaceInfluenceSchema,
 } from './presentation';
+
+// Signals contain only advisory state. Keep this branch closed so a malformed
+// full row with task or evidence fields cannot pass as a compact response.
+const agentSignalSchema = z.object({
+  agent_id: z.string().min(1).max(128),
+  reconciliation_required: z.boolean(),
+  status: z.string().max(128).optional(),
+  activity_state: z.string().max(128).optional(),
+  observability_state: z.string().max(128).optional(),
+  status_source: z.string().max(128).optional(),
+  last_heartbeat_at: z.string().max(128).optional(),
+  blocked_task_count: z.number().int().nonnegative().optional(),
+  pending_task_count: z.number().int().nonnegative().optional(),
+}).strict();
 
 // Configuration checks have no task admission and cannot assert readiness.
 const taskReadinessSchema = z.object({
@@ -587,7 +602,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
     .strict(),
   get_agent_status: z
     .object({
-      agents: z.array(agentSchema),
+      agents: z.union([z.array(agentSchema), z.array(agentSignalSchema)]),
       summary: z.object({
         total: z.number().optional(),
         running: z.number().optional(),
@@ -756,6 +771,7 @@ export const WIDGET_OUTPUT_SCHEMAS = {
       entity_plan_count: z.number().optional(),
       entity_plan_preview_count: z.number().optional(),
       first_agent_work: resourceSchema.optional(),
+      next_task: nextTaskSchema.optional(),
       external_sync: resourceSchema.optional(),
       benchmark_metrics: resourceSchema.optional(),
       hierarchy: z
@@ -978,6 +994,12 @@ export const WIDGET_OUTPUT_SCHEMAS = {
   check_execution_readiness: z
     .object({
       has_credentials: z.boolean(),
+      agent_start: z.object({
+        allowed: z.boolean(),
+        reason: nullableString,
+        message: z.string(),
+        pricing_url: nullableString,
+      }).optional(),
       ready: z.boolean().optional(),
       missing: z.array(z.string()).optional(),
       unverified: z.array(z.string()).optional(),

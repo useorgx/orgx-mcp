@@ -126,7 +126,7 @@
     var shown = items.slice(0, Math.max(1, opts.page || 1) * size);
     var rows = shown.map(function row(r) {
       var on = opts.sel === r.id;
-      var meta = [r.actor, ago(r.at), r.entity_title || r.area].filter(Boolean).join(' · ');
+      var meta = [maker(r.actor), ago(r.at), r.entity_title || r.area].filter(Boolean).join(' · ');
       return '<li><button type="button" class="rc-row" data-action="work-receipt" data-id="' + esc(r.id) + '" aria-pressed="' + on + '">' +
         (r.actor && global.OrgXPanelViews ? '<span class="rc-av">' + global.OrgXPanelViews.avatar(r.actor, 'row') + '</span>' : '') +
         '<span class="rc-main"><span class="rc-t">' + esc(r.summary) + '</span><span class="rc-m">' + esc(meta) + '</span></span>' +
@@ -151,6 +151,44 @@
     unknown: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="5.5" stroke-dasharray="2.4 2.4"/></svg>',
   };
   var STATUS_WORD = { met: 'Met', unmet: 'Not met', unknown: 'No evidence' };
+  var SHOW_FIRST = 4;
+  /** What needs a person comes first: not met, then no evidence, then met. */
+  var NEEDS = { unmet: 0, unknown: 1, met: 2 };
+
+  /** A long list shows its first few; the rest are one press away. One over the limit is just shown. */
+  function fold(rows, listClass, key, noun, open) {
+    var long = rows.length > SHOW_FIRST + 1;
+    var id = 'rc-fold-' + key;
+    return '<ul class="' + listClass + '" role="list" id="' + id + '">' + (long && !open ? rows.slice(0, SHOW_FIRST) : rows).join('') + '</ul>' +
+      (long ? '<button type="button" class="text-btn rc-fold" data-action="receipt-fold" data-id="' + key + '" aria-expanded="' + Boolean(open) + '" aria-controls="' + id + '">' +
+        (open ? 'Show fewer' : 'Show ' + (rows.length - SHOW_FIRST) + ' more ' + noun) + '</button>' : '');
+  }
+
+  function isGuess(x) { return x.status !== 'unknown' && typeof x.confidence === 'number' && x.confidence < 0.6; }
+
+  /** The checks in one read, and what is true of every one of them, so rows need not repeat it. */
+  function summarize(crit, detail) {
+    var n = { met: 0, unmet: 0, unknown: 0 };
+    crit.forEach(function tally(x) { n[x.status] += 1; });
+    var judged = crit.filter(function j(x) { return x.status !== 'unknown'; });
+    var chips = crit.map(function c(x) { return x.source ? sourceChip(x) : ''; });
+    var many = crit.length > 1;
+    var allGuess = judged.length > 1 && judged.every(isGuess);
+    var oneSource = many && chips[0] && chips.every(function same(c) { return c === chips[0]; }) ? chips[0] : '';
+    var said = [n.unmet ? '<b>' + n.unmet + '</b> not met' : '', n.unknown ? '<b>' + n.unknown + '</b> with no evidence' : '', '<b>' + n.met + '</b> met']
+      .filter(Boolean).join(', ');
+    var by = detail.producer_reported ? (allGuess ? 'The agent judged these itself, with low confidence.' : 'The agent judged these itself.') : allGuess ? 'Low confidence on every verdict.' : '';
+    return { allGuess: allGuess, oneSource: oneSource,
+      html: '<p class="rc-sum">' + said + '.' + (by ? ' ' + by : '') + (oneSource ? ' ' + oneSource : '') + '</p>' };
+  }
+
+  /** Evidence as the ledger names it, in words a person uses. */
+  var KIND = { pull_request: 'Pull request', ci_run: 'CI run', test_execution_log: 'Test run', benchmark_result: 'Benchmark', source_snapshot: 'Source file', source_test_contract: 'Test source' };
+  function kindName(kind) {
+    var k = String(kind || 'evidence');
+    var words = KIND[k] || k.replace(/_/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
 
   /** Where a check came from, as a chip; a learned one names the call behind it when the ledger does. */
   function sourceChip(x) {
@@ -188,14 +226,15 @@
    * detail: the receipt in full (or null while it loads); row: its list row,
    * so the pane can show the headline at once. opts: { workspaceId, phase }
    */
+  function maker(name) { var V = global.OrgXPanelViews; return V && V.makerName ? V.makerName(name) : name; }
   function detailHtml(detail, row, opts) {
     opts = opts || {};
     var r = (detail && detail.row) || row;
     if (!r) return '';
-    var close = '<button type="button" class="md-close" data-action="work-receipt" data-id="" aria-label="Close receipt">×</button>';
+    var close = global.OrgXPanelViews && global.OrgXPanelViews.backHtml ? global.OrgXPanelViews.backHtml('work-receipt', 'Close receipt') : '';
     var head = '<p class="md-kicker">Work receipt</p><h3 class="md-title">' + esc(r.summary) + '</h3>' +
       '<p class="rc-verdict">' + chip(outcomeOf(r)) + chip(verifiedOf(r)) + (acceptedOf(r) ? chip(acceptedOf(r)) : '') +
-      '<span class="rc-by">' + esc([r.actor, ago(r.at)].filter(Boolean).join(' · ')) + '</span></p>';
+      '<span class="rc-by">' + esc([maker(r.actor), ago(r.at)].filter(Boolean).join(' · ')) + '</span></p>';
     var body = '';
     if (!detail || opts.phase === 'loading') {
       body = '<div class="rc-loading" aria-busy="true"><span class="sk sk-line"></span><span class="sk sk-line sk-t2"></span><span class="sk sk-line sk-short"></span></div>';
@@ -204,26 +243,30 @@
     } else {
       var crit = detail.criteria || [];
       if (detail.objective) body += '<section class="rc-sec"><h4 class="rc-h">Intended outcome</h4><p class="rc-p">' + esc(detail.objective) + '</p></section>';
+      var sum = crit.length ? summarize(crit, detail) : null;
       body += '<section class="rc-sec" aria-label="What done meant"><h4 class="rc-h">What done meant</h4>' + barLine(detail) + reportedBarLine(detail) +
-        (detail.producer_reported ? '<p class="rc-quiet">The agent reports these check results and sources.</p>' : '') +
+        (sum ? sum.html : '') +
         (crit.length
-          ? '<ul class="rc-crits" role="list">' + crit.map(function c(x) {
-            var guess = typeof x.confidence === 'number' && x.confidence < 0.6;
+          ? fold(crit.map(function keep(x, i) { return { x: x, i: i }; }).sort(function first(a, b) { return NEEDS[a.x.status] - NEEDS[b.x.status] || a.i - b.i; }).map(function c(o) {
+            var x = o.x;
+            var guess = !sum.allGuess && isGuess(x);
             return '<li class="rc-c" data-s="' + x.status + '"><span class="rc-cm" aria-hidden="true">' + MARK[x.status] + '</span>' +
-              '<span class="rc-ct">' + esc(x.text) + (x.source ? '<span class="rc-src">' + sourceChip(x) + '</span>' : '') + '</span><span class="rc-cs">' + STATUS_WORD[x.status] + (guess && x.status !== 'unknown' ? ' · a guess' : '') + '</span></li>';
-          }).join('') + '</ul>'
+              '<span class="rc-ct">' + esc(x.text) + (x.source && !sum.oneSource ? '<span class="rc-src">' + sourceChip(x) + '</span>' : '') + '</span><span class="rc-cs">' + STATUS_WORD[x.status] + (guess ? ' · a guess' : '') + '</span></li>';
+          }), 'rc-crits', 'checks', 'checks', opts.fold && opts.fold.checks)
           : '<p class="rc-quiet">No criteria were written down for this work, so nothing can be checked against them.</p>') +
         (detail.criteria_total > crit.length ? '<p class="rc-quiet">Showing ' + crit.length + ' of ' + esc(detail.criteria_total) + ' checks. Open the receipt for the full list.</p>' : '') + '</section>';
       if (detail.outcome_summary) body += '<section class="rc-sec"><h4 class="rc-h">' + (detail.producer_reported ? 'Agent-reported outcome' : 'What happened') + '</h4><p class="rc-p">' + esc(detail.outcome_summary) + '</p></section>';
       var arts = detail.artifacts || [];
       if (arts.length) {
-        body += '<section class="rc-sec"><h4 class="rc-h">Evidence</h4><ul class="rc-arts" role="list">' + arts.slice(0, 8).map(function a(x) {
+        var evTotal = Math.max(arts.length, Number(detail.evidence_total) || 0);
+        body += '<section class="rc-sec" aria-label="Evidence"><h4 class="rc-h">Evidence</h4>' + fold(arts.map(function a(x) {
           var label = x.kind === 'pull_request' ? 'PR ' + x.name.replace(/^.*#/, '#') : x.name;
+          var inner = '<span class="rc-ak">' + esc(kindName(x.kind)) + '</span><span class="rc-an">' + esc(label) + '</span>';
           return '<li>' + (x.url
-            ? '<button type="button" class="rc-art" data-action="open" data-url="' + esc(x.url) + '">' + esc(label) + ' ↗</button>'
-            : '<span class="rc-art is-plain">' + esc(label) + '</span>') + '<span class="rc-ak">' + esc(String(x.kind).replace(/_/g, ' ')) + '</span></li>';
-        }).join('') + '</ul>' +
-          (Math.max(arts.length, Number(detail.evidence_total) || 0) > Math.min(arts.length, 8) ? '<p class="rc-quiet">Showing ' + Math.min(arts.length, 8) + ' of ' + esc(Math.max(arts.length, Number(detail.evidence_total) || 0)) + ' evidence items. Open the receipt for the full list.</p>' : '') + '</section>';
+            ? '<button type="button" class="rc-art" data-action="open" data-url="' + esc(x.url) + '">' + inner + '<span class="rc-ao" aria-hidden="true">↗</span></button>'
+            : '<span class="rc-art is-plain">' + inner + '</span>') + '</li>';
+        }), 'rc-arts', 'evidence', 'evidence items', opts.fold && opts.fold.evidence) +
+          (evTotal > arts.length ? '<p class="rc-quiet">Showing ' + arts.length + ' of ' + esc(evTotal) + ' evidence items. Open the receipt for the full list.</p>' : '') + '</section>';
       }
       var unsure = detail.uncertain || [];
       if (unsure.length) {
@@ -266,7 +309,7 @@
     return '<div class="rc-behind" role="region" aria-label="The work behind this">' +
       '<p class="rc-bk">The work behind this</p>' +
       '<button type="button" class="rc-row is-behind" data-action="behind-open" data-id="' + esc(r.id) + '">' +
-      '<span class="rc-main"><span class="rc-t">' + esc(r.summary) + '</span><span class="rc-m">' + esc([r.actor, ago(r.at)].filter(Boolean).join(' · ')) + '</span></span>' +
+      '<span class="rc-main"><span class="rc-t">' + esc(r.summary) + '</span><span class="rc-m">' + esc([maker(r.actor), ago(r.at)].filter(Boolean).join(' · ')) + '</span></span>' +
       '<span class="rc-side">' + chip(verifiedOf(r)) + '<span class="rc-crit">' + pips(r.criteria, 8) + '</span></span></button>' +
       (receipts.items.length > 1 ? '<p class="rc-bm">' + (receipts.items.length - 1) + ' more receipt' + (receipts.items.length === 2 ? '' : 's') + ' mention this.</p>' : '') + '</div>';
   }

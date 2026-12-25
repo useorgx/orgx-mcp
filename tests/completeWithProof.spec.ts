@@ -89,6 +89,21 @@ describe("registered completion predecessor boundary", () => {
     } finally { await Promise.allSettled([client.close(), server.close()]); }
   });
 
+  it("sends the finished work to be checked and returns what was found", async () => {
+    const check = { work: "Sign-ups grew 40%.", sources: [{ label: "your sheet", text: "100 last week, 131 this week" }] };
+    const data = { completed: false, proof_attached: true, state: "blocked", work_check: { state: "held", checks: [] }, card: { task_id: TASK_ID } };
+    completionApi.callOrgxApiJson.mockReset().mockResolvedValue(Response.json({ data, meta: { apiVersion: "1", workspaceId: WORKSPACE_ID } }));
+    const { server, client } = await connectCompletionOperations();
+    try {
+      const result = await client.callTool({ name: "orgx_complete_work_with_proof", arguments: { type: "task", id: TASK_ID, idempotency_key: "check-1", check } });
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+      const body = JSON.parse(completionApi.callOrgxApiJson.mock.calls[0][2].body);
+      expect(body.check).toEqual(check);
+      expect(body).not.toHaveProperty("artifact");
+      expect(result.structuredContent).toMatchObject({ data });
+    } finally { await Promise.allSettled([client.close(), server.close()]); }
+  });
+
   it.each([
     null,
     { ...predecessor, artifact_id: "not-a-uuid" },
@@ -201,6 +216,12 @@ describe("registered keyed completion transport", () => {
     return actual;
   }
 
+  /** The read that follows a recorded report is not a write; answer it apart from the counted calls. */
+  const withoutApprovalRead = (writes: (url: string, init: RequestInit) => Promise<Response>) =>
+    (url: string, init: RequestInit) => String(url).includes("/workflows/artifact-review/")
+      ? Promise.resolve(Response.json({ error: { code: "not_found" } }, { status: 404 }))
+      : writes(url, init);
+
   function delayedResponse(init: RequestInit, delayMs: number, response: Response) {
     return new Promise<Response>((resolve, reject) => {
       const timer = setTimeout(() => resolve(response), delayMs);
@@ -223,7 +244,7 @@ describe("registered keyed completion transport", () => {
       durableWrites += 1;
       return delayedResponse(init, 6_000, Response.json(expected));
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withoutApprovalRead(fetchMock));
     vi.useFakeTimers();
     try {
       const pending = client.callTool({ name: "orgx_complete_work_with_proof", arguments: input });
@@ -254,7 +275,7 @@ describe("registered keyed completion transport", () => {
         Response.json({ ...expected, data: { ...expected.data,
           artifact: { ...expected.data.artifact, duplicate } } }));
     });
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", withoutApprovalRead(fetchMock));
     vi.useFakeTimers();
     try {
       const first = client.callTool({ name: "orgx_complete_work_with_proof", arguments: input });
@@ -507,7 +528,58 @@ describe("buildCompletionProofMetadata", () => {
   });
 });
 
+describe("complete_with_proof on work that is not a task", () => {
+  const MILESTONE_ID = "44444444-4444-4444-8444-444444444444";
+  async function completeMilestone(extra: Record<string, unknown>) {
+    completionApi.callOrgxApiJson.mockReset().mockImplementation(async (_env: unknown, path: string) =>
+      Response.json(path === "/api/client/artifacts"
+        ? { data: { id: "artifact-1" } }
+        : { verification: { verified: false, blockers: ["Child tasks are still open"] } }));
+    const { OrgXMcp } = await import("../src/index");
+    const worker = Object.create(OrgXMcp.prototype) as Record<string, any>;
+    worker.env = { ORGX_API_URL: "https://orgx.test" };
+    worker.resolveUserEmail = () => "member@example.test";
+    worker.resolveOrgxUserId = () => TASK_ID;
+    worker.delegationClaims = () => ({});
+    worker.resolveSourceClient = () => "trae";
+    worker.isDirectoryReviewProfile = () => false;
+    const result = await worker.executeCompleteWithProof({
+      type: "milestone", id: MILESTONE_ID, action: "complete_with_proof",
+      artifact: { external_url: "https://example.test/proof" }, note: "Shipped", ...extra,
+    }, "completion-fixture-user", "orgx_act");
+    const attach = completionApi.callOrgxApiJson.mock.calls.find(([, path]) => path === "/api/client/artifacts");
+    return { result, key: new Headers(attach?.[2]?.headers).get("Idempotency-Key") };
+  }
+
+  // The artifact create refuses a write with no Idempotency-Key header. A
+  // milestone proof was sent without one, so every attempt came back 400.
+  it("sends the caller's idempotency key with the proof attach", async () => {
+    const { result, key } = await completeMilestone({ idempotency_key: "proof-retry-1" });
+    expect(key).toBe("proof-retry-1");
+    expect(result.structuredContent).toMatchObject({ ok: false, proof_attached: true, entity_type: "milestone" });
+  });
+
+  it("gives a call from the surface with no key field a key of its own", async () => {
+    const first = await completeMilestone({});
+    const second = await completeMilestone({});
+    expect(first.key).toMatch(/^mcp:complete-with-proof:[0-9a-f-]{36}$/);
+    expect(second.key).not.toBe(first.key);
+  });
+});
+
 describe("executeCompleteWithProofFlow", () => {
+  it("sends the idempotency key on the proof attach only", async () => {
+    const callApi = vi.fn(async (path: string, _init?: RequestInit) =>
+      path === "/api/client/artifacts" ? { ok: true } : { verification: { verified: true } });
+    await executeCompleteWithProofFlow({
+      entityType: "milestone", entityId: "m-1", idempotencyKey: " retry-7 ",
+      attachPayload: { entity_type: "milestone", entity_id: "m-1", external_url: "https://example.test/proof" },
+      callApi,
+    });
+    const keys = callApi.mock.calls.map(([, init]) => new Headers(init?.headers).get("Idempotency-Key"));
+    expect(keys).toEqual(["retry-7", null, null]);
+  });
+
   it("attaches proof, verifies it, and calls canonical complete", async () => {
     const callApi = vi.fn(async (path: string) => {
       if (path === "/api/client/artifacts") {

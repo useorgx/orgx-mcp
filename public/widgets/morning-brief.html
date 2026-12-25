@@ -84,7 +84,7 @@
     .app-action-card[data-tone="attention"] .act-icon { color: var(--ox-danger); }
     .brief-shell .app-action-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
     .brief-shell .app-action-card-title { font-size: 14px; font-weight: 650; line-height: 1.35; color: var(--ox-text); }
-    .brief-shell .app-action-card-detail { margin: 0; font-size: 12.5px; color: var(--ox-text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .brief-shell .app-action-card-detail { margin: 0; font-size: 12.5px; color: var(--ox-text-muted); min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
     .brief-shell .app-action-card-cta {
       display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px;
       border: 1px solid var(--ox-border-strong); border-radius: 12px; background: var(--ox-surface-subtle, transparent);
@@ -130,10 +130,13 @@
       font-size: 14px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; color: var(--ox-text);
       display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
     }
-    .priority-note { font-size: 12.5px; line-height: 1.4; color: var(--ox-text-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .priority-note { font-size: 12.5px; line-height: 1.4; color: var(--ox-text-muted); margin-top: 1px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
     .brief-coverage { padding-inline: 16px; color: var(--ox-text-2); overflow-wrap: anywhere; }
-    .brief-coverage summary { min-height: 44px; padding-block: 12px; cursor: pointer; }
+    .brief-coverage summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; list-style: none; font: 500 13px/1.4 var(--ox-font); color: var(--ox-text-muted); }
+    .brief-coverage summary::-webkit-details-marker { display: none; }
+    .brief-coverage[open] summary .ox-icon { transform: rotate(180deg); }
+    .brief-coverage li { font: 400 13px/1.5 var(--ox-font); }
     .brief-coverage ul { padding: 0 0 12px 20px; }
 
     /* One honest degraded notice, inside the card: which source is missing, and what that means. */
@@ -1150,7 +1153,9 @@
       const waiting = parts.length ? `${parts.join(' and ')} ${single ? 'waits' : 'wait'} on you` : '';
       const blocked = brief.blockedWork > 0 ? `${brief.blockedWork} blocked` : '';
       const flagged = !waiting && !blocked && brief.exceptions.length > 0 ? `${pluralize(brief.exceptions.length, 'exception')} flagged` : '';
-      const joined = [waiting, blocked, flagged].filter(Boolean).join(' · ');
+      // The rows below split the count, so the header keeps to one line on a phone.
+      const both = parts.length === 2 && blocked ? `${brief.decisionsExact === false ? 'about ' : ''}${brief.pendingDecisions + brief.reviewItems.length} wait on you` : waiting;
+      const joined = [both, blocked, flagged].filter(Boolean).join(' · ');
       const sentence = joined.charAt(0).toUpperCase() + joined.slice(1);
       const count = brief.pendingDecisions + brief.reviewItems.length + brief.blockedWork + (flagged ? brief.exceptions.length : 0);
       if (!sentence) return { tone: 'calm', count: 0, sentence: '', edge: 'teal' };
@@ -1246,7 +1251,7 @@
             ${has.attention ? sectionHtml('attention', 'needs-you', 'Needs attention', String(brief.counts.attention), `<div class="attention-list app-list-stack">${renderAttentionRows(brief)}</div>`) : ''}
 
             ${brief.dataGaps.length ? `<details class="brief-coverage">
-              <summary>Reporting coverage · ${brief.dataGaps.length} notes</summary>
+              <summary><span>Gaps in this report · ${brief.dataGaps.length} ${brief.dataGaps.length === 1 ? 'note' : 'notes'}</span>${oxIcon('expand', 16)}</summary>
               <ul>${brief.dataGaps.map((gap) => `<li>${escapeHtml(gap)}</li>`).join('')}</ul>
             </details>` : ''}
 
@@ -1284,10 +1289,6 @@
               <div class="brief-calm-title">Morning brief unavailable</div>
               <div class="brief-calm-copy">The latest brief could not be loaded. Open live view to retry when the workspace is reachable.</div>
             </div>
-            ${brief.dataGaps.length ? `<details class="brief-coverage">
-              <summary>Reporting coverage · ${brief.dataGaps.length} notes</summary>
-              <ul>${brief.dataGaps.map((gap) => `<li>${escapeHtml(gap)}</li>`).join('')}</ul>
-            </details>` : ''}
 
             <ox-footer variant="reads" class="brief-footer" state="failed" heading="Couldn’t load" detail="nothing was changed" action-label="Live view ↗" data-url="${FALLBACK_REVIEW_URL}"></ox-footer>
           </div>

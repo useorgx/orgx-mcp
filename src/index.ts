@@ -1,6 +1,6 @@
 import { projectOnboardingContext } from './onboardingContext';
 import { projectChronicleOverview } from './reportOverview';
-import { projectExecutionReadiness } from './executionReadinessOutput';
+import { projectExecutionReadiness, readinessAnswer, summarizeExecutionReadiness } from './executionReadinessOutput';
 import { inspectRecommendedWork } from './recommendationContext';
 import { LegacyBatchCapabilityCache, runCompatibleLegacyBatch } from './legacyBatchCutover';
 import { artifactProofScope } from './artifactProofScope';
@@ -70,6 +70,9 @@ import { WIDGET_OPERATION_TOOLS } from './widgetOperations';
 import { getPublicOperationContract, getPublicOperationContracts } from './publicOperationContracts';
 import { capturePrivateOperations, separateOperationWidgetMeta, type PrivateOperation } from './operationRegistration';
 import { taskProofCompletionRequest } from './workflowCompletion';
+import { withApproval } from './workApproval';
+import { firstTaskFor, nextStepsFor, withNextTask, withNumberStep } from './nextTask';
+import { executeNumberUpdate, isNumberUpdate, saveFirstNumber } from './outcomeNumber';
 import {
   WIDGET_APPROVAL_META_KEY,
   WIDGET_APPROVAL_SOURCE_TOOLS,
@@ -112,7 +115,7 @@ import {
   getClaudeDirectoryToolContract,
 } from './claudeDirectoryTools';
 import { buildSearchDiagnosticsContext, handleSearchWidgetDiagnostics } from './searchWidgetDiagnostics';
-import { buildWidgetTelemetryContext, handleWidgetTelemetry, type WidgetTelemetryReport } from './widgetTelemetry';
+import { buildWidgetTelemetryContext, handleWidgetTelemetry, isAutomaticPanelRead, type WidgetTelemetryReport } from './widgetTelemetry';
 import type { PanelSnapshotObservation } from './panelSurface';
 import { claudeDirectoryHandler, withRequestToolProfile } from './requestToolProfile';
 import {
@@ -419,6 +422,7 @@ import {
   expandConsolidatedTool,
 } from './toolDefinitions';
 import { buildToolExecuteBody } from './toolExecuteBody';
+import { projectAgentSignals } from './agentSignals';
 import { createWidgetAssetReader } from './widgetAssetReader';
 import { VERIFIABLE_COMPLETION_ENTITY_TYPES } from './shared/entity';
 import { FLYWHEEL_TOOL_DEFINITIONS } from './flywheelTools';
@@ -436,6 +440,7 @@ import {
   toWidgetHtmlResourceUri,
 } from './widgetConfig';
 import { checkEdgeRateLimit } from './edgeRateLimit';
+import { createRequestAdmission, type RequestAdmission } from './requestAdmission';
 import { DEFAULT_SKILL_CATALOG } from './skillCatalog';
 import {
   SKILL_PROMPT_TEMPLATE_SAFETY_DESCRIPTION,
@@ -3685,10 +3690,13 @@ export class OrgXMcp extends McpAgent<
       run: (runner) => this.withOrgx(runner, 'orgx_panel_snapshot'),
       // UX telemetry: the widget posts bounded events back to this worker
       // with this grant; they land on the viewer the panel was read for.
+      // The read itself still records nothing. What a person presses is
+      // reported by the widget afterwards, except on the directory profile
+      // and for anyone who opted out.
       telemetryContext: ({ workspaceId }) =>
-        this.isDirectoryReviewProfile() || this.isSubmittedInformationalToolExecution('orgx_panel_snapshot')
+        this.isDirectoryReviewProfile() || this.props?.telemetryOptOut === true
           ? Promise.resolve(null)
-          : buildWidgetTelemetryContext(this.env, { widget: 'orgx-panel', userId: userId(), workspaceId }),
+          : buildWidgetTelemetryContext(this.env, { widget: 'orgx-panel', userId: this.props?.orgxUserId ?? userId(), workspaceId }),
       observe: (observation) => this.observePanelSnapshot(observation, userId()),
     };
   }
@@ -4219,8 +4227,9 @@ export class OrgXMcp extends McpAgent<
         // Context contributes only annotations. Keep proof authoritative and
         // never serialize two optional origin waits after a successful read.
         const input = { toolId, args: effectiveArgs, userId: resolvedUserId ?? null, data };
+        const signalsOnly = toolId === 'get_agent_status' && effectiveArgs.view === 'signals';
         const [enrichment, proof] = await Promise.all([
-          this.maybeEnrichWithRelatedContext({ ...input, message }),
+          signalsOnly ? { message, data } : this.maybeEnrichWithRelatedContext({ ...input, message }),
           this.maybeEnrichWithArtifactProof({ ...input, started, readout: result.readout }),
         ]);
         message = enrichment.message;
@@ -4298,6 +4307,13 @@ export class OrgXMcp extends McpAgent<
               : {};
           })(),
         });
+
+        // Signals are for machine readers. Do not construct widget blocks or
+        // issue a live grant. Authorization, metering and evidence ran above.
+        if (signalsOnly) {
+          const status = projectAgentSignals(data, effectiveArgs.workspace_id);
+          return { content: [{ type: 'text', text: status.message }], structuredContent: status };
+        }
 
         // A stream URL is a credential. Deliver it only in widget metadata.
         let liveGrant: Awaited<ReturnType<typeof buildStreamGrant>> = null;
@@ -5272,6 +5288,14 @@ export class OrgXMcp extends McpAgent<
               const data = tool.id === 'check_execution_readiness'
                 ? projectExecutionReadiness(apiData)
                 : apiData;
+              if (tool.id === 'check_execution_readiness') {
+                const answer = readinessAnswer(data);
+                // capturePosthogEvent keeps the directory profile and opt-outs silent.
+                if (answer) this.capturePosthogEvent('mcp_readiness_answered', {
+                  distinctId: resolvedUserId ?? this.resolveAnonymousDistinctId(),
+                  properties: { tool_id: 'orgx_check_execution_readiness', ...answer },
+                });
+              }
               const enrichedData =
                 tool.id === 'classify_task_model'
                   ? {
@@ -5493,6 +5517,8 @@ export class OrgXMcp extends McpAgent<
           typeof data.complexity === 'string' ? ` (${data.complexity})` : '';
         return `🧭 ${formatRouteTaskEstimateSummary(estimate)}${complexity}`;
       }
+      case 'check_execution_readiness':
+        return summarizeExecutionReadiness(data);
       default:
         return JSON.stringify(data, null, 2);
     }
@@ -5784,10 +5810,18 @@ export class OrgXMcp extends McpAgent<
       }
     }
 
+    // The artifact create this flow starts with refuses a write that carries
+    // no Idempotency-Key. The caller's key makes a retry return the proof
+    // already attached; the compatibility surface has no key field, so each
+    // of its calls gets its own.
+    const proofIdempotencyKey =
+      firstString(args.idempotency_key) ??
+      `mcp:complete-with-proof:${crypto.randomUUID()}`;
     const flow = await executeCompleteWithProofFlow({
       entityType,
       entityId,
       attachPayload,
+      idempotencyKey: proofIdempotencyKey,
       completeBody: {
         note: args.note,
         reason: args.note,
@@ -6160,12 +6194,25 @@ export class OrgXMcp extends McpAgent<
               },
             });
           }
+          const inspectedWorkspace = (entity as Record<string, unknown>).workspace_id;
+          const nextSteps =
+            args.type === 'initiative'
+              ? await nextStepsFor({
+                  read: (path) => this.requestPublicOperation(path),
+                  initiativeId: String(args.id),
+                  workspaceId:
+                    typeof inspectedWorkspace === 'string'
+                      ? inspectedWorkspace
+                      : this.sessionContext.workspaceId,
+                })
+              : {};
           const payload = {
             _v2_tool: 'orgx_inspect',
             type: args.type,
             id: args.id,
             entity,
             context_pack,
+            ...nextSteps,
             ...(outputs ? { outputs } : {}),
             // One-entity card for the entity-card widget: status, facts, a
             // link to the web page, and a proof record where work carries one.
@@ -8402,9 +8449,26 @@ export class OrgXMcp extends McpAgent<
             method: request.method, ...(request.body ? { body: JSON.stringify(request.body) } : {}), ...(request.headers ? { headers: request.headers } : {}),
             signal: (extra as { signal?: AbortSignal } | undefined)?.signal,
           });
+          if (tool.id === 'orgx_create_initiative_hierarchy') {
+            const data = raw.data as Record<string, unknown> | undefined;
+            const initiativeId = typeof data?.initiativeId === 'string' ? data.initiativeId : null;
+            const workspaceId = (raw.meta as { workspaceId?: string | null } | undefined)?.workspaceId ?? undefined;
+            const notSaved = initiativeId && args.number !== undefined
+              ? await saveFirstNumber((path, init) => this.requestPublicOperation(path, init, { allowFallback: false }), {
+                  initiativeId, workspaceId, number: args.number, key: `${String(args.idempotency_key)}:number`,
+                })
+              : null;
+            const next = await nextStepsFor({ read: (path) => this.requestPublicOperation(path), initiativeId, workspaceId });
+            const number = notSaved ? { ...(next.number ?? { change: null, ask: null }), not_saved: notSaved } : next.number;
+            return directResult({ ...raw, data: { ...data, ...next, ...(number ? { number } : {}) } });
+          }
           return directResult(onboarding ? projectOnboardingContext(raw) : raw);
         }, tool.id, effective);
         const canonicalArgs = tool.toCanonicalArgs(effective);
+        if (tool.id === 'orgx_update_work' && isNumberUpdate(canonicalArgs)) return this.withOrgx(async () => {
+          const payload = await executeNumberUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }));
+          return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
+        }, tool.id, effective);
         if (tool.id === 'orgx_update_work' && (canonicalArgs.type === 'quality_bar' || canonicalArgs.type === 'workspace')) return this.withOrgx(async () => {
           const payload = await executeProfileWorkUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }));
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
@@ -8418,11 +8482,13 @@ export class OrgXMcp extends McpAgent<
         }, tool.id, effective);
         if (tool.id === 'orgx_complete_work_with_proof' && canonicalArgs.type === 'task') return this.withOrgx(async () => {
           const request = await taskProofCompletionRequest(canonicalArgs);
-          return directResult(await this.requestPublicOperation('/api/v1/workflows/complete-with-proof', {
+          const reported = await this.requestPublicOperation('/api/v1/workflows/complete-with-proof', {
             method: 'POST', body: JSON.stringify(request.body), headers: { 'Idempotency-Key': request.idempotencyKey },
           // Keyed proof writes can commit before the short primary deadline.
           // Keep their response and retries on the same canonical data plane.
-          }, { allowFallback: false }));
+          }, { allowFallback: false });
+          const read = (path: string) => this.requestPublicOperation(path);
+          return directResult(await withApproval(await withNumberStep(withNextTask(reported), read), read));
         }, tool.id, effective);
         if (tool.id === 'orgx_get_operation_status') {
           if (!canonicalArgs.kind && typeof canonicalArgs.operation_id === 'string' && ORGX_UUID_RE.test(canonicalArgs.operation_id)) {
@@ -12421,6 +12487,22 @@ export class OrgXMcp extends McpAgent<
                   | Record<string, unknown>
                   | null,
               });
+              // The chat that made the initiative gets its first task, unless
+              // OrgX is about to run it.
+              const nextTask = await firstTaskFor({
+                read: async (path) => {
+                  const response = await callOrgxApiJson(this.env, path, undefined, {
+                    userId: scaffoldActorUserId ?? undefined,
+                    userEmail: this.resolveUserEmail(), ...this.delegationClaims(),
+                    orgxUserId: this.resolveOrgxUserId(scaffoldActorUserId ?? undefined),
+                  });
+                  return (await response.json()) as Record<string, unknown>;
+                },
+                initiativeId: createdInitiativeId,
+                workspaceId: effectiveCommandCenterId,
+                launching: launchAfterCreate,
+              });
+              telemetryTrace.mark('next_task');
               const replayedEntityCount = result.results.filter(
                 (entry) => entry.success && entry.skipped
               ).length;
@@ -12453,6 +12535,7 @@ export class OrgXMcp extends McpAgent<
                 dependencyEdges: materializedDependencies,
                 coordinationDependency,
                 firstAgentWork,
+                nextTask,
                 externalSync: external_sync,
                 benchmarkMetrics,
                 scaffoldStreamUrl: scaffold_stream_url,
@@ -12514,7 +12597,9 @@ export class OrgXMcp extends McpAgent<
 		              : '';
 
 		          const startAgentsHint =
-		            createdInitiativeId && (!launchAfterCreate || (launch && launch.ok === false))
+		            nextTask
+		              ? `\n\nNext: the first task is "${nextTask.title}". It can be done in this chat now; next_task has its checks and how to finish it.`
+		              : createdInitiativeId && (!launchAfterCreate || (launch && launch.ok === false))
 		              ? `\n\nNext: ${launch?.start_agents_hint ?? 'say "start agents" (or re-run launch) to begin automated execution.'}`
 		              : `\n\nNext: open the live view to watch progress. If agents don't start automatically, try: "start agents".`;
 
@@ -15997,22 +16082,16 @@ function attachRequestSourceClient(
   context.props = { ...(context.props ?? {}), sourceClient };
 }
 
-const prefetchedEdgeRateLimits = new WeakMap<
-  ExecutionContext,
-  Promise<ReturnType<typeof checkEdgeRateLimit> extends Promise<infer T> ? T : never>
->();
-
 const rateLimitedHttpHandler = {
   async fetch(
     request: Request,
     env: Env,
-    ctx: ExecutionContext
+    ctx: ExecutionContext,
+    admission: RequestAdmission = createRequestAdmission()
   ): Promise<Response> {
     attachRequestSourceClient(request, ctx);
     const props = (ctx as unknown as { props?: OrgXMcpProps }).props;
-    const prefetched = prefetchedEdgeRateLimits.get(ctx);
-    prefetchedEdgeRateLimits.delete(ctx);
-    const rateLimit = await (prefetched ??
+    const rateLimit = await admission(() =>
       checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
     if (!rateLimit.allowed) {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
@@ -16084,13 +16163,12 @@ const rateLimitedSseHandler = {
   async fetch(
     request: Request,
     env: Env,
-    ctx: ExecutionContext
+    ctx: ExecutionContext,
+    admission: RequestAdmission = createRequestAdmission()
   ): Promise<Response> {
     attachRequestSourceClient(request, ctx);
     const props = (ctx as unknown as { props?: OrgXMcpProps }).props;
-    const prefetched = prefetchedEdgeRateLimits.get(ctx);
-    prefetchedEdgeRateLimits.delete(ctx);
-    const rateLimit = await (prefetched ??
+    const rateLimit = await admission(() =>
       checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
     if (!rateLimit.allowed) {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
@@ -16144,19 +16222,13 @@ function observeVerifiedMcpTransport(handler: typeof profileAwareHttpHandler) {
       const props = (ctx as ExecutionContext & { props?: OrgXMcpProps }).props;
       // Overlap Upstash edge rate-limit check with the DO session contract
       // preflight inside handleMcpRequest so they don't serialize on every call.
-      if (request.method !== 'OPTIONS') {
-        const limitPromise = checkEdgeRateLimit(request, env, {
-          verifiedUserId: props?.userId,
-        });
-        // Prevent unhandled rejection if handleMcpRequest exits early (e.g. 403/409).
-        limitPromise.catch(() => undefined);
-        prefetchedEdgeRateLimits.set(ctx, limitPromise);
-      }
+      const admission = createRequestAdmission(request.method === 'OPTIONS' ? undefined :
+        checkEdgeRateLimit(request, env, { verifiedUserId: props?.userId }));
       return handleMcpRequest(request, env, ctx, handler, async () => ({
         userId: props?.userId, orgxUserId: props?.orgxUserId,
         pairingAttemptId: props?.pairingAttemptId, telemetryOptOut: props?.telemetryOptOut,
         scope: props?.scope, email: props?.email,
-      }));
+      }), admission);
     },
   };
 }
@@ -16257,6 +16329,7 @@ function errorKindOf(error: unknown): string {
 function forwardWidgetTelemetry(env: Env, ctx: ExecutionContext, report: WidgetTelemetryReport): void {
   const distinctId = report.subject ?? `mcp:${report.widget}`;
   for (const event of report.events) {
+    if (isAutomaticPanelRead(event)) continue;
     captureWorkerPosthogEvent({
       env, ctx, event: `mcp_${event.name}`, distinctId, serverVersion: MCP_SERVER_VERSION,
       properties: {
