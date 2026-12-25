@@ -204,7 +204,7 @@ function assertWorkflow(value: any) {
   assert.equal(job.steps[0].run.trim(), "set -euo pipefail\ntest \"$GITHUB_REF\" = 'refs/heads/main'\ntest \"$GITHUB_REPOSITORY\" = 'useorgx/orgx-mcp'");
   assert.equal(job.steps[1].uses, 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1');
   assert.deepEqual(job.steps[1].with, { ref: '${{ github.sha }}', 'persist-credentials': false });
-  assert.equal(job.steps[2].uses, 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38');
+  assert.equal(job.steps[2].uses, 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce');
   assert.deepEqual(job.steps[2].with, { 'node-version': '22', 'package-manager-cache': false });
   assert.equal(job.steps[3].run, 'node scripts/cloudflare-encrypted-warning-sample.mjs');
   assert.deepEqual(job.steps[3].env, { CLOUDFLARE_API_TOKEN: '${{ secrets.CF_API_TOKEN }}' });
