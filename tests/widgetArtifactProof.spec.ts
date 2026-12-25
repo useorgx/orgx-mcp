@@ -572,12 +572,15 @@ describe('compact readout artifact heads', () => {
     expect(data.recent_artifacts[0]?.content).toBe(body);
   });
 
-  it('keeps legacy entries with no detail identity and leaves workload untouched', () => {
+  it('keeps legacy artifacts and links task previews to the full readout', () => {
     const legacy = { title: 'Legacy item', content: 'Only available copy' };
     const tasks = [{ title: 'Work in progress' }];
     const data = { agents: [{ tasks, outputs: [legacy, { id: 'a2', content: 'Stored body' }] }] };
-    expect(compactAgentReadout(data)).toEqual({
-      agents: [{ tasks, outputs: [legacy, { id: 'a2', primary_url: 'https://useorgx.com/artifacts/a2' }] }],
+    expect(compactAgentReadout(data)).toMatchObject({
+      readout: { view: 'overview', details_call: { tool: 'orgx_get_agent_status', args: { view: 'full' } } },
+      agents: [{ current_tasks: [{ title: 'Work in progress', details_available: true }], outputs: [legacy, { id: 'a2', primary_url: 'https://useorgx.com/artifacts/a2' }],
+        workload_preview: { current: { observed_count: 1, shown_count: 1 } } }],
     });
+    expect(data.agents[0]?.tasks).toBe(tasks);
   });
 });
