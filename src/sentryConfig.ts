@@ -73,22 +73,28 @@ export function createSentryOptions(
       env.SENTRY_RELEASE ||
       `orgx-mcp@${env.CF_VERSION_METADATA?.id || '1.1.0'}`,
     tracesSampleRate: parseSampleRate(env.SENTRY_TRACES_SAMPLE_RATE),
-    enableLogs: true,
-    sendDefaultPii: false,
     // httpBodies controls collection, but the SDK otherwise clones and reads
     // the entire request before our streamed MCP byte/deadline guard runs.
     integrations: [Sentry.httpServerIntegration({ maxRequestBodySize: 'none' })],
+    // Sentry 11 collects every category unless told otherwise. `satisfies`
+    // fails the build when an SDK update adds one we have not decided on.
     dataCollection: {
       userInfo: false,
       cookies: false,
       httpHeaders: { request: false, response: false },
       httpBodies: [],
-      queryParams: false,
+      urlQueryParams: false,
+      graphQL: { document: false, variables: false },
       genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      queues: false,
       stackFrameVariables: false,
       frameContextLines: 3,
-    },
-    enableRpcTracePropagation: true,
+    } satisfies Sentry.ExhaustiveDataCollection,
+    // The session object is not Sentry-instrumented, so trace context must not
+    // be appended to its RPC calls (Sentry 11 appends it as a real argument).
+    rpcTracePropagationBindings: [],
     beforeBreadcrumb: (breadcrumb) =>
       breadcrumb.category === 'console'
         ? null

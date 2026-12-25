@@ -39,4 +39,21 @@ describe('Sentry worker filtering', () => {
 
     expect(await beforeSend(event)).toMatchObject(event);
   });
+
+  it('turns off every category Sentry collects by default', () => {
+    expect(createSentryOptions({ SENTRY_DSN: 'https://public@example.invalid/1' })?.dataCollection).toEqual({
+      userInfo: false,
+      cookies: false,
+      httpHeaders: { request: false, response: false },
+      httpBodies: [],
+      urlQueryParams: false,
+      graphQL: { document: false, variables: false },
+      genAI: { inputs: false, outputs: false },
+      mcp: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      queues: false,
+      stackFrameVariables: false,
+      frameContextLines: 3,
+    });
+  });
 });
