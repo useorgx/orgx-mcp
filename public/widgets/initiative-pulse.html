@@ -1427,11 +1427,10 @@
             .map(function (stream) {
               var tone = toneForStatus(stream.status, stream.progress_pct, stream.blocker_count);
               var pct = Math.max(0, Math.min(100, Math.round(Number(stream.progress_pct) || 0)));
-              var meta = statusWord(stream.status, stream.blocker_count, "stream") + '<span class="pulse-meta-pct">' + pct + '%<span class="pulse-meta-separator">·</span></span>' + joinMeta([
-                stream.agent_name ? "<b>" + escapeHtml(stream.agent_name) + "</b>" : "",
+              var meta = statusWord(stream.status, stream.blocker_count, "stream") + '<span class="pulse-meta-pct">' + pct + '%</span>' + joinMeta([                stream.agent_name ? "<b>" + escapeHtml(stream.agent_name) + "</b>" : "",
                 stream.blocker_count ? '<span class="tone-danger">' + escapeHtml(plural(stream.blocker_count, "blocker")) + "</span>" : "",
-                stream.summary ? escapeHtml(stream.summary) : "",
-              ]);
+                stream.summary ? escapeHtml(String(stream.summary).replace(/https?:\/\/\S+/g, "the linked page")) : "",
+              ].filter(Boolean)).replace(/^(?=.)/, '<span class="pulse-meta-separator">·</span>');
               return linkRow(
                 dashboardUrl,
                 renderPulseAvatar(stream) || icon("workstream"),

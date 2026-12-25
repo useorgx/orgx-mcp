@@ -6,7 +6,7 @@ import {
 import { toJsonSchemaCompat } from '@modelcontextprotocol/sdk/server/zod-json-schema-compat.js';
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
-import { CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS } from './claudeDirectoryToolMetadata';
+import { directoryDescription } from './claudeDirectoryToolMetadata';
 import { CLAUDE_DIRECTORY_ADAPTER_IDS } from './claudeDirectoryTools';
 import { getToolOutputSchema } from './openaiOutputSchemas';
 import { sanitizeToolResultGuidance } from './toolGuidance';
@@ -187,7 +187,8 @@ export function installToolResultGuidanceWrapper(
       ...(normalizedInputSchema !== undefined ? { inputSchema: normalizedInputSchema } : {}),
       ...(normalizedOutputSchema !== undefined ? { outputSchema: normalizedOutputSchema } : {}),
       ...(includeDirectoryMetadata && typeof config.description === 'string'
-        ? { description: (getWorkflowToolContract(name) ? config.description : CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS[name] ?? config.description).split(/(?:Also known as:|USE WHEN:|NEXT:|DO NOT USE:)/i)[0].trim() }
+        ? { description: directoryDescription(name, config.description, Boolean(getWorkflowToolContract(name)),
+            profile === 'claude-directory' && !legacyDirectoryContracts) }
         : {}),
       ...(includeDirectoryMetadata && typeof config.title === 'string' && config.title.trim()
         ? { annotations: { title: config.title, ...(config.annotations as Record<string, unknown> | undefined) } }

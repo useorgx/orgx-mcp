@@ -23,3 +23,18 @@ Header projection accepts only the listed canonical stages and finite nonnegativ
 Use `source_revision` (the deployment-injected full Git SHA) for source cohorts and `cloudflare_version` for the independent Worker version UUID. A secret synchronization can publish another Worker version for the same source. A semver label with an abbreviated SHA is not accepted as an exact source revision. Older events without source revision need an explicit deployment-version mapping.
 
 Before claiming a sub-500ms p95, collect representative, release-bound warm and cold samples for each relevant tool, with errors and authorization refusals identified. Report the sample count and whether the SLI is origin, complete Worker response, or installed host end-to-end. A single canary cannot establish a percentile or prove a speedup.
+
+## First tool result, connection and upstream waits
+
+Use these wall-clock fields for opted-in HTTP tool calls. A missing field means the boundary was unobserved. A measured zero is valid.
+
+| Field | Observation |
+| --- | --- |
+| `first_result_ms` | Time from MCP transport entry to a matching JSON-RPC result or error. For SSE, the blank line completing the event sets the time. Keepalives and progress events do not qualify. For JSON, the last content chunk counts only after the complete document validates. |
+| `connection_ms` | Time from transport entry to observed response body EOF. This measures the Worker response stream. It excludes subsequent parsing and does not measure the lifetime of the client socket. |
+| `worker_first_result_ms`, `worker_connection_ms` | The same boundaries measured from the outer Worker entry when available. |
+| `api_upstream_wall_ms` | Union of measured OrgX API fetch and body-read intervals within one tool invocation. Retries contribute, overlapping calls count once, and gaps between calls are excluded. An open interval prevents reporting a partial total. |
+
+An SSE result observed before the clone's 30-second deadline can have a first-result sample without a connection sample. The parser keeps the existing 2 MiB prefix limit. Calls acknowledged on one stream and completed elsewhere have no first-result timing here. The timing observer matches numeric and string IDs separately. Batch members share a connection duration, so count it once per request. Separate errors from successful results when estimating latency percentiles.
+
+Keep Cloudflare CPU time as a separate platform measurement. Subtracting upstream waits from elapsed time leaves other I/O and scheduling delays in the remainder. Never substitute that remainder for CPU time or use it to calculate CPU charges.

@@ -173,6 +173,22 @@ describe('ChatGPT extension workspace and receipt operation contract', () => {
     expect(m.dom.window.document.querySelector('.ws-menu')?.textContent).toContain('Refresh the OrgX app in ChatGPT settings');
   });
 
+  it('drops a delayed work warm-up when the host replaces the workspace first', async () => {
+    let warm!: () => void;
+    const m = await mountPanel({}, {}, (win) => {
+      Object.assign(win, { requestIdleCallback: (fn: () => void) => { warm = fn; return 1; } });
+    });
+    mounted.push(m);
+    m.app().ontoolresult({ structuredContent: snapshot() });
+    await m.flush();
+    m.app().ontoolresult({ structuredContent: snapshot({ workspace: { id: 'workspace-c', name: 'Workspace C' } }) });
+    await m.flush();
+    warm();
+    await m.flush();
+    expect(m.dom.window.document.querySelector('.ws-btn')?.textContent).toContain('Workspace C');
+    expect(m.calls.callServerTool).not.toHaveBeenCalled();
+  });
+
   it('ignores a workspace-write completion after a newer host workspace replaces it', async () => {
     const m = await mountPanel({}, {});
     mounted.push(m);

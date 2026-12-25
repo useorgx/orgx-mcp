@@ -10,6 +10,12 @@ export interface CompleteWithProofFlowInput {
   entityId: string;
   attachPayload?: RecordLike | null;
   completeBody?: RecordLike;
+  /**
+   * Sent as the Idempotency-Key header on the proof attach. OrgX refuses an
+   * artifact create without one, so a retry with the same key returns the
+   * proof already attached instead of a second copy.
+   */
+  idempotencyKey?: string | null;
   callApi: CompleteWithProofApiCall;
 }
 
@@ -297,9 +303,13 @@ export function buildCompletionProofMetadata(
 export async function executeCompleteWithProofFlow(
   input: CompleteWithProofFlowInput,
 ): Promise<CompleteWithProofFlowResult> {
+  const idempotencyKey = input.idempotencyKey?.trim();
   const attachResult = input.attachPayload
     ? await input.callApi("/api/client/artifacts", {
         method: "POST",
+        ...(idempotencyKey
+          ? { headers: { "Idempotency-Key": idempotencyKey } }
+          : {}),
         body: JSON.stringify(input.attachPayload),
       })
     : null;

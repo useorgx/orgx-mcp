@@ -71,6 +71,32 @@
           "initiative_id": {
             "type": "string",
             "minLength": 1
+          },
+          "projection": {
+            "type": "string",
+            "enum": [
+              "onboarding",
+              "full"
+            ],
+            "description": "Use onboarding with workspace_id alone for a small first read with links, runner readiness and next actions. Omit for full context."
+          },
+          "bars": {
+            "type": "string",
+            "enum": [
+              "in_use",
+              "all"
+            ],
+            "description": "Quality bars to list: in_use (default) lists bars with recent work, waiting on the person first; all lists every bar."
+          },
+          "responsibility_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A responsibility process_id from responsibilities: adds its responsibility_brief (next action and who it waits on, whether this cycle is due, dated history, rules in force, learned rules waiting for the person to confirm (tell them, never confirm for them), limits, the review_path where the person turns it on, and a checkpoint)."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "With responsibility_id: only history after this time, and how many changes there were. Pass the last brief's checkpoint to resume where any agent left off."
           }
         },
         "additionalProperties": false,

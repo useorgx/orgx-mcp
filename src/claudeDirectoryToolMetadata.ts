@@ -38,3 +38,19 @@ export const CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS: Readonly<Record<string, string>
     'Resume a paused or automatically closed OrgX agent run after a person activates its Resume control. Updates run status, clears automatic closure markers, and appends resume history. Requires agent write authorization.',
   ...Object.fromEntries(CLAUDE_DIRECTORY_TOOL_ADAPTERS.map((tool) => [tool.id, tool.description])),
 };
+
+// Current workflow contracts can share IDs with legacy adapters. Only override
+// descriptions that include cross-tool guidance in the general profile.
+const currentDescriptions: Readonly<Record<string, string>> = {
+  orgx_search: 'Search authorized OrgX records by text, type, status, workspace, initiative or creation date. Typed searches support pagination. Mixed relevance searches cover a bounded memory window and record metered MCP allowance usage without changing work records.',
+  orgx_inspect: CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS.orgx_inspect,
+  orgx_update_work: 'Update content or attach one reviewable output to an existing work target. Requires exactly one of fields or artifact and a stable retry key. Attachment may trigger model evaluation and incur costs. Workspace edits are owner-only and preserve confirmed facts. Quality bar edits create drafts for human publication. This operation does not approve or complete work.',
+  orgx_get_next_actions: 'Read priorities and blockers for the selected scope. Optional model-generated capability suggestions may increase response time. This operation records metered MCP allowance usage without changing work records.',
+  orgx_list_work_receipts: 'Read a workspace ledger of receipts, workstream summaries or pending reviews. Receipt searches support text and exact filters within a 120-day window. Results distinguish producer claims from human judgments. This operation does not resolve reviews or modify records.',
+};
+
+export function directoryDescription(name: string, description: string, workflow: boolean, current: boolean): string {
+  const override = current ? currentDescriptions[name] : undefined;
+  const fallback = workflow ? description : CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS[name];
+  return (override ?? fallback ?? description).split(/(?:Also known as:|USE WHEN:|NEXT:|DO NOT USE:)/i)[0].trim();
+}

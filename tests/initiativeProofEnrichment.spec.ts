@@ -36,15 +36,17 @@ afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 describe('real worker initiative proof enrichment', () => {
   it('overlaps status evidence reads, retaining scoped legacy proof and durable task reconciliation', async () => {
     const instance = await worker([]);
+    vi.useFakeTimers();
     type Rows = Record<string, unknown>[];
     const releases = new Map<string, (rows: Rows) => void>();
     instance.fetchEntityCollection.mockImplementation((query: { type: string; initiativeId?: string }) =>
       new Promise<Rows>((resolve) => releases.set(query.type === 'task' ? 'tasks' : query.initiativeId ? 'initiative' : 'legacy', resolve))
     );
     const data = { agents: [{ agent_id: 'engineering-agent', initiative_id: INIT, current_tasks: [{ task_id: TASK }] }] };
-    const pending = instance.maybeEnrichWithArtifactProof({ toolId: 'get_agent_status', args: {}, data, userId: 'authenticated-user' });
+    const pending = instance.maybeEnrichWithArtifactProof({ toolId: 'get_agent_status', args: { view: 'overview' }, data, userId: 'authenticated-user' });
     const artifact = { id: 'proof', title: 'Legacy proof', version: 9, entity_type: 'task', entity_id: TASK, status: 'in_review' };
     try {
+      await vi.advanceTimersByTimeAsync(800);
       expect([...releases.keys()].sort()).toEqual(['initiative', 'legacy', 'tasks']);
       expect(instance.fetchEntityCollection).toHaveBeenCalledWith({ type: 'task', userId: 'authenticated-user', workspaceId: WORKSTREAM, limit: 100, signal: expect.any(AbortSignal) });
     } finally {
@@ -153,5 +155,42 @@ describe('real worker initiative proof enrichment', () => {
     await vi.advanceTimersByTimeAsync(OPTIONAL_READ_TIMEOUT_MS);
     await expect(pending).resolves.toMatchObject({ availability_7d: null });
     expect(get).toHaveBeenCalledTimes(7);
+  });
+});
+
+describe('invocation-local proof reads', () => {
+  async function setup() {
+    const instance = await worker([]);
+    return instance as typeof instance & {
+      startProofReads(tool: string, args: Record<string, string>, user: string | null): { cancel(): void };
+    };
+  }
+  it.each(['get_initiative_pulse', 'get_agent_status'])('starts %s reads before primary data and consumes each once', async toolId => {
+    const instance = await setup();
+    const args = { initiative_id: INIT };
+    const started = instance.startProofReads(toolId, args, 'actor');
+    const expected = toolId === 'get_agent_status' ? 3 : 1;
+    expect(instance.fetchEntityCollection).toHaveBeenCalledTimes(expected);
+    const input = { toolId, args, data: toolId === 'get_agent_status' ? { agents: [] } : source(), userId: 'actor', started };
+    await instance.maybeEnrichWithArtifactProof(input);
+    expect(instance.fetchEntityCollection).toHaveBeenCalledTimes(expected);
+    started.cancel();
+  });
+  it('discards mismatched scope and cancels unused reads', async () => {
+    const instance = await setup();
+    const args = { initiative_id: TASK };
+    const toolId = 'get_initiative_pulse';
+    const started = instance.startProofReads(toolId, args, 'actor');
+    const input = { toolId, args, data: source(), userId: 'actor', started };
+    await instance.maybeEnrichWithArtifactProof(input);
+    expect(instance.fetchEntityCollection.mock.calls.map(([q]) => q.initiativeId)).toEqual([TASK, INIT]);
+    started.cancel();
+    expect(instance.fetchEntityCollection.mock.calls[0][0].signal.aborted).toBe(true);
+  });
+  it('skips anonymous reads and commands', async () => {
+    const instance = await setup();
+    instance.startProofReads('get_agent_status', {}, null);
+    instance.startProofReads('spawn_agent_task', { initiative_id: INIT }, 'actor');
+    expect(instance.fetchEntityCollection).not.toHaveBeenCalled();
   });
 });

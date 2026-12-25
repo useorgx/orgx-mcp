@@ -21,7 +21,6 @@
   <script src="shared/live-store.js"></script>
   <script src="shared/live-panel.js"></script>
   <style>
-    /* Creation mode keeps its iris identity; the canvas Q2 card supplies the shape. */
     :root { --ox-primary: #6366f1; --ox-primary-rgb: 99, 102, 241; }
     .ox-icon { display: block; flex: none; }
 
@@ -29,16 +28,13 @@
     body {
       margin: 0;
       padding: 12px 12px 18px;
-      min-height: 100vh;
       overflow-x: hidden;
       font-family: var(--ox-font);
       -webkit-font-smoothing: antialiased;
     }
     .container { max-width: 640px; margin: 0 auto; position: relative; }
 
-    /* The footer's primary is the kit's action lime, whatever the widget accent. */
 
-    /* Q2: one card. Header line, the work, its consequence, its rows, one footer. */
     .wcard {
       position: relative;
       display: flex;
@@ -95,16 +91,27 @@
     .cap-row .muted { color: var(--ox-text-muted); }
     .cap-row .meta { margin-left: auto; }
     .rows { display: flex; flex-direction: column; }
-    /* Where to go next: the shared .ox-open link, not a row dressed as a met criterion. */
     .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+    .outputs { padding: 0 12px; border: 1px solid var(--ox-border); border-radius: 12px; }
+    .outputs button {
+      cursor: pointer; min-height: 44px; border: 0; background: transparent;
+      font: 600 13px/1.35 var(--ox-font); color: var(--ox-text); padding: 0;
+    }
+    .outputs button:focus-visible { outline: 2px solid var(--ox-focus); outline-offset: 2px; }
+    .outputs button:disabled { color: var(--ox-text-muted); cursor: default; }
+    .outputs [data-show-outputs] { width: 100%; text-align: left; }
+    .outputs [data-show-outputs]::after { content: '+'; float: right; }
+    .outputs [aria-expanded="true"]::after { content: '−'; }
+    .outputs [role="status"]:not(:empty) { padding-bottom: 10px; }
+    .output { display: grid; gap: 5px; padding: 12px 0; border-top: 1px solid var(--ox-border); overflow-wrap: anywhere; }
+    .output b { font-size: 14px; line-height: 1.4; color: var(--ox-text); }
+    .output .links { align-items: center; margin-top: 6px; }
+    .output [data-review-id]:enabled {
+      padding: 0 12px; border-radius: 9px; border: 1px solid var(--ox-action-border);
+      background: var(--ox-action); color: var(--ox-action-fg);
+    }
     .links .ox-open span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .links .ox-open small { font-size: 12.5px; font-weight: 500; color: var(--ox-text-muted); }
-    /*
-     * M1: the agent is the face; the model is the mark. A provider mark sits
-     * on the avatar, cut out by a ring in the surface colour; the model line
-     * says which model, who chose it and the tier, and the details open in
-     * place (never on hover).
-     */
     .av-mark { position: relative; display: inline-flex; flex: none; }
     .pmark {
       position: absolute;
@@ -146,7 +153,6 @@
     .model-kv dd { margin: 0; color: var(--ox-text); overflow-wrap: anywhere; }
     .model-kv dd span { color: var(--ox-text-muted); }
 
-    /* Loading keeps the populated footprint so the card never jumps. */
     .sk { display: block; height: 10px; border-radius: 4px; background: var(--ox-skeleton, rgba(127, 127, 127, .12)); }
     .empty { padding: 18px; display: flex; flex-direction: column; gap: 6px; }
     .empty b { font-size: 15px; color: var(--ox-text); }
@@ -191,7 +197,7 @@
       content.innerHTML = html;
     };
 
-    var escapeHtml = (str) => { if (str === null || str === undefined || str === '') return ''; const div = document.createElement('div'); div.textContent = String(str); return div.innerHTML; };
+    var escapeHtml = (str) => { if (str === null || str === undefined || str === '') return ''; const div = document.createElement('div'); div.textContent = String(str); return div.innerHTML.replace(/"/g, '&quot;'); };
     var firstString = (values) => values.find((value) => typeof value === 'string' && value.trim()) || null;
     var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -210,12 +216,12 @@
       entity.workspace_name = null;
       entity.status = fixtureState === 'error' ? 'failed' : 'queued';
       entity.note = fixtureState === 'error'
-        ? 'The handoff ended before an execution receipt was created.'
-        : 'Dispatch accepted; waiting for the execution receipt.';
+        ? 'It stopped before the run was recorded.'
+        : 'Accepted; waiting for the run to start.';
     }
     if (fixtureState === 'blocked' && entity) {
       entity.status = 'blocked';
-      entity.note = 'This task is waiting on an explicit approval before work can continue.';
+      entity.note = 'This task needs an approval before work can continue.';
     }
     if (fixtureState === 'stale' && entity) {
       entity.status = 'in_progress';
@@ -224,7 +230,6 @@
       entity.note = 'The last heartbeat is outside the live window.';
     }
     if (entity && fixtureState !== 'estimate' && fixtureState !== 'guard') {
-      // What the spawn returns about routing (resolved after any budget clamp).
       entity.model_tier = 'standard';
       entity.resolved_model = 'gpt-5.1-codex';
       entity.route_reason = 'code change with tests; standard tier meets the bar';
@@ -250,14 +255,12 @@
       entity.updated_at = new Date().toISOString();
     }
     if (fixtureState === 'polling' && entity) {
-      // A real run id: the card asks orgx_get_operation_status instead of guessing.
       entity.status = 'queued';
       entity.run_id = '7f3c2a10-5b1e-4c3d-9a8f-2e6b4d1c0a99';
       entity.updated_at = new Date().toISOString();
       entity.estimate = { recommended_model: 'standard', estimated_cost_usd: 0.42, budget_check: { max_cost_usd: 2, estimated_cost_usd: 0.42, within_cap: true } };
     }
     if ((fixtureState === 'unreachable' || fixtureState === 'run-failed') && entity) {
-      // unreachable: this chat can't read run status (tool_unavailable). run-failed: the status read says failed.
       entity.status = 'in_progress';
       entity.run_id = '7f3c2a10-5b1e-4c3d-9a8f-2e6b4d1c0a99';
       entity.updated_at = new Date(Date.now() - 2 * 60 * 1000).toISOString();
@@ -301,7 +304,6 @@
     var buildEntityUrl = (type, id, initiativeId) => {
       var links = window.OrgXLinks;
       if (!id) return links.command();
-      // The execution console: an initiative opens its live room.
       if (String(type || '').toLowerCase() === 'initiative') return links.live(id);
       return links.entity(type, id, { initiativeId: initiativeId });
     };
@@ -327,10 +329,7 @@
       if (source.includes('xandy') || source.includes('orchestr')) return 'Xandy';
       return null;
     };
-    /* ── The model is the mark (canvas M1) ───────────────────────────
-       Which model ran, on which provider, who chose it and at what tier,
-       read only from what the spawn or estimate returned. Marks are the
-       Simple Icons glyphs the OrgX app's ProviderLogo ships (CC0). */
+    // ProviderLogo paths from Simple Icons (CC0).
     var PROVIDERS = {
       openai: { name: 'OpenAI', path: 'M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z' },
       anthropic: { name: 'Anthropic', path: 'm4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z' },
@@ -473,15 +472,9 @@
       return model;
     };
 
-    /* ── Run status: ask OrgX, never guess ─────────────────────────────
-       A spawn result is a snapshot from the moment the tool ran. When it
-       carries a run id the card polls orgx_get_operation_status and shows what
-       the server says (queued, running, done, failed, cancelled), waiting
-       next_poll_after_ms between checks and stopping when it is null. */
+    // Poll a confirmed run until it settles or OrgX stops recommending checks.
     var runStatus = { runId: null, timer: null, failures: 0, data: null, checkedAt: null, unreachable: false, missing: false };
 
-    // Run outcomes arrive as codes (model_budget_exhausted). Say them in words; an unknown code
-    // becomes plain words too, never snake_case.
     var REASON_COPY = {
       model_budget_exhausted: 'the model budget ran out',
       budget_exhausted: 'the budget ran out',
@@ -517,7 +510,6 @@
       var raw = data && (firstString([data.outcome, data.message, data.reason, data.error_code, data.code]) || '');
       return raw ? humanizeCodes(raw).trim() : '';
     }
-    // The poll's failure in kinds: the host has no such tool, or the call never arrived.
     function pollFailureKind(error) {
       var code = String((error && error.code) || '').toLowerCase();
       if (code === 'tool_unavailable' || code === 'host_unavailable') return 'tool_unavailable';
@@ -571,23 +563,25 @@
     }
 
     function watchRun(runId) {
-      if (!runId || !UUID_RE.test(runId) || !canPollRuns()) return;
+      if (!runId || !UUID_RE.test(runId) || !canPollRuns()) runId = null;
       if (runStatus.runId === runId) return;
       stopRunPolling();
       runStatus = { runId: runId, timer: null, failures: 0, data: null, checkedAt: null, unreachable: false, missing: false };
-      scheduleRunCheck(fixtureState === 'polling' ? 900 : 0);
+      if (runId) scheduleRunCheck(fixtureState === 'polling' ? 900 : 0);
     }
 
     function checkRunStatus() {
-      var runId = runStatus.runId;
+      var watched = runStatus;
+      var runId = watched.runId;
       if (!runId) return;
       runStatus.timer = null;
       fetchRunStatus(runId).then(function(data) {
-        if (runStatus.runId !== runId) return;
+        if (runStatus !== watched) return;
         runStatus.failures = 0;
         runStatus.unreachable = false;
         runStatus.checkedAt = Date.now();
-        if (!data || typeof data !== 'object' || typeof data.state !== 'string') {
+        if (!data || data.ok === false || data.kind !== 'run' || data.id !== runId ||
+            !['queued', 'held', 'running', 'succeeded', 'failed', 'cancelled', 'not_found'].includes(data.state)) {
           runStatus.unreachable = true;
           render();
           return;
@@ -600,10 +594,11 @@
         }
         runStatus.data = data;
         render();
+        if (['succeeded', 'failed', 'cancelled'].includes(data.state)) return;
         var wait = data.next_poll_after_ms;
         if (typeof wait === 'number' && isFinite(wait)) scheduleRunCheck(Math.max(1000, wait));
       }).catch(function(error) {
-        if (runStatus.runId !== runId) return;
+        if (runStatus !== watched) return;
         runStatus.failures += 1;
         // A host without the status tool will never answer: stop asking and say what we last knew.
         if (pollFailureKind(error) === 'tool_unavailable') {
@@ -620,7 +615,6 @@
       });
     }
 
-    // The viewer's locale and zone: "5:05 PM" (en-US), "17:05" (en-GB).
     function formatClock(ms) {
       return window.OrgXTime.clock(ms);
     }
@@ -636,18 +630,14 @@
       return String(model.status || '').toLowerCase().replace(/[^a-z]+/g, '_');
     }
 
-    /* One description of the card for the current truth. Every visible
-       status (edge, chip, avatar form, footer) reads from it. */
     function describeDispatch(model, stateMeta) {
       var isDispatch = model.dispatched !== false;
       var agent = model.agent_name || 'The agent';
       var live = runStatus.runId && runStatus.data ? runStatus.data : null;
-      // The execution link is the same one the card always opened.
-      var consoleUrl = window.OrgXLinks.normalize(model.console_url) || buildEntityUrl(model.type, model.id, model.initiative_id);
+      var consoleUrl = window.OrgXLinks.normalize(model.console_url) || (model.run_id ? buildEntityUrl('run', model.run_id) : buildEntityUrl(model.type, model.id, model.initiative_id));
       var view;
 
       if (!isDispatch) {
-        // Nothing ran: say what this was in plain words (an estimate, a spend check, a suggested route).
         if (model.action === 'guard' && model.allowed === false) {
           view = { chip: 'blocked', chipLabel: 'Can’t run', edge: 'red',
             footer: { variant: 'confirms-in-orgx', state: 'rejected', heading: 'Nothing started', detail: 'stopped by the spend limits', action: '' } };
@@ -685,8 +675,7 @@
         state = 'cancelled';
       }
 
-      // The same action the card has always carried, named for the state.
-      const executionLabel = stateMeta.state === 'completed' ? 'View result' : stateMeta.state === 'stale' || stateMeta.state === 'blocked' ? 'Open current state' : 'Open execution';
+      const executionLabel = stateMeta.state === 'completed' ? 'View result' : stateMeta.state === 'stale' || stateMeta.state === 'blocked' ? 'Open task' : 'Open run';
       var checked = runStatus.checkedAt ? 'checked ' + formatClock(runStatus.checkedAt) : null;
       var age = window.OrgXWidgetState ? window.OrgXWidgetState.formatAge(model) : null;
       if (age === 'Sync time unavailable') age = null;
@@ -710,7 +699,7 @@
           view = { chip: 'needs_you', edge: 'amber', footer: { variant: 'confirms-in-orgx', state: 'draft', heading: live && live.waiting_on === 'person' ? 'Waiting on you in OrgX' : 'Waiting on approval', detail: detail || 'nothing runs until it is approved', primary: executionLabel + ' ↗' } };
           break;
         case 'failed':
-          view = { chip: 'failed_step', edge: 'red', footer: { variant: 'finishes-here', state: 'failed', heading: 'Run failed', detail: 'nothing was delivered', primary: executionLabel + ' ↗' } };
+          view = { chip: 'failed_step', edge: 'red', footer: { variant: 'finishes-here', state: 'failed', heading: 'Run failed', detail: 'check the run for partial results', primary: executionLabel + ' ↗' } };
           break;
         case 'cancelled':
           view = { chip: 'cancelled', edge: 'mute', footer: { variant: 'confirms-in-orgx', state: 'rejected', heading: 'Cancelled', detail: detail || 'nothing more will run', action: executionLabel + ' ↗' } };
@@ -719,13 +708,10 @@
           view = { chip: 'handed_off', chipLabel: 'Awaiting state', edge: 'mute', footer: { variant: 'queues-work', state: 'queued', heading: 'Awaiting state', detail: 'OrgX has not reported a state yet', action: executionLabel + ' ↗' } };
       }
       view.key = state;
-      view.kind = model.action === 'handoff' ? 'Handed off' : 'Started';
-      // Say it once: the footer carries the short state; the note explains
-      // only what the footer cannot (why it is waiting, what went wrong).
+      view.kind = model.action === 'handoff' ? 'Handed off' : state === 'failed' ? 'Stopped' : state === 'blocked' || state === 'queued' || state === 'starting' ? 'Assigned' : 'Started';
       view.note = state === 'in_progress' || state === 'completed' || state === 'queued' ? null : (model.note || stateMeta.description);
       if (state === 'starting' && !model.note) view.note = stateMeta.description;
       if (runStatus.missing) view.note = 'OrgX has no status for this run yet. Showing what was reported when it started.';
-      // What OrgX said went wrong, in words, once (the footer stays short at phone width).
       if (state === 'failed' && live) view.note = detail ? 'The run stopped: ' + detail.replace(/[.!]?$/, '.') : null;
       if (runStatus.unreachable && ['completed', 'failed', 'cancelled'].indexOf(state) === -1) {
         // Status can't be read here: show the last known state as last known, with no live spinner.
@@ -743,7 +729,6 @@
 
     var modelOpen = false;
 
-    /* One line: which model, the tier, who chose it. Details open in place. */
     function renderModel(info) {
       if (!info) return '';
       var provider = info.provider ? PROVIDERS[info.provider] : null;
@@ -770,7 +755,6 @@
       var check = est.budget_check || {};
       var cost = typeof check.estimated_cost_usd === 'number' ? check.estimated_cost_usd : est.estimated_cost_usd;
       var cap = typeof check.max_cost_usd === 'number' ? check.max_cost_usd : est.max_cost_usd;
-      // The model line says the route once; the cap row keeps to money.
       var route = model.model_info ? '' : [est.recommended_tier || est.model_tier || est.tier, est.recommended_model || est.model, est.provider].filter(Boolean).join(' · ');
       if (typeof cost !== 'number' && !route) return '';
       var costLabel = formatUsd(cost);
@@ -823,13 +807,11 @@
     function renderRows(model, view) {
       var isDispatch = model.dispatched !== false;
       if (!isDispatch) {
-        // Nothing ran: who would take it, in words.
         return receiptRow({ status: 'unverified', label: model.agent_name ? 'Would go to ' + model.agent_name : 'OrgX picks the agent when it runs', detail: 'Nothing has started' });
       }
       var receiptId = firstString([model.receipt_id, model.receiptId, model.run_id, model.runId, model.execution_id, model.executionId]);
       if (receiptId) {
-        var shortId = UUID_RE.test(receiptId) ? receiptId.slice(0, 8) : receiptId.replace(/^run[-_]/i, '');
-        // The footer carries the live state; this row is the record (no second spinner).
+        var shortId = UUID_RE.test(receiptId) ? 'on record' : receiptId.replace(/^run[-_]/i, '');
         return receiptRow({
           status: view.key === 'failed' ? 'fail' : view.key === 'completed' ? 'met' : 'unverified',
           label: 'Run ' + shortId,
@@ -837,7 +819,109 @@
           value: runStatus.checkedAt ? formatClock(runStatus.checkedAt) : ''
         });
       }
-      return receiptRow({ status: 'unverified', label: 'No run yet', detail: model.workspace_ready ? model.workspace_name : 'OrgX will start one when a slot opens' });
+      return receiptRow({ status: 'unverified', label: view.key === 'failed' ? 'No run on record' : 'No run yet', detail: view.key === 'failed' ? 'Nothing ran to completion' : view.key === 'blocked' ? 'One starts once this is approved' : model.workspace_ready ? model.workspace_name : 'OrgX will start one when a slot opens' });
+    }
+
+    // Match the canonical identity checks in src/runOutputs.ts. An arbitrary
+    // output URL, title, hint or source ID never becomes a review target.
+    function reviewArtifactId(output) {
+      var id = output.work_artifact_id;
+      return typeof output.id === 'string' && UUID_RE.test(output.id) && output.id === output.agent_run_artifact_id &&
+        typeof id === 'string' && UUID_RE.test(id) && output.artifact_url === window.OrgXLinks.artifact(id) ? id : null;
+    }
+
+    function chatSender() {
+      var runtime = window.OrgXWidgetRuntime;
+      var app = runtime.getApp && runtime.getApp();
+      if (app && typeof app.sendMessage === 'function') {
+        return text => app.sendMessage({ role: 'user', content: [{ type: 'text', text: text }] });
+      }
+      if (window.openai && typeof window.openai.sendFollowUpMessage === 'function') return runtime.sendFollowUpMessage;
+      return null;
+    }
+
+    function renderOutput(output) {
+      var id = reviewArtifactId(output);
+      var title = firstString([output.title]) || 'Untitled output';
+      var text = firstString([output.excerpt, output.summary]) || '';
+      var snippet = text.slice(0, 360) + (text.length > 360 || (text && output.truncated) ? '…' : '');
+      return '<div class="output"><b>' + escapeHtml(title.slice(0, 160)) + '</b>'
+        + (snippet ? '<p class="note">' + escapeHtml(snippet) + '</p>' : '')
+        + (id ? '<div class="links">'
+          + (chatSender() ? '<button type="button" data-review-id="' + id + '" title="Ask this chat to open the review for this artifact">Review in chat</button>' : '')
+          + linkHtml(window.OrgXLinks.artifact(id), 'Open in OrgX') + '</div>'
+          : '<span class="meta">No review link supplied</span>')
+        + '</div>';
+    }
+
+    // Read only after the person asks. Bind both reads and messages to this
+    // specific receipt so a late result cannot follow them to another run.
+    function bindOutputs(section, watched) {
+      var button = section.querySelector('[data-show-outputs]');
+      var list = section.querySelector('[data-outputs]');
+      var notice = section.querySelector('[role="status"]');
+      var runtime = window.OrgXWidgetRuntime;
+      var current = () => watched === runStatus && section.isConnected;
+      var report = text => { notice.textContent = text; runtime.reportSize(); };
+      button.addEventListener('click', async function () {
+        if (!current() || button.disabled) return;
+        if (list.childElementCount) {
+          list.hidden = !list.hidden;
+          button.setAttribute('aria-expanded', String(!list.hidden));
+          report('');
+          return;
+        }
+        button.disabled = true;
+        report('Checking this run’s outputs…');
+        try {
+          var result = await runtime.callTool('orgx_inspect', { type: 'run', id: watched.runId, hydrate_context: false });
+          if (!current()) return;
+          var data = runtime.extractStructuredWidgetData(result, true);
+          if (!data || data.ok === false || data.id !== watched.runId || data.type !== 'run' ||
+              (data.entity && data.entity.id && data.entity.id !== watched.runId) || !Array.isArray(data.outputs)) {
+            throw new Error('unconfirmed_outputs');
+          }
+          var outputs = data.outputs.filter(item => item && typeof item === 'object' && !Array.isArray(item));
+          if (outputs.length !== data.outputs.length) throw new Error('invalid_outputs');
+          if (!outputs.length) {
+            button.textContent = 'Check again';
+            report('No outputs are listed for this run yet.');
+            return;
+          }
+          list.innerHTML = outputs.slice(0, 5).map(renderOutput).join('');
+          list.hidden = false;
+          button.setAttribute('aria-expanded', 'true');
+          button.textContent = outputs.length > 5 ? 'Latest 5 of ' + outputs.length + ' outputs' : outputs.length === 1 ? '1 output' : outputs.length + ' outputs';
+          report('');
+        } catch (_) {
+          if (!current()) return;
+          button.textContent = 'Retry outputs';
+          report('Couldn’t verify the outputs. Try again or open this run in OrgX.');
+        } finally {
+          button.disabled = false;
+        }
+      });
+      list.addEventListener('click', async function (event) {
+        var review = event.target.closest('[data-review-id]');
+        if (!review || review.disabled || !current()) return;
+        var id = review.getAttribute('data-review-id');
+        if (!UUID_RE.test(id)) return;
+        review.disabled = true;
+        report('Asking this chat to open the review…');
+        try {
+          // The existing review widget still requires a separate, signed human
+          // decision. Only the canonical UUID goes into this user-requested turn.
+          var sent = await chatSender()('Use orgx_open_artifact_review with artifact_id ' + id + ' to show me this artifact in chat. Leave the decision to me.');
+          if (!current()) return;
+          if (sent === false || (sent && (sent.isError || sent.ok === false))) throw new Error('rejected');
+          review.textContent = 'Sent to chat';
+          report('Review requested in chat. No decision was made.');
+        } catch (_) {
+          if (!current()) return;
+          review.disabled = false;
+          report('Couldn’t confirm the chat request. Open the artifact in OrgX or try again.');
+        }
+      });
     }
 
     var currentView = null;
@@ -846,11 +930,12 @@
       if (isLoading) return;
       var model = normalizeWithModel(entity);
       if (!model) {
-        stopRunPolling();
-        injectHtml('<article class="wcard ox-surface"><div class="empty"><b>No dispatch receipt</b><span>No agent handoff was returned. Nothing is presented as running until OrgX supplies a task or run receipt.</span></div></article>');
+        watchRun(null);
+        currentView = null;
+        injectHtml('<article class="wcard ox-surface"><div class="empty"><b>Nothing was handed off</b><span>OrgX didn’t return a task for this request, so nothing is running. Ask again, or start it in OrgX.</span></div></article>');
         return;
       }
-      if (model.dispatched !== false) watchRun(model.run_id);
+      watchRun(model.dispatched !== false ? model.run_id : null);
       const stateMeta = window.OrgXWidgetState
         ? window.OrgXWidgetState.derive(model)
         : { state: String(model.status || 'unknown').toLowerCase(), label: 'Awaiting state', description: 'OrgX has not returned a reliable execution state yet.', hasExecutionEvidence: false };
@@ -896,17 +981,21 @@
         + '<div class="bd">'
         + '<h3 class="pk-q">' + escapeHtml(model.title) + '</h3>'
         + (view.chip ? '<div class="status"><ox-state-chip state="' + view.chip + '"' + (view.chipLabel ? ' label="' + escapeHtml(view.chipLabel) + '"' : '') + ' reserve="queued running succeeded failed_step stale needs_you cancelled"></ox-state-chip>'
-          // The footer already says how fresh a running card is; the age shows here otherwise.
           + (model.dispatched !== false && view.key !== 'in_progress' && window.OrgXWidgetState && window.OrgXWidgetState.observedAt(runStatus.data || model) !== null ? '<span class="meta">' + escapeHtml(view.lastKnown ? window.OrgXWidgetState.formatAge(runStatus.data || model).replace(/^Updated /, 'reported ') : window.OrgXWidgetState.formatAge(runStatus.data || model)) + '</span>' : '') + '</div>' : '')
         + (view.note ? '<p class="note">' + escapeHtml(view.note) + '</p>' : '')
         + renderModel(info)
         + renderCap(model)
         + '<div class="rows" role="list" aria-label="Run record">' + renderRows(model, view) + '</div>'
+        + (!isDemo && runStatus.data && runStatus.data.state === 'succeeded'
+          ? '<section class="outputs" aria-label="Run outputs"><button type="button" data-show-outputs aria-controls="runOutputs" aria-expanded="false">Show outputs here</button>'
+            + '<div id="runOutputs" data-outputs hidden></div><div class="note" role="status"></div></section>' : '')
         + renderLinks(model)
         + '</div>'
         + '<ox-footer id="dispatchFooter" ' + footerAttrs + '></ox-footer>'
         + '</article>'
       );
+      var outputs = document.querySelector('.outputs');
+      if (outputs) bindOutputs(outputs, runStatus);
       var footer = document.getElementById('dispatchFooter');
       if (footer) {
         footer.addEventListener('ox-primary', onFooterAction);
@@ -946,8 +1035,6 @@
     if (isLoadingOverride) render();
     else if (isDemo) applyBootPayload();
     else initWidget({
-      /* Spawning a task used to end the story here. The grant turns the
-         dispatch receipt into a view of the work it started. */
       live: { anchor: '#content', widget: 'task-spawned', emptyLabel: 'No agents running yet' },
       render: d => { applyBootPayload(function(){ if(d) entity = d; }); }
     });

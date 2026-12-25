@@ -141,3 +141,22 @@ describe('widget resource asset delivery', () => {
     expect(signal?.aborted).toBe(true);
   });
 });
+
+it('reuses completed binding assets across opens, isolated by version and binding', async () => {
+  const fetch = vi.fn(async () => new Response('static'));
+  const binding = { fetch } as Pick<Fetcher, 'fetch'>;
+  const open = async (assets: typeof binding, version: string) => {
+    const reader = createWidgetAssetReader(assets, baseUrl);
+    try {
+      await reader.readAsset('orgx-panel.html?v=' + version, 'text/html');
+      await reader.readInlineAssets('shared/widget-runtime.js');
+    } finally { reader.dispose(); }
+  };
+  await open(binding, 'a');
+  await open(binding, 'a');
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await open(binding, 'b');
+  expect(fetch).toHaveBeenCalledTimes(3);
+  await open({ ...binding }, 'b');
+  expect(fetch).toHaveBeenCalledTimes(5);
+});

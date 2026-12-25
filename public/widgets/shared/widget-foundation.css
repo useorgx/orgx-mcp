@@ -489,13 +489,14 @@
   max-width: 720px;
   margin: 24px auto;
   padding: 20px 24px;
-  border-left: 3px solid var(--ox-danger, #be123c);
+  border: 1px solid var(--ox-danger, #be123c);
+  border-radius: 16px;
   background: var(--ox-panel, #fff);
   color: var(--ox-text, #0f172a);
   font: 14px/1.6 system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
-.widget-data-availability { border-left-color: var(--ox-warning, #b45309); }
+.widget-data-availability { border-color: var(--ox-warning, #b45309); }
 .widget-tool-error strong,
 .widget-data-availability strong { font-size: 16px; }
 .widget-tool-error p,

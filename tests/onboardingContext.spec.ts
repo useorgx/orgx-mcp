@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { projectOnboardingContext } from '../src/onboardingContext';
+import { WORKFLOW_OUTPUT_SCHEMAS } from '../src/workflowTools';
+
+const raw = {
+  data: {
+    workspace: { id: 'ws', name: 'Example', description: 'private' },
+    references: [
+      { type: 'workspace', id: 'ws', url: 'https://useorgx.com/command?center=ws' },
+      { type: 'initiative', id: 'private' },
+    ],
+    quality_bars: ['private'], goals: ['private'], responsibilities: ['private'],
+    capability_report: {
+      systems: [
+        ...Array.from({ length: 12 }, (_, i) => ({ kind: 'connector', id: String(i) })),
+        { kind: 'runner', id: 'stale', readiness: 'unresponsive', connected: { value: true },
+          working_now: { value: false }, unattended: { value: false }, authorized: { value: null, act: 'policy default' } },
+      ],
+      inventory: { bindings: 'partial', runners: 'complete' },
+      can_continue_unattended: false, next_unlock: 'Reconnect your runner.',
+    },
+  },
+  meta: { apiVersion: '1', workspaceId: 'ws' },
+};
+
+describe('first workspace read', () => {
+  it('preserves access, readiness and coverage while keeping full context out of the response', () => {
+    const output = projectOnboardingContext(raw);
+    const wire = JSON.stringify(output);
+    expect(wire).not.toContain('private');
+    expect(output.data.references).toEqual([{ ...raw.data.references[0], uri: null }]);
+    expect(output.data.capability_report?.systems).toHaveLength(8);
+    expect(output.data.capability_report?.systems[0]).toMatchObject({
+      id: 'stale', connected: true, working_now: false, unattended: false, authorized: { value: null },
+    });
+    expect(output.data.capability_report).toMatchObject({ truncated: true, systems_returned_by_api: 13, inventory: { bindings: 'partial' } });
+    expect(output.data.next_actions.join(' ')).toContain('in chat');
+    expect(WORKFLOW_OUTPUT_SCHEMAS.orgx_get_workspace_context.parse(output)).toEqual(JSON.parse(wire));
+  });
+
+  it('keeps unknown inventory distinct from zero systems and refuses missing identity', () => {
+    const project = (capability_report: unknown) => projectOnboardingContext({ ...raw, data: { ...raw.data, capability_report } });
+    expect(project(null).data.capability_report).toBeNull();
+    expect(project({ systems: [] }).data.capability_report).toMatchObject({ systems: [], can_continue_unattended: null });
+    expect(() => projectOnboardingContext({ data: {} })).toThrow(/workspace/);
+  });
+
+  it('keeps a workspace without a display name valid for strict clients', () => {
+    const output = projectOnboardingContext({ data: { workspace: { id: 'ws' } }, meta: raw.meta });
+    expect(output.data.workspace).toEqual({ id: 'ws' });
+    expect(WORKFLOW_OUTPUT_SCHEMAS.orgx_get_workspace_context.parse(output)).toEqual(output);
+  });
+});

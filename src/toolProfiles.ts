@@ -287,11 +287,12 @@ const WIDGET_OPERATION_DEPENDENCIES: Readonly<Record<string, readonly string[]>>
   orgx_get_operator_brief: ['orgx_get_agent_status'],
   orgx_list_pending_decisions: ['orgx_get_operation_status', 'orgx_widget_decide'],
   orgx_open_decision_review: ['orgx_list_pending_decisions', 'orgx_get_operation_status', 'orgx_widget_decide'],
-  orgx_create_initiative_hierarchy: ['orgx_launch_initiative', 'orgx_get_operation_status', 'orgx_widget_decide', 'orgx_get_initiative_progress'],
+  orgx_create_initiative_hierarchy: ['orgx_launch_initiative', 'orgx_get_operation_status', 'orgx_widget_decide', 'orgx_get_initiative_progress', 'orgx_widget_approve_artifact'],
   orgx_start_agent_task: ['orgx_get_agent_status', 'orgx_get_operation_status'],
   orgx_handoff_task: ['orgx_get_agent_status', 'orgx_get_operation_status'],
   orgx_open_artifact_review: ['orgx_get_operation_status', 'orgx_widget_approve_artifact', 'orgx_widget_request_artifact_changes'],
   orgx_save_plan: ['orgx_record_plan_edit', 'orgx_get_operation_status'],
+  orgx_complete_work_with_proof: ['orgx_widget_approve_artifact'],
 
   orgx_bootstrap: ['orgx_get_workspace_context', 'orgx_get_initiative_progress'],
   orgx_inspect: ['orgx_get_operation_status', 'orgx_get_agent_status'],
@@ -309,13 +310,13 @@ const WIDGET_OPERATION_DEPENDENCIES: Readonly<Record<string, readonly string[]>>
   orgx_improve_plan: ['orgx_record_plan_edit', 'orgx_get_operation_status'],
   orgx_record_plan_edit: ['orgx_get_operation_status'],
   orgx_complete_plan: ['orgx_record_plan_edit', 'orgx_get_operation_status'],
-  scaffold_initiative: ['orgx_launch_initiative', 'orgx_get_operation_status', 'orgx_widget_decide', 'orgx_get_initiative_progress'],
+  scaffold_initiative: ['orgx_launch_initiative', 'orgx_get_operation_status', 'orgx_widget_decide', 'orgx_get_initiative_progress', 'orgx_widget_approve_artifact'],
   orgx_spawn: ['orgx_get_agent_status', 'orgx_get_operation_status'],
   spawn_agent_task: ['orgx_get_agent_status', 'orgx_get_operation_status'],
   delegate_agent_task: ['orgx_get_agent_status', 'orgx_get_operation_status'],
   orgx_delegate_agent_task: ['orgx_get_agent_status', 'orgx_get_operation_status'],
   review_artifact: ['orgx_get_operation_status', 'orgx_widget_approve_artifact', 'orgx_widget_request_artifact_changes'],
-  orgx_panel_snapshot: ['orgx_get_operation_status', 'orgx_get_work_receipt', 'orgx_list_work_receipts', 'orgx_widget_decide', 'orgx_widget_receipt_call', 'orgx_widget_select_workspace'],
+  orgx_panel_snapshot: ['orgx_cancel_work', 'orgx_get_operation_status', 'orgx_get_work_receipt', 'orgx_list_work_receipts', 'orgx_resume_work', 'orgx_retry_work', 'orgx_widget_decide', 'orgx_widget_receipt_call', 'orgx_widget_select_workspace'],
 };
 function withWidgetDependencies(toolIds: readonly string[]): string[] {
   const result = new Set(toolIds);

@@ -1,5 +1,6 @@
 import type { BatchCreateSummary } from './batchCreate';
 import type { ExpectationSet } from './expectations';
+import type { NextTask } from './nextTask';
 import type {
   ExternalSyncRequest,
   FirstAgentWorkState,
@@ -337,6 +338,7 @@ function buildResultContract(params: {
       'hierarchy',
       'ref_map',
       'first_agent_work',
+      'next_task',
       'expectations',
     ],
     detail_policy:
@@ -423,6 +425,7 @@ export function buildCompactScaffoldResult(params: {
   dependencyEdges?: MaterializedDependencyEdge[];
   coordinationDependency?: Record<string, unknown> | null;
   firstAgentWork?: FirstAgentWorkState;
+  nextTask?: NextTask | null;
   externalSync?: (ExternalSyncRequest & { status: 'queued' }) | null;
   benchmarkMetrics?: Record<string, unknown>;
   scaffoldStreamUrl?: string | null;
@@ -468,6 +471,7 @@ export function buildCompactScaffoldResult(params: {
     dependency_edges: params.dependencyEdges ?? [],
     coordination_dependency: params.coordinationDependency ?? undefined,
     first_agent_work: params.firstAgentWork,
+    next_task: params.nextTask ?? undefined,
     external_sync: params.externalSync ?? undefined,
     benchmark_metrics: params.benchmarkMetrics,
     hierarchy,
