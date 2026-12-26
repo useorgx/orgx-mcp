@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { handleMcpRequest } from '../src/mcpTransport';
-import { summarizeValidationIssues } from '../src/mcpValidationTelemetry';
+import { refusedArgumentIssues, summarizeValidationIssues } from '../src/mcpValidationTelemetry';
 afterEach(() => { vi.unstubAllGlobals(); });
 it('exports bounded declared validation codes in the actual canonical invocation batch', async () => {
   const payloads: Array<{ batch: Array<{ properties: Record<string, unknown> }> }> = [];
@@ -51,4 +51,31 @@ it('keeps mixed-batch validation facts on their matched failure only', async () 
     for (const field of ['validation_issue_count', 'validation_issue_codes', 'validation_issues_truncated']) expect(sibling).not.toHaveProperty(field);
   }
   expect(JSON.stringify(payloads)).not.toContain('private-sentinel');
+});
+
+const recorded = async (raw: unknown) => {
+  const payloads: Array<{ batch: Array<{ properties: Record<string, unknown> }> }> = [];
+  vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init?: RequestInit) => { payloads.push(JSON.parse(String(init?.body))); return Response.json({ status: 1 }); }));
+  const pending: Promise<unknown>[] = [];
+  await handleMcpRequest(new Request('http://localhost/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'orgx_validate_work_receipt', arguments: { receipt: {} } } }) }),
+    { POSTHOG_KEY: 'phc_fixture' }, { props: {}, waitUntil: (p: Promise<unknown>) => pending.push(p) }, { fetch: async () => Response.json(raw) },
+    async () => ({ userId: 'user_fixture', orgxUserId: '11111111-1111-4111-8111-111111111111', scope: 'mcp:all' }));
+  while (pending.length) await Promise.allSettled(pending.splice(0));
+  expect(JSON.stringify(payloads)).not.toContain('private');
+  return payloads[0].batch[0].properties;
+};
+
+it('records which receipt rule was missed when the check itself refuses the document', async () => {
+  const facts = await recorded({ jsonrpc: '2.0', id: 1, result: { isError: true, structuredContent: { ok: false, valid: false, error: { code: 'invalid_agent_work_receipt' }, issues: [
+    { path: '/metadata/private-name', code: 'semantic.terminal_action_timestamp', message: 'private-message' },
+  ] } } });
+  expect(facts).toMatchObject({ status: 'error', validation_issue_count: 1, validation_issue_codes: ['semantic.terminal_action_timestamp'] });
+});
+
+it('records the kind of rule missed when arguments are refused before the tool runs', async () => {
+  const facts = await recorded({ jsonrpc: '2.0', id: 1, result: { isError: true, content: [{ type: 'text', text:
+    'MCP error -32602: Input validation error: Invalid arguments for tool orgx_validate_work_receipt: Invalid input: expected string, received undefined at receipt.private-field\nUnrecognized key: "private-key" at receipt\nprivate wording' }] } });
+  expect(facts).toMatchObject({ status: 'error', error_code: 'invalid_input', validation_issue_count: 3,
+    validation_issue_codes: ['invalid_type', 'unrecognized_keys', 'custom'] });
+  expect(refusedArgumentIssues([{ type: 'text', text: 'Invalid input: expected string' }])).toBeUndefined();
 });
