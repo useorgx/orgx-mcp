@@ -6,6 +6,12 @@ import { z } from 'zod';
  * bounded complexity and the org.orgx.review/v1 extension. Arbitrary JSON is
  * accepted only in the standard's explicitly namespaced extension/metadata slots.
  * Metadata carries producer data and never selects an operation or grants trust.
+ *
+ * Lists the standard requires but that are often empty may be left out: a
+ * missing list is sent as an empty one, which claims nothing. Everything that
+ * would be a claim (times, cost, outcome, verification) stays the producer's to
+ * state. Rules the standard applies between fields are written on the field, so
+ * a client reads them before its first try instead of after a refusal.
  */
 const portable_json_object = z.record(z.string(), z.unknown());
 
@@ -92,8 +98,8 @@ const portable_money_limit = z.object({
 }).strict();
 
 const portable_authority_scope = z.object({
-  actions: z.array(portable_short_string).max(1000),
-  resources: z.array(portable_external_reference).max(1000),
+  actions: z.array(portable_short_string).max(1000).default([]),
+  resources: z.array(portable_external_reference).max(1000).default([]),
   systems: z.array(portable_short_string).max(1000).optional(),
   spend_limit: portable_money_limit.optional(),
 }).strict();
@@ -130,7 +136,8 @@ const portable_action = z.object({
   input_refs: z.array(portable_external_reference).max(1000).optional(),
   output_refs: z.array(portable_external_reference).max(1000).optional(),
   started_at: z.string().datetime({ offset: true }).optional(),
-  completed_at: z.string().datetime({ offset: true }).optional(),
+  completed_at: z.string().datetime({ offset: true }).optional()
+    .describe("Required when status is completed, failed, skipped or blocked. Not before started_at."),
   error: portable_long_string.optional(),
   metadata: portable_json_object.optional(),
 }).strict();
@@ -181,9 +188,10 @@ const portable_acceptance = z.object({
 const portable_confidence = z.number().finite().min(0).max(1);
 
 const portable_criterion_result = z.object({
-  criterion_id: portable_id,
+  criterion_id: portable_id.describe("An id from intent.criteria."),
   status: z.enum(["met", "unmet", "unknown", "waived"]),
-  evidence_ids: z.array(portable_id).max(1000),
+  evidence_ids: z.array(portable_id).max(1000).default([])
+    .describe("Ids from evidence. A met or unmet result needs at least one, or decided_by."),
   confidence: portable_confidence.optional(),
   decided_by: portable_actor.optional(),
   notes: portable_long_string.optional(),
@@ -213,17 +221,19 @@ const portable_verification_check = z.object({
   name: portable_short_string,
   status: z.enum(["passed", "failed", "skipped", "inconclusive"]),
   method: portable_long_string.optional(),
-  evidence_ids: z.array(portable_id).max(1000),
+  evidence_ids: z.array(portable_id).max(1000).default([]),
   details: portable_long_string.optional(),
   criterion_ids: z.array(portable_id).max(1000).optional(),
 }).strict();
 
 const portable_verification = z.object({
-  status: z.enum(["unverified", "passed", "failed", "partial", "inconclusive"]),
+  status: z.enum(["unverified", "passed", "failed", "partial", "inconclusive"])
+    .describe("Use unverified when nobody checked the work. Any other status needs verifier, verified_at and at least one check."),
   method: portable_long_string,
   verifier: portable_actor.optional(),
-  checks: z.array(portable_verification_check).max(10000),
-  evidence_ids: z.array(portable_id).max(10000),
+  checks: z.array(portable_verification_check).max(10000).default([]),
+  evidence_ids: z.array(portable_id).max(10000).default([])
+    .describe("Ids from evidence."),
   verified_at: z.string().datetime({ offset: true }).optional(),
   notes: portable_long_string.optional(),
   metadata: portable_json_object.optional(),
@@ -260,8 +270,8 @@ const portable_lineage_edge = z.object({
 
 const portable_lineage = z.object({
   run_ref: portable_external_reference.optional(),
-  parent_receipt_refs: z.array(portable_external_reference).max(1000),
-  references: z.array(portable_lineage_edge).max(10000),
+  parent_receipt_refs: z.array(portable_external_reference).max(1000).default([]),
+  references: z.array(portable_lineage_edge).max(10000).default([]),
   trace_id: portable_id.optional(),
   span_id: portable_id.optional(),
   metadata: portable_json_object.optional(),
@@ -328,26 +338,28 @@ const portable_trajectory_step = z.object({
   confidence: portable_confidence.optional(),
 }).strict();
 
-export const portableReceiptInput = z.object({
+const portable_receipt = z.object({
   schema_version: z.enum(["agent-work-receipt/v0.1", "agent-work-receipt/v0.2"]),
   receipt_id: portable_id,
   intent: portable_intent,
   actor: portable_actor,
   authority: portable_authority,
   actions: z.array(portable_action).min(1).max(10000),
-  artifacts: z.array(portable_artifact).max(10000),
+  artifacts: z.array(portable_artifact).max(10000).default([]),
   evidence: z.array(portable_evidence).min(1).max(10000),
   outcome: portable_outcome,
   verification: portable_verification,
   cost: portable_cost,
-  lineage: portable_lineage,
-  human_interventions: z.array(portable_human_intervention).max(10000),
+  lineage: portable_lineage.default({ parent_receipt_refs: [], references: [] }),
+  human_interventions: z.array(portable_human_intervention).max(10000).default([]),
   timestamps: portable_timestamps,
   integrity: portable_integrity.optional(),
   extensions: portable_json_object.optional(),
   provenance: z.array(portable_provenance_entry).max(1000).optional(),
   trajectory: z.array(portable_trajectory_step).max(1000).optional(),
-}).strict()
+}).strict();
+
+export const portableReceiptInput = portable_receipt
   .superRefine((receipt, context) => {
     const bytes = new TextEncoder().encode(JSON.stringify(receipt)).byteLength;
     if (bytes > 262_144) context.addIssue({ code: 'custom', message: 'Receipt must be at most 262144 UTF-8 bytes.' });
