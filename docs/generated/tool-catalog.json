@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-25T15:45:46.402Z",
-  "sourceHash": "a95b1849011d3432",
+  "generatedAt": "2026-12-26T18:03:02.153Z",
+  "sourceHash": "dd26581d596334c7",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -9925,14 +9925,16 @@
                         "items": {
                           "$ref": "#/properties/receipt/properties/intent/properties/request_ref/properties/system"
                         },
-                        "maxItems": 1000
+                        "maxItems": 1000,
+                        "default": []
                       },
                       "resources": {
                         "type": "array",
                         "items": {
                           "$ref": "#/properties/receipt/properties/intent/properties/request_ref"
                         },
-                        "maxItems": 1000
+                        "maxItems": 1000,
+                        "default": []
                       },
                       "systems": {
                         "type": "array",
@@ -9963,10 +9965,6 @@
                         "additionalProperties": false
                       }
                     },
-                    "required": [
-                      "actions",
-                      "resources"
-                    ],
                     "additionalProperties": false
                   },
                   "delegated_by": {
@@ -10097,7 +10095,8 @@
                     },
                     "completed_at": {
                       "type": "string",
-                      "format": "date-time"
+                      "format": "date-time",
+                      "description": "Required when status is completed, failed, skipped or blocked. Not before started_at."
                     },
                     "error": {
                       "$ref": "#/properties/receipt/properties/intent/properties/summary"
@@ -10172,7 +10171,8 @@
                   ],
                   "additionalProperties": false
                 },
-                "maxItems": 10000
+                "maxItems": 10000,
+                "default": []
               },
               "evidence": {
                 "type": "array",
@@ -10338,7 +10338,11 @@
                       "type": "object",
                       "properties": {
                         "criterion_id": {
-                          "$ref": "#/properties/receipt/properties/receipt_id"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512,
+                          "pattern": "^[\\s\\S]*\\S[\\s\\S]*$",
+                          "description": "An id from intent.criteria."
                         },
                         "status": {
                           "type": "string",
@@ -10354,7 +10358,9 @@
                           "items": {
                             "$ref": "#/properties/receipt/properties/receipt_id"
                           },
-                          "maxItems": 1000
+                          "maxItems": 1000,
+                          "default": [],
+                          "description": "Ids from evidence. A met or unmet result needs at least one, or decided_by."
                         },
                         "confidence": {
                           "type": "number",
@@ -10370,8 +10376,7 @@
                       },
                       "required": [
                         "criterion_id",
-                        "status",
-                        "evidence_ids"
+                        "status"
                       ],
                       "additionalProperties": false
                     },
@@ -10443,7 +10448,8 @@
                       "failed",
                       "partial",
                       "inconclusive"
-                    ]
+                    ],
+                    "description": "Use unverified when nobody checked the work. Any other status needs verifier, verified_at and at least one check."
                   },
                   "method": {
                     "$ref": "#/properties/receipt/properties/intent/properties/summary"
@@ -10479,7 +10485,8 @@
                           "items": {
                             "$ref": "#/properties/receipt/properties/receipt_id"
                           },
-                          "maxItems": 1000
+                          "maxItems": 1000,
+                          "default": []
                         },
                         "details": {
                           "$ref": "#/properties/receipt/properties/intent/properties/summary"
@@ -10495,19 +10502,21 @@
                       "required": [
                         "id",
                         "name",
-                        "status",
-                        "evidence_ids"
+                        "status"
                       ],
                       "additionalProperties": false
                     },
-                    "maxItems": 10000
+                    "maxItems": 10000,
+                    "default": []
                   },
                   "evidence_ids": {
                     "type": "array",
                     "items": {
                       "$ref": "#/properties/receipt/properties/receipt_id"
                     },
-                    "maxItems": 10000
+                    "maxItems": 10000,
+                    "default": [],
+                    "description": "Ids from evidence."
                   },
                   "verified_at": {
                     "type": "string",
@@ -10522,9 +10531,7 @@
                 },
                 "required": [
                   "status",
-                  "method",
-                  "checks",
-                  "evidence_ids"
+                  "method"
                 ],
                 "additionalProperties": false
               },
@@ -10627,7 +10634,8 @@
                     "items": {
                       "$ref": "#/properties/receipt/properties/intent/properties/request_ref"
                     },
-                    "maxItems": 1000
+                    "maxItems": 1000,
+                    "default": []
                   },
                   "references": {
                     "type": "array",
@@ -10650,7 +10658,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "maxItems": 10000
+                    "maxItems": 10000,
+                    "default": []
                   },
                   "trace_id": {
                     "$ref": "#/properties/receipt/properties/receipt_id"
@@ -10665,11 +10674,11 @@
                     "$ref": "#/properties/receipt/properties/intent/properties/request_ref"
                   }
                 },
-                "required": [
-                  "parent_receipt_refs",
-                  "references"
-                ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "default": {
+                  "parent_receipt_refs": [],
+                  "references": []
+                }
               },
               "human_interventions": {
                 "type": "array",
@@ -10734,7 +10743,8 @@
                   ],
                   "additionalProperties": false
                 },
-                "maxItems": 10000
+                "maxItems": 10000,
+                "default": []
               },
               "timestamps": {
                 "type": "object",
@@ -10964,13 +10974,10 @@
               "actor",
               "authority",
               "actions",
-              "artifacts",
               "evidence",
               "outcome",
               "verification",
               "cost",
-              "lineage",
-              "human_interventions",
               "timestamps"
             ],
             "additionalProperties": false,
@@ -11314,14 +11321,16 @@
                         "items": {
                           "$ref": "#/properties/receipt/properties/intent/properties/request_ref/properties/system"
                         },
-                        "maxItems": 1000
+                        "maxItems": 1000,
+                        "default": []
                       },
                       "resources": {
                         "type": "array",
                         "items": {
                           "$ref": "#/properties/receipt/properties/intent/properties/request_ref"
                         },
-                        "maxItems": 1000
+                        "maxItems": 1000,
+                        "default": []
                       },
                       "systems": {
                         "type": "array",
@@ -11352,10 +11361,6 @@
                         "additionalProperties": false
                       }
                     },
-                    "required": [
-                      "actions",
-                      "resources"
-                    ],
                     "additionalProperties": false
                   },
                   "delegated_by": {
@@ -11486,7 +11491,8 @@
                     },
                     "completed_at": {
                       "type": "string",
-                      "format": "date-time"
+                      "format": "date-time",
+                      "description": "Required when status is completed, failed, skipped or blocked. Not before started_at."
                     },
                     "error": {
                       "$ref": "#/properties/receipt/properties/intent/properties/summary"
@@ -11561,7 +11567,8 @@
                   ],
                   "additionalProperties": false
                 },
-                "maxItems": 10000
+                "maxItems": 10000,
+                "default": []
               },
               "evidence": {
                 "type": "array",
@@ -11727,7 +11734,11 @@
                       "type": "object",
                       "properties": {
                         "criterion_id": {
-                          "$ref": "#/properties/receipt/properties/receipt_id"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512,
+                          "pattern": "^[\\s\\S]*\\S[\\s\\S]*$",
+                          "description": "An id from intent.criteria."
                         },
                         "status": {
                           "type": "string",
@@ -11743,7 +11754,9 @@
                           "items": {
                             "$ref": "#/properties/receipt/properties/receipt_id"
                           },
-                          "maxItems": 1000
+                          "maxItems": 1000,
+                          "default": [],
+                          "description": "Ids from evidence. A met or unmet result needs at least one, or decided_by."
                         },
                         "confidence": {
                           "type": "number",
@@ -11759,8 +11772,7 @@
                       },
                       "required": [
                         "criterion_id",
-                        "status",
-                        "evidence_ids"
+                        "status"
                       ],
                       "additionalProperties": false
                     },
@@ -11832,7 +11844,8 @@
                       "failed",
                       "partial",
                       "inconclusive"
-                    ]
+                    ],
+                    "description": "Use unverified when nobody checked the work. Any other status needs verifier, verified_at and at least one check."
                   },
                   "method": {
                     "$ref": "#/properties/receipt/properties/intent/properties/summary"
@@ -11868,7 +11881,8 @@
                           "items": {
                             "$ref": "#/properties/receipt/properties/receipt_id"
                           },
-                          "maxItems": 1000
+                          "maxItems": 1000,
+                          "default": []
                         },
                         "details": {
                           "$ref": "#/properties/receipt/properties/intent/properties/summary"
@@ -11884,19 +11898,21 @@
                       "required": [
                         "id",
                         "name",
-                        "status",
-                        "evidence_ids"
+                        "status"
                       ],
                       "additionalProperties": false
                     },
-                    "maxItems": 10000
+                    "maxItems": 10000,
+                    "default": []
                   },
                   "evidence_ids": {
                     "type": "array",
                     "items": {
                       "$ref": "#/properties/receipt/properties/receipt_id"
                     },
-                    "maxItems": 10000
+                    "maxItems": 10000,
+                    "default": [],
+                    "description": "Ids from evidence."
                   },
                   "verified_at": {
                     "type": "string",
@@ -11911,9 +11927,7 @@
                 },
                 "required": [
                   "status",
-                  "method",
-                  "checks",
-                  "evidence_ids"
+                  "method"
                 ],
                 "additionalProperties": false
               },
@@ -12016,7 +12030,8 @@
                     "items": {
                       "$ref": "#/properties/receipt/properties/intent/properties/request_ref"
                     },
-                    "maxItems": 1000
+                    "maxItems": 1000,
+                    "default": []
                   },
                   "references": {
                     "type": "array",
@@ -12039,7 +12054,8 @@
                       ],
                       "additionalProperties": false
                     },
-                    "maxItems": 10000
+                    "maxItems": 10000,
+                    "default": []
                   },
                   "trace_id": {
                     "$ref": "#/properties/receipt/properties/receipt_id"
@@ -12054,11 +12070,11 @@
                     "$ref": "#/properties/receipt/properties/intent/properties/request_ref"
                   }
                 },
-                "required": [
-                  "parent_receipt_refs",
-                  "references"
-                ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "default": {
+                  "parent_receipt_refs": [],
+                  "references": []
+                }
               },
               "human_interventions": {
                 "type": "array",
@@ -12123,7 +12139,8 @@
                   ],
                   "additionalProperties": false
                 },
-                "maxItems": 10000
+                "maxItems": 10000,
+                "default": []
               },
               "timestamps": {
                 "type": "object",
@@ -12353,13 +12370,10 @@
               "actor",
               "authority",
               "actions",
-              "artifacts",
               "evidence",
               "outcome",
               "verification",
               "cost",
-              "lineage",
-              "human_interventions",
               "timestamps"
             ],
             "additionalProperties": false

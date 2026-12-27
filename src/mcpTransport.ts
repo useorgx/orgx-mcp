@@ -1,7 +1,7 @@
 import { createRequestAdmission, type RequestAdmission } from './requestAdmission';
 import { recoverSessionlessMcpRequest } from './sessionlessMcpBootstrap';
 export { SESSIONLESS_BOOTSTRAP_CLIENT } from './sessionlessMcpBootstrap';
-import { summarizeValidationIssues, type ValidationTelemetrySummary } from './mcpValidationTelemetry';
+import { refusedArgumentIssues, summarizeValidationIssues, type ValidationTelemetrySummary } from './mcpValidationTelemetry';
 import { McpResponseTiming } from './mcpResponseTiming';
 import { readOriginTrace, readToolPerformance } from './toolPerformance';
 import { workerTimingPerformance } from './workerRequestTiming';
@@ -490,13 +490,15 @@ function logicalResultFromRecord(value: unknown): McpLogicalResult {
 
   if (!isError) return { isError: false };
 
+  const refusedArguments = refusedArgumentIssues(result.content);
   const errorCode = normalizeTelemetryCode(
     jsonRpcErrorData.code ??
       jsonRpcError.code ??
       structuredError.code ??
       structured.error_code ??
       structured.code ??
-      meta.error_code
+      meta.error_code ??
+      (refusedArguments ? 'invalid_input' : undefined)
   );
   const errorKind = normalizeTelemetryCode(
     jsonRpcErrorData.error_kind ??
@@ -510,7 +512,7 @@ function logicalResultFromRecord(value: unknown): McpLogicalResult {
 
   return {
     isError: true,
-    ...summarizeValidationIssues(jsonRpcErrorData.issues ?? asRecord(jsonRpcErrorData.details).issues ?? structuredError.issues ?? asRecord(structuredError.details).issues),
+    ...summarizeValidationIssues(jsonRpcErrorData.issues ?? asRecord(jsonRpcErrorData.details).issues ?? structuredError.issues ?? asRecord(structuredError.details).issues ?? structured.issues ?? refusedArguments),
     errorCode: errorCode ?? (isJsonRpcError ? 'jsonrpc_error' : 'mcp_tool_error'),
     errorKind: errorKind ?? (isJsonRpcError ? 'jsonrpc_error' : 'mcp_tool_error'),
   };

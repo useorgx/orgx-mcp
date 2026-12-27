@@ -263,6 +263,7 @@ export async function executeReceiptOperation(id: ReceiptOperationId, raw: Recor
       const issues = array(report.issues).map(record).filter(issue => str(issue.message)).slice(0, 10)
         .map(issue => ({
           path: boundedString(issue.path, 256) ?? '/',
+          ...(str(issue.code) ? { code: boundedString(issue.code, 96)! } : {}),
           message: issue.path === '/verification/verifier' && issue.code === 'semantic.verified_without_verifier'
             ? 'Identify the actual verifier with type and id. If nobody checked the work, mark verification unverified.'
             : boundedString(issue.message, 512)!,

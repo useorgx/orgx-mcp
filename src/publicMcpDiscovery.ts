@@ -191,7 +191,7 @@ const EXAMPLE_RECEIPT = {
   intent: { summary: 'Prepare an example launch checklist', criteria: [{ id: 'checklist', text: 'Checklist is available for review', source: 'requested' }] },
   actor: { type: 'agent', id: 'example-agent', runtime: { name: 'example-client' } },
   authority: { mode: 'none', status: 'unknown', scope: { actions: [], resources: [] } },
-  actions: [{ id: 'prepare', type: 'document.prepare', summary: 'Prepare an illustrative checklist', status: 'completed' }],
+  actions: [{ id: 'prepare', type: 'document.prepare', summary: 'Prepare an illustrative checklist', status: 'completed', completed_at: '2026-10-08T12:00:00Z' }],
   artifacts: [],
   evidence: [{ id: 'note', kind: 'note', summary: 'Illustrative evidence; replace with observed proof.', observed_at: '2026-10-08T12:00:00Z' }],
   outcome: { status: 'unknown', summary: 'Human review has not been recorded.', acceptance: { status: 'pending' }, criteria_results: [{ criterion_id: 'checklist', status: 'unknown', evidence_ids: ['note'] }] },

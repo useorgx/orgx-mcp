@@ -41,6 +41,20 @@ describe('explicit receipt operations', () => {
     expect(advertised.safeParse(result).success).toBe(true);
   });
 
+  it('lets a client leave out lists that have nothing in them, and nothing that would be a claim', async () => {
+    const { artifacts: _a, lineage: _l, human_interventions: _h, ...short } = receipt() as Record<string, unknown>;
+    const verification = { status: 'unverified', method: 'Nobody checked this yet.' };
+    const request = vi.fn().mockResolvedValue({ ok: true, valid: true });
+    await executeReceiptOperation('orgx_validate_work_receipt', { receipt: { ...short, verification } }, { workspaceId: null, request });
+    expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({ artifacts: [], human_interventions: [],
+      lineage: { parent_receipt_refs: [], references: [] }, verification: { ...verification, checks: [], evidence_ids: [] } });
+    for (const claim of ['timestamps', 'cost', 'outcome', 'verification', 'evidence', 'actions']) {
+      const { [claim]: _omitted, ...without } = receipt() as Record<string, unknown>;
+      await expect(executeReceiptOperation('orgx_validate_work_receipt', { receipt: without }, { workspaceId: null, request })).rejects.toThrow();
+    }
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('names the first conformance issues in a rejected receipt message', () => {
     const rejected = withConformanceIssues({ ok: false, error: { code: 'invalid_agent_work_receipt', message: 'The receipt does not conform', issues: [{ path: '/actions/0/completed_at', message: 'A terminal action must record completed_at.' }], issue_count: 1 } });
     expect((rejected.error as { message: string }).message).toBe('The receipt does not conform. Fix: /actions/0/completed_at: A terminal action must record completed_at.');
