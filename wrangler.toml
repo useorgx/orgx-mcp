@@ -36,8 +36,8 @@ AUTH_SERVER_URL = "https://mcp.useorgx.com"
 ORGX_WEB_URL = "https://useorgx.com"
 SENTRY_ENVIRONMENT = "development"
 SENTRY_TRACES_SAMPLE_RATE = "0.1"
-# "changes" keeps what agents send when they change work, for 30 days. Stays "off"
-# until the app cleans and stores it and the public privacy pages describe it.
+# "changes" keeps what agents send when they change work, for 30 days. On in
+# production only. "off" stops it at the next deploy.
 MCP_KEEP_REQUEST_CONTENT = "off"
 
 [version_metadata]
@@ -125,7 +125,7 @@ id = "5bff02959fa74d43ba6708d9746121e4"
 # reviewer traffic must not wait on the retired API origin.
 [env.production.vars]
 # See [vars]: "changes" turns it on. Do not flip before the app and privacy pages are live.
-MCP_KEEP_REQUEST_CONTENT = "off"
+MCP_KEEP_REQUEST_CONTENT = "changes"
 ORGX_API_URL = "https://useorgx.com"
 ORGX_API_FALLBACK_URL = "https://orgx-api-fallback-brain-buffet.vercel.app"
 ORGX_WEB_URL = "https://useorgx.com"

@@ -128,7 +128,7 @@ agent names one. Informational tools get IDs and codes only. Directory review
 profiles and opted-out connections get none of these fields. Argument values
 and reply bodies never go to PostHog.
 
-`MCP_KEEP_REQUEST_CONTENT=changes` (shipped `off`) also sends the ledger what an
+`MCP_KEEP_REQUEST_CONTENT=changes` (on in production only) also sends the ledger what an
 agent wrote when it changed work, and the text of OrgX's reply.
 `src/mcpRequestContent.ts` names the tools it applies to, so lookups, setup,
 account tools and tools it does not know keep nothing. `src/contentCleaning.ts`
