@@ -1084,9 +1084,8 @@
       });
       return html + inlineText(raw.slice(last));
     };
-    var inlineText = (text) => escapeHtml(text)
-      .replace(/`([^`]{1,200})`/g, (m, code) => `<code>${code}</code>`)
-      .replace(/\b([0-9a-f]{12,64})\b/g, (m, hash) => `<code title="${hash}">${hash.slice(0, 10)}</code>`);
+    var inlineText = (text) => escapeHtml(window.OrgXAgentIdentity.plain(text))
+      .replace(/`([^`]{1,200})`/g, (m, code) => `<code>${code}</code>`);
     var structureBody = (text) => {
       const parts = { lede: [], facts: [], commands: [], lists: [], ifApproved: '', recommendation: '' };
       // Lists and commands keep their own lines; the rest is read as sentences.

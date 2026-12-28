@@ -298,8 +298,8 @@ describe('B4 · short headlines', () => {
     expect(head).not.toContain('…');
     expect(body.startsWith('…')).toBe(false);
     expect(body).toContain('Admission, privacy and plan compatibility changes are deployed as');
-    // The hash is code, shortened, with the full value in its title.
-    expect(document.querySelector('.dq-detail code[title="f9c40d233e4e13809d9f901b005fe3410b37a4b0"]')).not.toBeNull();
+    // A digest is not something a person reads: the sentence stands without it.
+    expect(body).not.toContain('f9c40d233e4e');
     expect(body).toContain('A green deployment alone does not approve marketing.');
   });
 

@@ -3,6 +3,7 @@
  *
  *   OrgXAgentIdentity.resolveAgentKey('Engineering-Agent')   -> 'eli'
  *   OrgXAgentIdentity.profile('launch_captain')              -> { key: 'mark', name: 'Mark', role: 'Marketing' }
+ *   OrgXAgentIdentity.plain('sales-agent needs …')           -> 'Sage needs …', without record ids
  *   OrgXAgentIdentity.isSystem('OrgX System')                -> true
  *   OrgXAgentIdentity.avatar({ agent, name, size })          -> '<ox-avatar …>'
  *   OrgXAgentIdentity.agentCard({ agent, name, size, state, task, updatedAt, label })
@@ -214,7 +215,33 @@
   }
   installRealMark();
 
+  var UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+  var AGENT_SLUG = /\b(?:(?:the|an?)\s+)?(?:agent\s+)?(product|engineering|marketing|sales|operations|design|orchestrator)[-_]agent\b/gi;
+
+  /**
+   * Stored prose as a person reads it: agents by name, and no record ids or
+   * digests. Links, `quoted code` and commands are passed through untouched,
+   * because someone may have to run or open them exactly as written.
+   */
+  function plain(text) {
+    return String(text === null || text === undefined ? '' : text)
+      .split(/(`[^`]*`|https?:\/\/\S+)/)
+      .map(function part(piece, index) {
+        if (index % 2) return piece;
+        return piece
+          // "deployed as <commit>" and "blocked by <id>" still need a noun.
+          .replace(new RegExp('\\b(as|at|to|from|by|with|on|for)\\s+' + UUID + '\\b', 'gi'), '$1 another item')
+          .replace(/\b(as|at|to|from|by|with|on|for)\s+(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,64}\b/g, '$1 a saved version')
+          .replace(new RegExp('\\s*[(\\[]\\s*(?:id\\s*[:=]?\\s*)?' + UUID + '\\s*[)\\]]', 'gi'), '')
+          .replace(new RegExp('[ \\t]*[:#]?[ \\t]*\\b' + UUID + '\\b', 'gi'), '')
+          .replace(/[ \t]*[:#]?[ \t]*\b(?:sha256[:-])?(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{12,64}\b/g, '')
+          .replace(AGENT_SLUG, function named(match, role) { return profile(role).name; });
+      })
+      .join('');
+  }
+
   global.OrgXAgentIdentity = {
+    plain: plain,
     markSrc: MARK_SRC,
     markImg: markImg,
     SIZES: SIZES,

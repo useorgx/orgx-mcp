@@ -152,8 +152,8 @@
     },
     "decisions": {
       "file": "public/widgets/decisions.html",
-      "bytes": 175971,
-      "hash": "4d5f85a5a630",
+      "bytes": 175896,
+      "hash": "cbd477b8c8d2",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -408,8 +408,8 @@
     },
     "proof-receipt": {
       "file": "public/widgets/proof-receipt.html",
-      "bytes": 35571,
-      "hash": "91267d3c2caa",
+      "bytes": 35405,
+      "hash": "9b74869dcc8a",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -525,8 +525,8 @@
     },
     "task-spawned": {
       "file": "public/widgets/task-spawned.html",
-      "bytes": 61424,
-      "hash": "d6c023014a7c",
+      "bytes": 61227,
+      "hash": "e89e9ffb85d8",
       "primaryRgb": "99,102,241",
       "sharedRefs": [
         "shared/agent-identity.js",
