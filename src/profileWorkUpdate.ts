@@ -59,12 +59,32 @@ function rulesMessage(rules: z.infer<typeof savedRules>): string {
     rules.not_found.length ? `${rules.not_found.length} rule(s) to drop were not found.` : '',
   ].filter(Boolean).join(' ');
 }
+/** One shared setting. The app decides what an agent may change; the rest becomes a suggestion. */
+export const settingFields = z.object({
+  value: z.union([z.string().max(200), z.number(), z.boolean(), z.array(z.string().max(200)).max(200)])
+    .describe('The new value: a choice, true or false, dollars, a time such as 7:30 AM, or the whole list of what should be on.'),
+  why: z.string().trim().min(1).max(240).optional().describe('One sentence the person reads beside the change or suggestion.'),
+}).strict();
+const settingKey = z.string().trim().regex(/^[a-z][a-z_]*\.[a-z][a-z_]*$/, 'id is a setting key, such as spend.daily_limit.');
+const settingResult = z.object({
+  key: z.string(), message: z.string(),
+  status: z.enum(['changed', 'partly', 'unchanged', 'suggested', 'refused', 'conflict']),
+}).passthrough();
+const SETTING_REVIEW_PATH = '/settings#setup';
+
+const PROFILE_WORK_TYPES: readonly unknown[] = ['quality_bar', 'workspace', 'setting'];
+/** Types saved by their own route, outside work records. */
+export const isProfileWorkType = (type: unknown): boolean => PROFILE_WORK_TYPES.includes(type);
+
 const kindKey = z.string().trim().min(1).max(200).regex(/^[a-z0-9_.-]+$/i);
 
 export function validateProfileWorkUpdate(args: Record<string, unknown>): void {
-  if (args.type === 'quality_bar' || args.type === 'workspace') {
-    if (args.artifact !== undefined) throw new Error('Workspace and quality_bar accept fields only.');
-    if (args.type === 'quality_bar') {
+  if (isProfileWorkType(args.type)) {
+    if (args.artifact !== undefined) throw new Error('Workspace, quality_bar and setting accept fields only.');
+    if (args.type === 'setting') {
+      settingKey.parse(args.id);
+      settingFields.parse(args.fields);
+    } else if (args.type === 'quality_bar') {
       kindKey.parse(args.id);
       qualityBarPatchFields.parse(args.fields);
     } else {
@@ -77,6 +97,8 @@ export function validateProfileWorkUpdate(args: Record<string, unknown>): void {
   }
   if (args.fields && typeof args.fields === 'object' && 'patches' in args.fields)
     throw new Error('fields.patches applies to type quality_bar only.');
+  if (args.fields && typeof args.fields === 'object' && 'value' in args.fields)
+    throw new Error('fields.value applies to type setting only.');
 }
 
 export async function executeProfileWorkUpdate(
@@ -91,6 +113,7 @@ export async function executeProfileWorkUpdate(
   let data: Record<string, unknown>;
   let message: string;
   let raw: Record<string, unknown>;
+  let updated = true;
   if (args.type === 'quality_bar') {
     const fields = qualityBarPatchFields.parse(args.fields);
     raw = await request('/api/v1/quality-bars/drafts', { method: 'POST', headers,
@@ -116,11 +139,23 @@ export async function executeProfileWorkUpdate(
       saved.facts && `${saved.facts.written.length} fact(s) saved as derived; a person confirms them.${saved.facts.skipped_confirmed.length ? ` Not changed, already confirmed by a person: ${saved.facts.skipped_confirmed.join(', ')}.` : ''}`,
       saved.rules && rulesMessage(saved.rules),
     ].filter(Boolean).join(' ') || 'Workspace updated.';
+  } else if (args.type === 'setting') {
+    const id = settingKey.parse(args.id);
+    raw = await request('/api/v1/setup', { method: 'PATCH', headers,
+      body: JSON.stringify({ changes: [{ key: id, ...settingFields.parse(args.fields) }], ...(workspaceId ? { workspace_id: workspaceId } : {}), ...retry }),
+    });
+    const [saved] = z.object({ results: z.array(settingResult).length(1) }).passthrough().parse(raw.data).results;
+    if (saved!.key !== id) throw new Error('Setting acknowledgement does not match the requested setting.');
+    // Refused leaves nothing behind, so it must not read as a saved change.
+    if (saved!.status === 'refused' || saved!.status === 'conflict') throw new Error(saved!.message);
+    updated = saved!.status === 'changed' || saved!.status === 'partly';
+    data = { ...saved!, id, type: 'setting', review_path: SETTING_REVIEW_PATH };
+    message = saved!.message;
   } else {
     throw new Error('Unsupported profile work update.');
   }
   const receipt = retryReceipt.parse(raw.data);
   if (receipt.idempotency_key !== key) throw new Error('Profile write acknowledgement does not match the retry key.');
-  return { _v2_tool: 'orgx_write' as const, operation: 'update' as const, ok: true, updated: true,
+  return { _v2_tool: 'orgx_write' as const, operation: 'update' as const, ok: true, updated,
     type: String(args.type), id: String(args.id), data, message, idempotent_replay: receipt.idempotent_replay, ...(raw.meta ? { meta: raw.meta } : {}) };
 }

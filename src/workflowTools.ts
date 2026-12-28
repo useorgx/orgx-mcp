@@ -15,7 +15,7 @@ import { nextTaskSchema } from './nextTask';
 import { initiativeNumberFields, isNumberUpdate, numberStepSchema, outcomeNumberInputSchema, validateNumberUpdate } from './outcomeNumber';
 import { idempotencyKeySchema } from './idempotencyKeySchema';
 import { validateWorkUpdateSelection, workOutputArtifactSchema } from './workOutputAttachment';
-import { qualityBarPatchFields, workspaceProfileFields, validateProfileWorkUpdate } from './profileWorkUpdate';
+import { isProfileWorkType, qualityBarPatchFields, settingFields, workspaceProfileFields, validateProfileWorkUpdate } from './profileWorkUpdate';
 
 /** A public operation is bound to one implementation, never a caller-selected verb. */
 export interface WorkflowBackendRequest {
@@ -331,6 +331,7 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       projection: z.enum(['onboarding', 'full']).optional().describe('Use onboarding with workspace_id alone for a small first read with links, runner readiness and next actions. Omit for full context.'),
       bars: z.enum(['in_use', 'all']).optional().describe('Quality bars to list: in_use (default) lists bars with recent work, waiting on the person first; all lists every bar.'),
       responsibility_id: z.string().guid().optional().describe('A responsibility process_id from responsibilities: adds its responsibility_brief (next action and who it waits on, whether this cycle is due, dated history, rules in force, learned rules waiting for the person to confirm (tell them, never confirm for them), limits, the review_path where the person turns it on, and a checkpoint).'),
+      settings: z.enum(['all']).optional().describe('Adds setup.settings: every OrgX setting an agent can read or change (approvals, models, spending, recurring work, daily brief, pull request checks), each with its key, value in words, choices, what an agent may do with it, and any suggestion waiting. Read it before changing one with orgx_update_work type setting.'),
       since: z.string().datetime({ offset: true }).optional().describe('With responsibility_id: only history after this time, and how many changes there were. Pass the last brief\'s checkpoint to resume where any agent left off.'),
     }, {
       annotations: readOnly, securitySchemes: SECURITY_SCHEMES.entityReadRequiresAuth,
@@ -445,14 +446,14 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       fixedArgs: { operation: 'create', type: 'task' }, annotations: appendOnly, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
     }),
   operation('orgx_update_work', 'orgx_write', 'Update OrgX Work Content',
-    'Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.',
-    { type: z.enum([...workType.options, 'workspace', 'quality_bar']), id, fields: z.union([WORK_CONTENT_PATCH_SCHEMA, qualityBarPatchFields, workspaceProfileFields, initiativeNumberFields]).optional(), artifact: workOutputArtifactSchema.optional(), workspace_id: workspaceId, idempotency_key: retryKey, session_id: id.describe('Optional OrgX conversation-session context.').optional() }, {
+    'Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. type setting changes one OrgX setting: id is its key from orgx_get_workspace_context with settings: all, and fields is value plus why. What an agent may not change itself is kept as a suggestion with your why, and a person decides at the returned review_path. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.',
+    { type: z.enum([...workType.options, 'workspace', 'quality_bar', 'setting']), id, fields: z.union([WORK_CONTENT_PATCH_SCHEMA, qualityBarPatchFields, workspaceProfileFields, initiativeNumberFields, settingFields]).optional(), artifact: workOutputArtifactSchema.optional(), workspace_id: workspaceId, idempotency_key: retryKey, session_id: id.describe('Optional OrgX conversation-session context.').optional() }, {
       fixedArgs: { operation: 'update' }, annotations: { ...modifiesRecords, openWorldHint: true }, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
       transformArgs: (args) => {
         validateWorkUpdateSelection(args);
         if (isNumberUpdate(args)) { validateNumberUpdate(args); return args; }
         validateProfileWorkUpdate(args);
-        if (args.type !== 'workspace' && args.type !== 'quality_bar' && args.fields !== undefined)
+        if (!isProfileWorkType(args.type) && args.fields !== undefined)
           WORK_CONTENT_PATCH_SCHEMA.parse(args.fields);
         return args;
       },

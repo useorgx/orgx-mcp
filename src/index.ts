@@ -292,7 +292,7 @@ import {
 import { buildWorkspaceCreateBody } from './workspaceTool';
 import { buildEntityUpdateRequest } from './entityUpdateRequest';
 import { buildWorkOutputAttachmentRequest, readWorkOutputAttachmentAcknowledgement } from './workOutputAttachment';
-import { executeProfileWorkUpdate } from './profileWorkUpdate';
+import { executeProfileWorkUpdate, isProfileWorkType } from './profileWorkUpdate';
 import { buildEntityCollectionSearchParams } from './entityCollectionSearch';
 import {
   buildBroadSearchPagination,
@@ -8463,7 +8463,7 @@ export class OrgXMcp extends McpAgent<
         if (tool.backendRequest) return this.withOrgx(async () => {
           const request = tool.backendRequest!(effective);
           const onboarding = tool.id === 'orgx_get_workspace_context' && args.projection === 'onboarding';
-          if (onboarding && ['initiative_id', 'bars', 'responsibility_id', 'since'].some(key => args[key] !== undefined)) {
+          if (onboarding && ['initiative_id', 'bars', 'settings', 'responsibility_id', 'since'].some(key => args[key] !== undefined)) {
             return this.toolError('For onboarding, supply only workspace_id if needed. Omit projection for detailed context.', { code: 'invalid_input', status: 400 });
           }
           const raw = await this.requestPublicOperation(request.path, {
@@ -8490,7 +8490,7 @@ export class OrgXMcp extends McpAgent<
           const payload = await executeNumberUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }));
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
         }, tool.id, effective);
-        if (tool.id === 'orgx_update_work' && (canonicalArgs.type === 'quality_bar' || canonicalArgs.type === 'workspace')) return this.withOrgx(async () => {
+        if (tool.id === 'orgx_update_work' && isProfileWorkType(canonicalArgs.type)) return this.withOrgx(async () => {
           const payload = await executeProfileWorkUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }));
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
         }, tool.id, effective);
