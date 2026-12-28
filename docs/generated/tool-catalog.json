@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-26T18:03:02.153Z",
-  "sourceHash": "dd26581d596334c7",
+  "generatedAt": "2026-12-28T06:01:40.184Z",
+  "sourceHash": "c28f60e4148f18d8",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -17164,6 +17164,13 @@
             "format": "uuid",
             "description": "A responsibility process_id from responsibilities: adds its responsibility_brief (next action and who it waits on, whether this cycle is due, dated history, rules in force, learned rules waiting for the person to confirm (tell them, never confirm for them), limits, the review_path where the person turns it on, and a checkpoint)."
           },
+          "settings": {
+            "type": "string",
+            "enum": [
+              "all"
+            ],
+            "description": "Adds setup.settings: every OrgX setting an agent can read or change (approvals, models, spending, recurring work, daily brief, pull request checks), each with its key, value in words, choices, what an agent may do with it, and any suggestion waiting. Read it before changing one with orgx_update_work type setting."
+          },
           "since": {
             "type": "string",
             "format": "date-time",
@@ -19540,7 +19547,7 @@
     {
       "id": "orgx_update_work",
       "title": "Update OrgX Work Content",
-      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.",
+      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. type setting changes one OrgX setting: id is its key from orgx_get_workspace_context with settings: all, and fields is value plus why. What an agent may not change itself is kept as a suggestion with your why, and a person decides at the returned review_path. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -19553,7 +19560,8 @@
               "milestone",
               "task",
               "workspace",
-              "quality_bar"
+              "quality_bar",
+              "setting"
             ]
           },
           "id": {
@@ -20007,6 +20015,44 @@
                 },
                 "required": [
                   "number"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "maxItems": 200
+                      }
+                    ],
+                    "description": "The new value: a choice, true or false, dollars, a time such as 7:30 AM, or the whole list of what should be on."
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 240,
+                    "description": "One sentence the person reads beside the change or suggestion."
+                  }
+                },
+                "required": [
+                  "value"
                 ],
                 "additionalProperties": false
               }

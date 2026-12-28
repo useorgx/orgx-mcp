@@ -56,6 +56,25 @@ describe('quality bar drafts and workspace profile through update work', () => {
     expect(() => args({ type: 'workspace', id: ID, fields: { rules: [{ statement: 'short' }] } })).toThrow();
   });
 
+  it('changes one setting, and says plainly when it only became a suggestion', async () => {
+    const setting = { type: 'setting', id: 'spend.daily_limit', workspace_id: ID, fields: { value: 4, why: 'Quiet week.' } };
+    const answer = (status: string, message: string) => vi.fn().mockResolvedValue({ data: { results: [{ key: setting.id, status, message, value: 4, words: '$4 a day' }], ...retry, idempotent_replay: false } });
+    const changed = answer('changed', 'Daily spend limit is now $4 a day.');
+    const result = await executeProfileWorkUpdate(args(setting), changed);
+    expect(changed.mock.calls[0]).toEqual(['/api/v1/setup', { method: 'PATCH', headers: { 'Idempotency-Key': 'profile:update:v1' }, body: JSON.stringify({ changes: [{ key: setting.id, value: 4, why: 'Quiet week.' }], workspace_id: ID, ...retry }) }]);
+    expect(result).toMatchObject({ updated: true, id: setting.id, message: 'Daily spend limit is now $4 a day.' });
+    expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(result).success).toBe(true);
+
+    const waiting = await executeProfileWorkUpdate(args(setting), answer('suggested', 'Your suggestion waits for a person.'));
+    expect(waiting).toMatchObject({ updated: false, data: { status: 'suggested', review_path: '/settings#setup' } });
+    expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(waiting).success).toBe(true);
+
+    await expect(executeProfileWorkUpdate(args(setting), answer('refused', 'It can be at most $50 a day.'))).rejects.toThrow('at most $50');
+    await expect(executeProfileWorkUpdate(args({ ...setting, id: 'spend.other' }), answer('changed', 'ok'))).rejects.toThrow('does not match');
+    for (const bad of [{ ...setting, id: 'Daily limit' }, { ...setting, fields: { why: 'x' } }, { ...setting, fields: { value: 4, actor: 'person' } }, { type: 'task', id: ID, fields: { value: 4 } }])
+      expect(() => args(bad), JSON.stringify(bad)).toThrow();
+  });
+
   it('rejects publication, cross-type patches and non-content workspace fields before a request', () => {
     for (const input of [
       { ...bar, fields: { patches: [{ part: 'publish' }] } },
