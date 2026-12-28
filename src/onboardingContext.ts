@@ -59,6 +59,7 @@ export function projectOnboardingContext(raw: Record<string, unknown>) {
         can_continue_unattended: canContinue,
         next_unlock: report.next_unlock ?? null,
       } : null,
+      ...(typeof data.settings === 'string' ? { settings: data.settings } : {}),
       next_actions: [
         'Confirm the workspace. Compare one draft with its approved source in chat. Quote the evidence and propose the smallest correction.',
         ...(canContinue !== true || !systems ? ['Keep this review in chat. Unattended work is unavailable or unconfirmed.'] : []),

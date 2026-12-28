@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-28T07:42:31.177Z",
-  "sourceHash": "6447dd35f0b5fe39",
+  "generatedAt": "2026-12-28T08:58:16.813Z",
+  "sourceHash": "c3a0b5653d79c301",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -17129,7 +17129,7 @@
     {
       "id": "orgx_get_workspace_context",
       "title": "Read OrgX Workspace Context",
-      "description": "Read the authorized workspace, optional initiative context, typed references, open goals with the initiatives serving them, capture health, the responsibilities handed to OrgX (each as a readable operating agreement with the clauses still missing, and for active ones on a cadence whether the current cycle is due), a capability report (per connector and runner: supported, connected, authorized, working now, unattended, verifiable, each with a reason) and the quality bars in use. Start setup here. Does not select a workspace or create a session.",
+      "description": "Read the authorized workspace, optional initiative context, typed references, open goals with the initiatives serving them, capture health, the responsibilities handed to OrgX (each as a readable operating agreement with the clauses still missing, and for active ones on a cadence whether the current cycle is due), a capability report (per connector and runner: supported, connected, authorized, working now, unattended, verifiable, each with a reason) and the quality bars in use. Start setup here. Settings are read here too, with settings: all: approvals, models, spending limits, which areas (such as sales or marketing) do daily recurring work, the daily brief email, what agents may do in each connected tool, and passing scores. Does not select a workspace or create a session.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -17169,7 +17169,7 @@
             "enum": [
               "all"
             ],
-            "description": "Adds setup.settings: every OrgX setting an agent can read or change (approvals, models, spending, recurring work, daily brief, pull request checks, what agents may do in each connected tool, and the passing score of each quality bar in use), each with its key, value in words, choices, what an agent may do with it, and any suggestion waiting. Read it before changing one with orgx_update_work type setting."
+            "description": "Send it alone for a small answer with only the settings. Returns setup.settings: every OrgX setting an agent can read or change (approvals, models, spending, recurring work, daily brief, pull request checks, what agents may do in each connected tool, and the passing score of each quality bar in use), each with its key, value in words, choices, what an agent may do with it, and any suggestion waiting. Read it before changing one with orgx_update_work type setting."
           },
           "since": {
             "type": "string",
