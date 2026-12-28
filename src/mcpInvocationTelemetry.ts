@@ -1,5 +1,6 @@
 import { callOrgxApiJson, OrgXApiError, type OrgxApiEnv } from './orgxApi';
 import type { SourceClient } from './cross-pollination';
+import type { McpRequestContent } from './mcpRequestContent';
 
 export type ScaffoldStageName =
   | 'billing_precheck'
@@ -110,6 +111,12 @@ export function recordDurableMcpToolInvocation(params: {
   isWidgetTool?: boolean;
   toolFamily?: string;
   requestId?: string | null;
+  /** Conversation id the client itself sent. Durable ledger only. */
+  conversationId?: string | null;
+  /** Model the agent named. Absent when it named none; never inferred. */
+  model?: string | null;
+  /** Cleaned contents of a change request. Null unless keeping them is on. */
+  content?: McpRequestContent | null;
   /** MCP session id; with requestId it identifies one call across sources. */
   mcpSessionId?: string | null;
   /**
@@ -145,7 +152,9 @@ export function recordDurableMcpToolInvocation(params: {
         mcp_server_version: params.serverVersion,
         request_id: params.requestId ?? clientInfo.requestId,
         mcp_session_id: params.mcpSessionId ?? undefined,
-        conversation_id: clientInfo.conversationId,
+        conversation_id: params.conversationId ?? clientInfo.conversationId,
+        model: params.model ?? undefined,
+        request_content: params.content ?? undefined,
         user_id: params.userId ?? undefined,
         workspace_id: params.workspaceId ?? undefined,
         run_id: params.runId ?? undefined,
