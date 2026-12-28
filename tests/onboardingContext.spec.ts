@@ -50,4 +50,12 @@ describe('first workspace read', () => {
     expect(output.data.workspace).toEqual({ id: 'ws' });
     expect(WORKFLOW_OUTPUT_SCHEMAS.orgx_get_workspace_context.parse(output)).toEqual(output);
   });
+
+  it('says which things are settings, so an agent does not search for them as work', () => {
+    const settings = 'These are settings, not work records: Recurring work. Read them with settings: "all" before changing one.';
+    const output = projectOnboardingContext({ ...raw, data: { ...raw.data, settings } });
+    expect(output.data).toMatchObject({ settings });
+    expect(WORKFLOW_OUTPUT_SCHEMAS.orgx_get_workspace_context.parse(output)).toEqual(JSON.parse(JSON.stringify(output)));
+    expect(projectOnboardingContext(raw).data).not.toHaveProperty('settings');
+  });
 });
