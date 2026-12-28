@@ -241,11 +241,6 @@
     };
 
     var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    var shortId = function (id) {
-      var value = str(id);
-      return UUID_RE.test(value) ? value.slice(0, 8) : value.slice(0, 12);
-    };
-
     // The anchored work in OrgX: the entity the receipt proves, else its
     // artifact, else the receipt's own page in the Work Ledger (the v1 import
     // returns the producer's receipt id, which that page takes), else the
@@ -266,8 +261,8 @@
 
     var anchorLabel = function (anchor, proof) {
       var type = str(anchor.entity_type).toLowerCase();
-      if (type && str(anchor.entity_id)) return type + ' ' + shortId(anchor.entity_id);
-      if (str(anchor.artifact_id)) return (str(proof.artifact_type) || 'artifact').replace(/_/g, ' ') + ' ' + shortId(anchor.artifact_id);
+      if (type && str(anchor.entity_id)) return 'Open the ' + type.replace(/_/g, ' ');
+      if (str(anchor.artifact_id)) return 'Open the ' + (str(proof.artifact_type) || 'output').replace(/[._]/g, ' ');
       return '';
     };
 

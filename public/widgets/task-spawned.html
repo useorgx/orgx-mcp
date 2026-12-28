@@ -439,8 +439,8 @@
         last_heartbeat_at: payload.last_heartbeat_at || null,
         updated_at: payload.updated_at || null,
         links: [
-          payload.task_id ? { platform: 'Task', url: buildEntityUrl('task', payload.task_id, payload.initiative_id), label: payload.task_short_id || payload.task_id.slice(0, 8) } : null,
-          payload.run_id ? { platform: 'Run', url: payload.live_url || buildEntityUrl('run', payload.run_id), label: payload.run_short_id || payload.run_id.slice(0, 8) } : null
+          payload.task_id ? { platform: 'Task', url: buildEntityUrl('task', payload.task_id, payload.initiative_id), label: '' } : null,
+          payload.run_id ? { platform: 'Run', url: payload.live_url || buildEntityUrl('run', payload.run_id), label: '' } : null
         ].filter(Boolean),
         console_url: payload.live_url || (payload.run_id ? buildEntityUrl('run', payload.run_id) : payload.task_id ? buildEntityUrl('task', payload.task_id, payload.initiative_id) : null),
         agent_ready: !!inferredAgentName,
@@ -800,10 +800,9 @@
       }
       var receiptId = firstString([model.receipt_id, model.receiptId, model.run_id, model.runId, model.execution_id, model.executionId]);
       if (receiptId) {
-        var shortId = UUID_RE.test(receiptId) ? 'on record' : receiptId.replace(/^run[-_]/i, '');
         return receiptRow({
           status: view.key === 'failed' ? 'fail' : view.key === 'completed' ? 'met' : 'unverified',
-          label: 'Run ' + shortId,
+          label: 'Run on record',
           detail: view.key === 'completed' ? 'Finished' : runStatus.data ? 'Status from OrgX' : 'As reported when it started',
           value: runStatus.checkedAt ? formatClock(runStatus.checkedAt) : ''
         });

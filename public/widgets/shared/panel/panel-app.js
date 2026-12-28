@@ -390,7 +390,7 @@
       // "PR #3239 (https://github.com/…/pull/3239)" says the number twice once
       // the URL becomes a link: keep only the link.
       text = String(text == null ? '' : text).replace(/\b(?:PR|pull request) #(\d+) \((https?:\/\/github\.com\/[^\s)]+\/pull\/\1)\)/gi, '$2');
-      return esc(text)
+      return esc(window.OrgXAgentIdentity ? window.OrgXAgentIdentity.plain(text) : text)
         .replace(/\bhttps?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)]/g, function link(url) {
           var raw = url.replace(/&amp;/g, '&');
           // A pull request reads as one: "PR #3239 ↗", not a truncated URL.
@@ -398,8 +398,7 @@
           var label = pr ? (pr[1] === 'pull' ? 'PR #' : 'Issue #') + pr[2] + ' ↗' : raw.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48);
           return '<a href="' + url + '" class="' + (pr ? 'pr-link' : '') + '" data-action="open" data-url="' + url + '">' + esc(label) + '</a>';
         })
-        .replace(/`([^`]{1,200})`/g, '<code>$1</code>')
-        .replace(/\b([0-9a-f]{12,64})\b/g, function hash(m, h) { return '<code title="' + h + '">' + h.slice(0, 10) + '</code>'; });
+        .replace(/`([^`]{1,200})`/g, '<code>$1</code>');
     }
     /**
      * Split a command from the instruction run on after it. Agents write

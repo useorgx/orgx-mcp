@@ -10,6 +10,7 @@ interface Identity {
   resolveAgentKey(...values: unknown[]): string | null;
   profile(...values: unknown[]): { key: string; name: string; role: string } | null;
   isSystem(value: unknown): boolean;
+  plain(value: unknown): string;
   avatar(options: Record<string, unknown>): string;
   agentCard(options: Record<string, unknown>): string;
 }
@@ -35,6 +36,17 @@ describe('agent identity', () => {
     expect(identity.resolveAgentKey('launch_captain')).toBe('mark');
     expect(identity.resolveAgentKey('Developer')).toBeNull();
     expect(identity.profile('ops')).toEqual({ key: 'orion', name: 'Orion', role: 'Operations' });
+  });
+
+  it('reads stored prose without ids or agent slugs, and leaves links and code exact', () => {
+    const id = '3f0c1a52-7b1e-4c3a-9d55-0a1b2c3d4e5f';
+    expect(identity.plain('Agent orchestrator-agent needs $1.20 more.')).toBe('Xandy needs $1.20 more.');
+    expect(identity.plain(`Task: ${id} is waiting (${id}).`)).toBe('Task is waiting.');
+    expect(identity.plain('Built from commit 9f2c4e1ab07d33 today')).toBe('Built from commit today');
+    const exact = `Run \`orgx show ${id}\` or open https://useorgx.com/runs/${id}`;
+    expect(identity.plain(exact)).toBe(exact);
+    expect(identity.plain(`Blocked by ${id}. Deployed as 9f2c4e1ab07d33.`)).toBe('Blocked by another item. Deployed as a saved version.');
+    expect(identity.plain(null)).toBe('');
   });
 
   it('treats OrgX, system, automation and no owner as OrgX', () => {

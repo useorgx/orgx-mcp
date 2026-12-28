@@ -143,7 +143,7 @@ export function buildInitiativeVelocityCardArtifact({
 }): InitiativeVelocityCardArtifact {
   const root = safeRecord(hierarchy);
   const initiative = safeRecord(root.initiative);
-  const title = safeTitle(initiative, `Initiative ${initiativeId.slice(0, 8)}`);
+  const title = safeTitle(initiative, 'New initiative');
   const stats = buildInitiativeVelocityCardStats(hierarchy);
   const ogImageUrl = buildInitiativeVelocityCardImageUrl(liveUrl);
 
