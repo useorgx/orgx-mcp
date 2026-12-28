@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-28T06:01:40.184Z",
-  "sourceHash": "c28f60e4148f18d8",
+  "generatedAt": "2026-12-28T07:42:31.177Z",
+  "sourceHash": "6447dd35f0b5fe39",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -17169,7 +17169,7 @@
             "enum": [
               "all"
             ],
-            "description": "Adds setup.settings: every OrgX setting an agent can read or change (approvals, models, spending, recurring work, daily brief, pull request checks), each with its key, value in words, choices, what an agent may do with it, and any suggestion waiting. Read it before changing one with orgx_update_work type setting."
+            "description": "Adds setup.settings: every OrgX setting an agent can read or change (approvals, models, spending, recurring work, daily brief, pull request checks, what agents may do in each connected tool, and the passing score of each quality bar in use), each with its key, value in words, choices, what an agent may do with it, and any suggestion waiting. Read it before changing one with orgx_update_work type setting."
           },
           "since": {
             "type": "string",
