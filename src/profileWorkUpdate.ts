@@ -65,7 +65,7 @@ export const settingFields = z.object({
     .describe('The new value: a choice, true or false, dollars, a time such as 7:30 AM, or the whole list of what should be on.'),
   why: z.string().trim().min(1).max(240).optional().describe('One sentence the person reads beside the change or suggestion.'),
 }).strict();
-const settingKey = z.string().trim().regex(/^[a-z][a-z_]*\.[a-z][a-z_]*$/, 'id is a setting key, such as spend.daily_limit.');
+const settingKey = z.string().trim().max(240).regex(/^[a-z][a-z_]*\.[a-z0-9][a-z0-9._-]*$/i, 'id is a setting key, such as spend.daily_limit or tools.github.');
 const settingResult = z.object({
   key: z.string(), message: z.string(),
   status: z.enum(['changed', 'partly', 'unchanged', 'suggested', 'refused', 'conflict']),

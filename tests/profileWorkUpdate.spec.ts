@@ -71,6 +71,8 @@ describe('quality bar drafts and workspace profile through update work', () => {
 
     await expect(executeProfileWorkUpdate(args(setting), answer('refused', 'It can be at most $50 a day.'))).rejects.toThrow('at most $50');
     await expect(executeProfileWorkUpdate(args({ ...setting, id: 'spend.other' }), answer('changed', 'ok'))).rejects.toThrow('does not match');
+    for (const id of ['tools.google-drive', 'bars.eng.pull_request'])
+      expect(() => validateProfileWorkUpdate({ ...setting, id })).not.toThrow();
     for (const bad of [{ ...setting, id: 'Daily limit' }, { ...setting, fields: { why: 'x' } }, { ...setting, fields: { value: 4, actor: 'person' } }, { type: 'task', id: ID, fields: { value: 4 } }])
       expect(() => args(bad), JSON.stringify(bad)).toThrow();
   });
