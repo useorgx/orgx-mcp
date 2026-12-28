@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nextTaskSchema } from '../nextTask';
+import { finishStepSchema, nextTaskSchema } from '../nextTask';
 import { numberStepSchema } from '../outcomeNumber';
 import { recommendationContextCall } from '../recommendationContext';
 
@@ -294,6 +294,7 @@ export const CANONICAL_OUTPUT_SCHEMAS = {
       // Entity create/update responses preserve these API-owned follow-ups.
       // Rejecting them after commit hides the mutation acknowledgement.
       initiative_activation: resourceSchema.optional(),
+      finish_with: finishStepSchema.optional(),
       stream_reassignment: resourceSchema.optional(),
       message: z.string().optional(),
       created: z.boolean().optional(),

@@ -1173,6 +1173,21 @@ describe('explicit operations through the live MCP registry', () => {
     } finally { await Promise.allSettled([client.close(), worker.server.close()]); }
   }, 30000);
 
+  it.each([['chatgpt', 'task', true], ['chatgpt', 'initiative', false], ['claude-code', 'task', false]] as const)(
+    'on %s a saved %s update names the finish step: %s', async (profile, type, named) => {
+      const { client, worker } = await connectProfile(profile);
+      const original = apiMocks.callOrgxApiJson.getMockImplementation();
+      apiMocks.callOrgxApiJson.mockReset();
+      apiMocks.callOrgxApiJson.mockImplementation(async () => Response.json({ type, data: { id: INITIATIVE_ID, title: 'Match the totals', status: 'todo' } }));
+      try {
+        const result = await client.callTool({ name: 'orgx_update_work', arguments: { type, id: INITIATIVE_ID, workspace_id: WORKSPACE_ID, fields: { summary: 'Notes' }, idempotency_key: 'notes:1' } });
+        expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+        const finish = { tool: 'orgx_complete_work_with_proof', args: { type: 'task', id: INITIATIVE_ID } };
+        if (named) expect(result.structuredContent).toMatchObject({ finish_with: finish });
+        else expect(JSON.stringify([result.content, result.structuredContent])).not.toContain('orgx_complete_work_with_proof');
+      } finally { apiMocks.callOrgxApiJson.mockReset(); apiMocks.callOrgxApiJson.mockImplementation(original!); await Promise.allSettled([client.close(), worker.server.close()]); }
+    }, 30000);
+
   it('attaches an output through the existing OAuth operation without completing or accepting it', async () => {
     const { client, worker } = await connectProfile('claude-code');
     const original = apiMocks.callOrgxApiJson.getMockImplementation();

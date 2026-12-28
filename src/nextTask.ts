@@ -27,6 +27,32 @@ const HOW =
   'If the person wants to carry on, do this task here with the tools and files you already have, and hold the work to every check. ' +
   'Then finish it with finish_with, adding check: the finished work, what you told the person, and the sources you used. Starting it needs no launch and no paid run.';
 
+export const finishStepSchema = z.object({
+  how: z.string(),
+  tool: z.literal('orgx_complete_work_with_proof'),
+  args: z.object({ type: z.literal('task'), id: z.string() }).strict(),
+}).strict();
+
+const FINISH_HOW =
+  'An update never finishes a task. If the work is done, finish the task with this tool, adding check: the finished work, what you told the person, and the sources you used. If work remains, carry on.';
+
+const CLOSED = new Set(['done', 'completed', 'cancelled', 'canceled', 'archived']);
+
+/** An agent can keep notes on a task forever without closing it, so a saved task update says how to finish it. */
+export function withFinishStep<T extends { content?: unknown; structuredContent?: unknown; isError?: boolean }>(result: T, taskId: unknown): T {
+  const saved = row(result.structuredContent);
+  if (result.isError || !saved || typeof taskId !== 'string' || !taskId) return result;
+  const status = (row(saved.data) ?? row(saved.entity))?.status;
+  if (typeof status === 'string' && CLOSED.has(status)) return result;
+  const finish = { how: FINISH_HOW, tool: 'orgx_complete_work_with_proof' as const, args: { type: 'task' as const, id: taskId } };
+  return {
+    ...result,
+    content: [...(Array.isArray(result.content) ? result.content : []),
+      { type: 'text', text: `${FINISH_HOW} Tool: ${finish.tool} type="task" id="${taskId}".` }],
+    structuredContent: { ...saved, finish_with: finish },
+  };
+}
+
 /** What OrgX named, with how to do it and how to finish it. Anything malformed is left out. */
 export function describeNextTask(value: unknown, extra: { do_in_chat?: boolean } = {}): NextTask | null {
   const task = row(value);
