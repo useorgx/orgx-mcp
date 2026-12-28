@@ -1,0 +1,82 @@
+name: Privacy filter
+
+on:
+  push:
+    branches: [main]
+    paths: ['privacy-filter/**', '.github/workflows/privacy-filter.yml']
+  pull_request:
+    branches: [main]
+    paths: ['privacy-filter/**', '.github/workflows/privacy-filter.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: privacy-filter-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: privacy-filter
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Install container dependencies
+        run: npm ci
+        working-directory: privacy-filter/container
+        env:
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+      - name: Types, tests and a full image build
+        run: npm run check
+      - name: Mask a name with the real models
+        run: |
+          set -euo pipefail
+          docker build -q -t privacy-filter container
+          docker run -d --name filter --network none --read-only --memory 3g privacy-filter
+          for _ in $(seq 60); do
+            docker exec filter node -e "fetch('http://127.0.0.1:8080/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" && break
+            sleep 1
+          done
+          docker exec filter node -e "fetch('http://127.0.0.1:8080/v1/find', { method: 'POST', body: JSON.stringify({ texts: ['Ask Pedro Alvarez-Cruz to call Priya Raman'] }) }).then((r) => r.text()).then(console.log)" | tee found.json
+          grep -q 'Alvarez-Cruz' found.json
+          grep -q 'Priya' found.json
+
+  deploy:
+    if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+    defaults:
+      run:
+        working-directory: privacy-filter
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          ORGX_INTERNAL_SECRET: ${{ secrets.ORGX_INTERNAL_SECRET }}
+        run: |
+          set -euo pipefail
+          secrets_file="$(mktemp)"
+          trap 'rm -f "$secrets_file"' EXIT
+          node scripts/derive-token.mjs > "$secrets_file"
+          npx wrangler deploy --secrets-file "$secrets_file"
+      - name: Verify it wakes, masks a made-up name and refuses strangers
+        env:
+          ORGX_INTERNAL_SECRET: ${{ secrets.ORGX_INTERNAL_SECRET }}
+        run: node scripts/verify.mjs

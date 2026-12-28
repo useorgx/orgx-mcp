@@ -1,0 +1,7 @@
+{
+  "name": "orgx-privacy-filter-container",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.mjs", "test": "node --test" },
+  "dependencies": { "@huggingface/transformers": "4.4.0" }
+}

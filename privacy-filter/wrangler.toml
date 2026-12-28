@@ -1,0 +1,30 @@
+# A separate Worker from the MCP server, so a problem here can never stop a
+# connector deploy. Deployed by .github/workflows/privacy-filter.yml.
+name = "orgx-privacy-filter"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+account_id = "5e0f62b0acf89dd1493ff769187814c4"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "privacy-filter.useorgx.com", custom_domain = true, zone_name = "useorgx.com" }]
+
+# PRIVACY_FILTER_TOKEN is a secret, set by the deploy workflow. Without it the
+# Worker answers 503.
+
+[observability]
+enabled = true
+
+[[containers]]
+class_name = "PrivacyFilter"
+scheduling_policy = "durable_object"
+
+[containers.images.filter]
+dockerfile = "./container/Dockerfile"
+
+[[durable_objects.bindings]]
+name = "FILTER"
+class_name = "PrivacyFilter"
+
+[exports.PrivacyFilter]
+type = "durable-object"
+storage = "sqlite"

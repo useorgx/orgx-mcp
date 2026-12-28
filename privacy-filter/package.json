@@ -1,0 +1,14 @@
+{
+  "name": "orgx-privacy-filter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit && node --test test/*.test.ts container/*.test.mjs && wrangler deploy --dry-run --outdir dist",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261223.1",
+    "typescript": "5.9.3",
+    "wrangler": "4.177.0"
+  }
+}
