@@ -71,6 +71,24 @@ export function describeNextTask(value: unknown, extra: { do_in_chat?: boolean }
   return parsed.success ? parsed.data : null;
 }
 
+/** Launch's answer when nothing starts by itself: why, and the first task to do here. */
+export const launchStartSchema = z.object({
+  starts_by_itself: z.boolean(),
+  reason: z.string(),
+  message: z.string(),
+  next_task: nextTaskSchema.optional(),
+});
+
+/** The launch is already saved, so a malformed part is left out and never turns the answer into an error. */
+export function withLaunchStart(raw: Row): Row {
+  if (!('launch_start' in raw)) return raw;
+  const { launch_start, ...rest } = raw;
+  const { next_task, ...start } = row(launch_start) ?? {};
+  const next = describeNextTask(next_task);
+  const parsed = launchStartSchema.safeParse({ ...start, ...(next ? { next_task: next } : {}) });
+  return parsed.success ? { ...rest, launch_start: parsed.data } : rest;
+}
+
 /** Finishing a task names the next one; say how to do it, or leave it out. */
 export function withNextTask(raw: Row): Row {
   const data = row(raw.data);

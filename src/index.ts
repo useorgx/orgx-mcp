@@ -74,7 +74,7 @@ import { getPublicOperationContract, getPublicOperationContracts } from './publi
 import { capturePrivateOperations, separateOperationWidgetMeta, type PrivateOperation } from './operationRegistration';
 import { taskProofCompletionRequest } from './workflowCompletion';
 import { withApproval } from './workApproval';
-import { firstTaskFor, nextStepsFor, withFinishStep, withNextTask, withNumberStep } from './nextTask';
+import { firstTaskFor, nextStepsFor, withFinishStep, withLaunchStart, withNextTask, withNumberStep } from './nextTask';
 import { executeNumberUpdate, isNumberUpdate, saveFirstNumber } from './outcomeNumber';
 import {
   WIDGET_APPROVAL_META_KEY,
@@ -7023,7 +7023,7 @@ export class OrgXMcp extends McpAgent<
             },
             { userId: resolvedUserId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(resolvedUserId) }
           );
-          const result = (await response.json()) as Record<string, unknown>;
+          const result = withLaunchStart((await response.json()) as Record<string, unknown>);
           const payload = {
             ...result,
             _v2_tool: 'orgx_act',
