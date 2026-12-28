@@ -61,6 +61,9 @@ function passesLuhn(value: string): boolean {
   return sum % 10 === 0;
 }
 
+/** Kept so a cleaned text has the same lines as the original. */
+export const lineBreaks = (match: string) => '\n'.repeat(match.split('\n').length - 1);
+
 export const removedLabel = (kind: RemovedKind) => `[removed: ${kind}]`;
 
 export function cleanText(value: string, counts: RemovedCounts = {}): string {
@@ -70,15 +73,17 @@ export function cleanText(value: string, counts: RemovedCounts = {}): string {
   };
   let text = value.length > MAX_INPUT ? value.slice(0, MAX_INPUT) : value;
   for (const [pattern, keep] of SECRET_PATTERNS) {
-    text = text.replace(pattern, (_match, lead) =>
-      `${keep && typeof lead === 'string' ? lead : ''}${mark('secret')}`);
+    text = text.replace(pattern, (match, lead) => {
+      const kept = keep && typeof lead === 'string' ? lead : '';
+      return `${kept}${mark('secret')}${lineBreaks(match.slice(kept.length))}`;
+    });
   }
   return text
     .replace(EMAIL, () => mark('email'))
     .replace(SSN, () => mark('account'))
     .replace(CARD, (match) => (passesLuhn(match) ? mark('account') : match))
     .replace(IBAN, () => mark('account'))
-    .replace(PHONE, () => mark('phone'));
+    .replace(PHONE, (match) => `${mark('phone')}${lineBreaks(match)}`);
 }
 
 /** Cleans every string in a JSON value, and blanks fields named like a secret. */
