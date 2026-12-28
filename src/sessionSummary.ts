@@ -1,3 +1,4 @@
+import { readToolErrorCode } from './mcpCallRecord';
 import { attachDiagnosticReferences, withInvocationDiagnostics, invocationDiagnostics, type ApiDiagnostics } from './apiDiagnostics';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
@@ -411,7 +412,7 @@ export function installSessionToolObservationWrapper(
             args,
             startedAt,
             isError ? 'error' : 'success',
-            isError ? 'tool_result_error' : null,
+            isError ? readToolErrorCode(value) ?? 'tool_result_error' : null,
             readResultFlags(value),
             searchTelemetry
           );

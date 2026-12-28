@@ -120,6 +120,22 @@ to optional PostHog capture only; the operational receipt/audit ledger retains
 its existing authority and semantics.
 The dedicated profile PII path does not feed any other destination.
 
+The durable `agent_tool_invocations` ledger is OrgX's own database, not PostHog.
+`src/mcpCallRecord.ts` adds to it, and only to it: `touched` and `created`
+record IDs, `error_status`, a bounded `error_message` with quoted values and
+key-shaped strings removed, the host conversation ID, and the model when an
+agent names one. Informational tools get IDs and codes only. Directory review
+profiles and opted-out connections get none of these fields. Argument values
+and reply bodies never go to PostHog.
+
+`MCP_KEEP_REQUEST_CONTENT=changes` (shipped `off`) also sends the ledger what an
+agent wrote when it changed work, and the text of OrgX's reply.
+`src/mcpRequestContent.ts` names the tools it applies to, so lookups, setup,
+account tools and tools it does not know keep nothing. `src/contentCleaning.ts`
+removes keys, passwords, emails, phone and account numbers first. The app cleans
+again, masks names, keeps the result 30 days, and stores nothing if it cannot
+clean. Turn it on only after the app side and the public privacy pages are live.
+
 ## Dashboard and funnel definitions
 
 For external production product decisions filter `environment=production`,

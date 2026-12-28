@@ -124,7 +124,11 @@ and which of three reasons applies. The OrgX panel reports what a person does
 in it (opens, tab changes, approvals, starts, errors) through
 `POST /telemetry/widget`, using a signed grant from the snapshot result; the
 snapshot read itself records nothing. Neither applies to a connection that
-opted out of telemetry. The suppression also does not cover documented upstream MCP allowance records
+opted out of telemetry. Separately, the transport keeps one ledger row per
+tool call, these included: tool, time, outcome, code, argument names, the ID of
+any OrgX record the call named, and the host's conversation ID. For these
+informational tools it never keeps the words of a request, reply or error.
+The suppression also does not cover documented upstream MCP allowance records
 for the four non-read-only tools. The MCP framework may also persist protocol
 initialization and connection/session lifecycle state outside a tool
 invocation; this is not an endpoint-wide stateless guarantee.

@@ -17,6 +17,8 @@ import {
   type PosthogTelemetryEnv,
 } from './posthogTelemetry';
 import { recordDurableMcpToolInvocation } from './mcpInvocationTelemetry';
+import { readMcpCallRecord } from './mcpCallRecord';
+import { readMcpRequestContent } from './mcpRequestContent';
 import type { OrgxApiEnv } from './orgxApi';
 import type { SourceClient } from './cross-pollination';
 import {
@@ -81,6 +83,8 @@ type McpToolCallTelemetry = {
   toolName: string;
   args: Record<string, unknown>;
   context?: unknown;
+  /** Request `_meta`, where hosts name the conversation. */
+  requestMeta?: unknown;
   requestedToolName?: string;
   normalizedToolName?: string;
   legacyAction?: unknown;
@@ -116,6 +120,9 @@ type McpResponseObservation = McpLogicalResult & {
   logicalResponseRecords?: unknown[];
   logicalResultObserved?: boolean;
 };
+
+/** Directory review connections are promised no added recording. */
+const DIRECTORY_REVIEW_PROFILES = new Set(['claude-directory', 'claude-directory-legacy']);
 
 const MAX_TELEMETRY_RESPONSE_PARSE_BYTES = 2 * 1024 * 1024;
 const MAX_TELEMETRY_RESPONSE_READ_MS = 30_000;
@@ -223,6 +230,7 @@ async function normalizeRequestBody(request: Request, profile: string, selectedT
       if (warning) warnings.push(warning);
       const id = typeof record.id === 'string' || typeof record.id === 'number' ? record.id : undefined;
       const toolCall = buildMcpToolCallTelemetry(id, resolvedToolId, resolvedArgs);
+      toolCall.requestMeta = params._meta;
       toolCall.requestedToolName = originalName;
       toolCall.normalizedToolName = normalizedName;
       toolCall.legacyAction = originalArgs.action ?? originalArgs.operation;
@@ -870,12 +878,29 @@ async function captureMcpToolCallVisibility<Env>(
   });
 
   if (isOrgxApiTelemetryConfigured(env)) {
+    // Goes to OrgX's own ledger only. PostHog above keeps labels and timings.
+    const skipRecord = optOut || DIRECTORY_REVIEW_PROFILES.has(journey.profile ?? '');
+    const reply = matchingRecords[0] ?? records[0];
+    const record = skipRecord
+      ? null
+      : readMcpCallRecord({
+          toolName: toolCall.toolName, args: toolCall.args, context: toolCall.context,
+          requestMeta: toolCall.requestMeta,
+          response: reply, isError: status === 'error',
+        });
+    const content = skipRecord ? null : readMcpRequestContent({
+      setting: (env as { MCP_KEEP_REQUEST_CONTENT?: string }).MCP_KEEP_REQUEST_CONTENT,
+      toolName: toolCall.toolName, args: toolCall.args, response: reply,
+    });
     deliveries.push(recordDurableMcpToolInvocation({
       env,
       toolId: toolCall.toolName,
       status,
       latencyMs: observation.fullResponseMs,
-      metadata: transportMetadata,
+      metadata: record ? { ...transportMetadata, ...record.metadata } : transportMetadata,
+      conversationId: record?.conversationId ?? null,
+      model: record?.model ?? null,
+      content,
       userId: auth.userId ?? null,
       workspaceId: workspaceId ?? null,
       sourceClient: effectiveSourceClient ?? null,
