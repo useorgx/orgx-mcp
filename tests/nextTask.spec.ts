@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { firstTaskFor, withNextTask } from '../src/nextTask';
+import { firstTaskFor, withFinishStep, withNextTask } from '../src/nextTask';
 
 const task = { id: 't1', title: 'Match the totals', description: null, initiative_id: 'i1', workstream: 'Payouts', checks: ['Totals match the export'] };
 const reads = (next: unknown, allowed?: boolean) =>
@@ -39,5 +39,21 @@ describe('naming the next task', () => {
     expect(withNextTask({ data: { completed: true, next_task: 'x' } }).data).toEqual({ completed: true });
     const raw = { data: { completed: false } };
     expect(withNextTask(raw)).toBe(raw);
+  });
+});
+
+describe('a saved task update', () => {
+  const saved = (status: string) => ({ content: [{ type: 'text', text: 'Updated' }], structuredContent: { data: { id: 't1', status } } });
+
+  it('says how to finish the task while it is open', () => {
+    const result = withFinishStep(saved('todo'), 't1');
+    expect(result.structuredContent).toMatchObject({ data: { id: 't1' }, finish_with: { tool: 'orgx_complete_work_with_proof', args: { type: 'task', id: 't1' }, how: expect.stringContaining('If work remains') } });
+    expect(result.content).toHaveLength(2);
+  });
+
+  it('adds nothing to a closed task or a failed update', () => {
+    for (const status of ['done', 'cancelled']) { const closed = saved(status); expect(withFinishStep(closed, 't1')).toBe(closed); }
+    const failed = { ...saved('todo'), isError: true };
+    expect(withFinishStep(failed, 't1')).toBe(failed);
   });
 });

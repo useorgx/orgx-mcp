@@ -73,7 +73,7 @@ import { getPublicOperationContract, getPublicOperationContracts } from './publi
 import { capturePrivateOperations, separateOperationWidgetMeta, type PrivateOperation } from './operationRegistration';
 import { taskProofCompletionRequest } from './workflowCompletion';
 import { withApproval } from './workApproval';
-import { firstTaskFor, nextStepsFor, withNextTask, withNumberStep } from './nextTask';
+import { firstTaskFor, nextStepsFor, withFinishStep, withNextTask, withNumberStep } from './nextTask';
 import { executeNumberUpdate, isNumberUpdate, saveFirstNumber } from './outcomeNumber';
 import {
   WIDGET_APPROVAL_META_KEY,
@@ -8562,6 +8562,7 @@ export class OrgXMcp extends McpAgent<
           }, tool.id, effective);
         }
         const result = await implementation.handler(canonicalArgs, extra) as CallToolResult;
+        if (tool.id === 'orgx_update_work' && canonicalArgs.type === 'task' && allowed('orgx_complete_work_with_proof')) return withFinishStep(result, canonicalArgs.id);
         if (tool.id === 'orgx_open_artifact_review' && result.structuredContent) {
           const artifact = result.structuredContent.artifact as Record<string, unknown> | undefined;
           if (typeof artifact?.id === 'string') return this.withOrgx(async () => {
