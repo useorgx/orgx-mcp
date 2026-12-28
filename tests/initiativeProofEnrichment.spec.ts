@@ -85,6 +85,19 @@ describe('real worker initiative proof enrichment', () => {
     expect(peak).toBe(8);
     expect(instance.fetchEntityCollection).toHaveBeenCalledTimes(21);
   });
+  it('reads tasks but no artifacts for the signals view', async () => {
+    const instance = await worker([]);
+    const data = { agents: Array.from({ length: 18 }, (_, i) => ({ initiative_id: `initiative-${i}`, agent_id: 'engineering-agent' })) };
+    const read = async (view: string) => {
+      instance.fetchEntityCollection.mockClear();
+      await instance.maybeEnrichWithArtifactProof({ toolId: 'get_agent_status',
+        args: { view, workspace_id: 'workspace' }, data, userId: 'authenticated-user' });
+      return instance.fetchEntityCollection.mock.calls.map(([query]: [{ type: string }]) => query.type);
+    };
+    expect(await read('signals')).toEqual(['task']);
+    expect((await read('overview')).filter((type: string) => type === 'artifact')).toHaveLength(20);
+  });
+
   it('refills free proof slots behind a straggler and keeps source precedence', async () => {
     const instance = await worker([]);
     vi.useFakeTimers();

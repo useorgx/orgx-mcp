@@ -1,3 +1,22 @@
+/** The signals view returns states and counts, never artifacts. */
+export function agentSignalsOnly(toolId: string, args: Record<string, unknown>): boolean {
+  return toolId === 'get_agent_status' && args.view === 'signals';
+}
+
+/** Signals skip the artifact reads. Where a delivered artifact could change the
+ * state (work still marked active, or an agent with no task at all), say that it
+ * was not reconciled instead of reporting a state we did not check.
+ */
+export function markUnreadDeliveries(data: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(data.agents)) return data;
+  return { ...data, agents: data.agents.map((agent: unknown) => {
+    if (!agent || typeof agent !== 'object' || Array.isArray(agent)) return agent;
+    const row = agent as Record<string, unknown>;
+    const active = Array.isArray(row.active_tasks) && row.active_tasks.length > 0;
+    return active || row.status_source !== 'durable_task' ? { ...row, reconciliation_required: true } : row;
+  }) };
+}
+
 /** A small, advisory projection of the already authorized and reconciled status.
  * Keep the selection explicit. New task fields and artifact bodies stay out.
  */
