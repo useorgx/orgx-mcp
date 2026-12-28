@@ -424,7 +424,7 @@ import {
   expandConsolidatedTool,
 } from './toolDefinitions';
 import { buildToolExecuteBody } from './toolExecuteBody';
-import { projectAgentSignals } from './agentSignals';
+import { agentSignalsOnly, markUnreadDeliveries, projectAgentSignals } from './agentSignals';
 import { createWidgetAssetReader } from './widgetAssetReader';
 import { VERIFIABLE_COMPLETION_ENTITY_TYPES } from './shared/entity';
 import { FLYWHEEL_TOOL_DEFINITIONS } from './flywheelTools';
@@ -3238,6 +3238,7 @@ export class OrgXMcp extends McpAgent<
     const { workspaceId } = scope;
     const initiativeId = scope.initiativeIds[0];
     const status = toolId === 'get_agent_status';
+    const artifacts = !agentSignalsOnly(toolId, args);
     const read = (query: Parameters<OrgXMcp['fetchEntityCollection']>[0]) =>
       withOptionalReadDeadline(deadline => this.fetchEntityCollection({
         ...query, signal: AbortSignal.any([signal, deadline]),
@@ -3246,8 +3247,8 @@ export class OrgXMcp extends McpAgent<
       cancel: () => controller.abort(),
       workspaceId, initiativeId,
       tasks: status && workspaceId ? read({ type: 'task', workspaceId, limit: 100, userId }) : undefined,
-      legacy: status && workspaceId ? read({ type: 'artifact', limit: 100, userId }) : undefined,
-      direct: initiativeId ? read({
+      legacy: status && workspaceId && artifacts ? read({ type: 'artifact', limit: 100, userId }) : undefined,
+      direct: initiativeId && artifacts ? read({
         type: 'artifact', initiativeId, userId, limit: status ? 24 : 8,
         ...(!status ? { orderBy: 'updated_at', orderDirection: 'desc' as const } : {}),
       }) : undefined,
@@ -3303,7 +3304,10 @@ export class OrgXMcp extends McpAgent<
         sessionWorkspaceId: this.sessionContext?.workspaceId,
         sessionInitiativeId: this.sessionContext?.initiativeId,
       });
-      const { workspaceId, initiativeIds } = scope;
+      const { workspaceId } = scope;
+      // Signals drop every artifact, so they never wait for one.
+      const signalsOnly = agentSignalsOnly(params.toolId, params.args);
+      const initiativeIds = signalsOnly ? [] : scope.initiativeIds;
       const started = params.started;
       const workspace = started?.workspaceId === workspaceId ? started : undefined;
       // A speculative read that timed out or failed (resolved to null) must not
@@ -3346,6 +3350,7 @@ export class OrgXMcp extends McpAgent<
           return groups.flat();
         })(),
         (async () => {
+          if (signalsOnly) return [];
           if (workspaceId && params.toolId === 'get_agent_status') {
             // Legacy artifacts can lack workspace/initiative columns. Keep the
             // authenticated bounded head and exact visible-scope filter.
@@ -3385,11 +3390,12 @@ export class OrgXMcp extends McpAgent<
             : evidenceData;
         // Durable task/artifact reconciliation is the canonical final projection.
         // Widget proof is additive and must not overwrite artifact counts or IDs.
-        return enrichAgentStatusWithDurableEvidence(
+        const reconciled = enrichAgentStatusWithDurableEvidence(
           proofData,
           tasks,
           artifacts
         );
+        return signalsOnly ? markUnreadDeliveries(reconciled) : reconciled;
       }
 
       if (params.toolId === 'get_initiative_pulse') {
@@ -4088,6 +4094,7 @@ export class OrgXMcp extends McpAgent<
         // View is an MCP projection, not a change to the upstream read.
         const upstreamArgs = { ...expandedArgs };
         if (toolId === 'get_agent_status' || toolId === 'get_initiative_pulse') delete upstreamArgs.view;
+        const signalsOnly = agentSignalsOnly(toolId, effectiveArgs);
         const { endpoint, body } = this.getToolEndpoint(resolvedToolId, upstreamArgs);
         if (WIDGET_APPROVAL_SOURCE_TOOLS.has(resolvedToolId) && isWidgetTool) {
           // Ask the app for widget approval tokens; they are lifted into the
@@ -4103,6 +4110,8 @@ export class OrgXMcp extends McpAgent<
         }
 
         const batched = this.useSignedReadout(resolvedToolId, resolvedUserId);
+        // An API release that does not know this hint returns artifacts too.
+        if (batched && signalsOnly) body.evidence = 'tasks';
         if (!batched) started = this.startProofReads(toolId, effectiveArgs, resolvedUserId ?? null);
         const response = await this.callReadout(
           batched,
@@ -4237,7 +4246,6 @@ export class OrgXMcp extends McpAgent<
         // Context contributes only annotations. Keep proof authoritative and
         // never serialize two optional origin waits after a successful read.
         const input = { toolId, args: effectiveArgs, userId: resolvedUserId ?? null, data };
-        const signalsOnly = toolId === 'get_agent_status' && effectiveArgs.view === 'signals';
         const [enrichment, proof] = await Promise.all([
           signalsOnly ? { message, data } : this.maybeEnrichWithRelatedContext({ ...input, message }),
           this.maybeEnrichWithArtifactProof({ ...input, started, readout: result.readout }),

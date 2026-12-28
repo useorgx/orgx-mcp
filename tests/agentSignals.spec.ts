@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectAgentSignals } from '../src/agentSignals';
+import { markUnreadDeliveries, projectAgentSignals } from '../src/agentSignals';
 import { WORKFLOW_TOOL_ADAPTERS } from '../src/workflowTools';
 
 describe('agent status signals', () => {
@@ -34,5 +34,15 @@ describe('agent status signals', () => {
     for (const invalid of [{}, { ok: false, agents: [] }, { error: 'denied', agents: [] },
       { agents: [null] }, { agents: [{}] }, { agents: [row, row] }, { agents: [{ ...row, workspace_id: 'bad' }] },
       { agents: [row], workspace_id: 'bad' }]) expect(() => projectAgentSignals(invalid, 'w')).toThrow();
+  });
+  it('says a state was not reconciled where a delivery could change it', () => {
+    const agents = [
+      { agent_id: 'active', status: 'running', status_source: 'durable_task', active_tasks: [{ id: 't' }], reconciliation_required: false },
+      { agent_id: 'held', status: 'blocked', status_source: 'durable_task', active_tasks: [], reconciliation_required: false },
+      { agent_id: 'none', status: 'idle', status_source: 'agent_record', active_tasks: [], reconciliation_required: false },
+    ];
+    const marked = projectAgentSignals(markUnreadDeliveries({ agents }), null).agents;
+    expect(marked.map(a => [a.agent_id, a.reconciliation_required]))
+      .toEqual([['active', true], ['held', false], ['none', true]]);
   });
 });
