@@ -16087,12 +16087,9 @@ Steps:
 const sseHandler = OrgXMcp.serveSSE('/sse');
 const httpHandler = OrgXMcp.serve('/mcp');
 
-/**
- * Hint newly created OrgXMcp Durable Objects into Western Europe (`weur`)
- * next to the European OrgX API origin (`useorgx.com`), cutting ~600ms of
- * transatlantic RTT from every tool API call without changing DO IDs.
- */
-function withWeurMcpObject(env: Env): Env {
+// Prefer Eastern North America for new sessions, near the Ashburn origin.
+// Cloudflare treats this as a hint on first use. Existing IDs stay in place.
+function withMcpPlacementHint(env: Env): Env {
   const ns = (env as Env & { MCP_OBJECT?: DurableObjectNamespace })?.MCP_OBJECT;
   if (!ns || typeof ns !== 'object') return env;
   const hinted = new Proxy(ns, {
@@ -16101,7 +16098,7 @@ function withWeurMcpObject(env: Env): Env {
         return (
           id: DurableObjectId,
           options?: DurableObjectNamespaceGetDurableObjectOptions
-        ) => target.get(id, { locationHint: 'weur', ...options });
+        ) => target.get(id, { locationHint: 'enam', ...options });
       }
       const value = Reflect.get(target, prop, receiver);
       return typeof value === 'function' ? value.bind(target) : value;
@@ -16137,7 +16134,7 @@ const rateLimitedHttpHandler = {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
     }
 
-    const hintedEnv = withWeurMcpObject(env);
+    const hintedEnv = withMcpPlacementHint(env);
     try {
       const response = await httpHandler.fetch(request, hintedEnv, ctx);
       return withCorsAndHeaders(response, rateLimit.headers, request);
@@ -16225,7 +16222,7 @@ const rateLimitedSseHandler = {
         headers: cloned.headers,
         body: cloned.body,
       });
-      const hintedEnv = withWeurMcpObject(env);
+      const hintedEnv = withMcpPlacementHint(env);
       try {
         const response = await httpHandler.fetch(httpReq, hintedEnv, ctx);
         return withCorsAndHeaders(response, rateLimit.headers, httpReq);
@@ -16244,7 +16241,7 @@ const rateLimitedSseHandler = {
     }
 
     // GET /sse → SSE transport (default behavior)
-    const resp = await sseHandler.fetch(request, withWeurMcpObject(env), ctx);
+    const resp = await sseHandler.fetch(request, withMcpPlacementHint(env), ctx);
     return withCorsAndHeaders(
       withSseKeepAlive(resp),
       rateLimit.headers,
