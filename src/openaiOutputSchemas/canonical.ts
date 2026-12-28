@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { finishStepSchema, nextTaskSchema } from '../nextTask';
+import { finishStepSchema, launchStartSchema, nextTaskSchema } from '../nextTask';
 import { numberStepSchema } from '../outcomeNumber';
 import { recommendationContextCall } from '../recommendationContext';
 
@@ -366,6 +366,7 @@ export const CANONICAL_OUTPUT_SCHEMAS = {
         .optional(),
       stream_dispatch: resourceSchema.optional(),
       initiative_activation: resourceSchema.optional(),
+      launch_start: launchStartSchema.optional(),
       initiative_conductor_event: resourceSchema.optional(),
       forced_completion: z.union([z.boolean(), resourceSchema]).optional(),
       proof_verification: resourceSchema.optional(),
