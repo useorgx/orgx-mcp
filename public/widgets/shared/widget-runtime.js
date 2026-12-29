@@ -1186,18 +1186,14 @@
     }
 
     var hostOpen;
-    // A widget may render from ChatGPT globals before the SDK
-    // handshake finishes. Do not queue its clicks behind that handshake.
-    if (activeProtocol === 'chatgpt' || !bridge || !bridge.connected) {
-      if (global.openai && typeof global.openai.openExternal === 'function') {
-        // ChatGPT's compatibility bridge takes href; MCP Apps app.openLink
-        // takes url. Keep those host contracts separate.
-        hostOpen = function () { return global.openai.openExternal({ href: url }); };
-      } else if (activeProtocol === 'mcp-apps-sdk') {
-        return browserFallback();
-      }
+    // ChatGPT handles external navigation within the user's click, including
+    // after MCP Apps connects. Its native API takes href, while openLink takes url.
+    if (typeof global.openai?.openExternal === 'function') {
+      hostOpen = function () { return global.openai.openExternal({ href: url }); };
+    } else if (activeProtocol === 'chatgpt' ||
+        (activeProtocol === 'mcp-apps-sdk' && (!bridge || !bridge.connected))) {
+      return browserFallback();
     }
-    if (!hostOpen && activeProtocol === 'chatgpt') return browserFallback();
     if (!hostOpen) hostOpen = function () {
       return getBridge(activeProtocol === 'mcp-apps-sdk').openLink(url);
     };
