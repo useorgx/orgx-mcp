@@ -9,6 +9,7 @@ import {
   buildAcceptanceBinding,
   normalizeDispatchContract,
 } from '../src/dispatchContract';
+import { resolveToolProfile } from '../src/toolProfiles';
 import { buildOrgxSpawnForwardArgs, validateSpawnContract } from '../src/spawnContract';
 import { backendSupportsBoundedTextSpawn, checkAutonomousSpawnSupport } from '../src/autonomousDispatch';
 
@@ -17,9 +18,9 @@ const NOW = new Date('2026-12-11T12:00:00Z');
 const TASK_ID = '11111111-1111-4111-8111-111111111111';
 const KEY = 'bounded-profile:task:1';
 const invalidProfiles = [null, false, true, 1, '', 'read_only', 'bounded_text_only ', {}, []];
-const dispatchTools = [
+const publicDispatchTools = [
   ...CONTRACT_TOOL_DEFINITIONS.filter((tool) => ['orgx_spawn', 'delegate_agent_task'].includes(tool.id)),
-  ...CHATGPT_TOOL_DEFINITIONS.filter((tool) => ['spawn_agent_task', 'handoff_task'].includes(tool.id)),
+  ...CHATGPT_TOOL_DEFINITIONS.filter((tool) => tool.id === 'handoff_task'),
   getWorkflowToolContract('orgx_start_agent_task')!,
   getWorkflowToolContract('orgx_handoff_task')!,
 ];
@@ -39,12 +40,20 @@ async function bind(args: Record<string, unknown>) {
 }
 
 describe('bounded execution profile exposure', () => {
-  it.each(dispatchTools)('advertises only the optional restrictive profile on $id', (tool) => {
+  it.each(publicDispatchTools)('does not offer the load-test profile on $id, and refuses it when sent', (tool) => {
+    expect(tool.inputSchema).not.toHaveProperty('execution_profile');
+    const sent = z.object(tool.inputSchema!).strict().safeParse({ execution_profile: PROFILE });
+    expect(JSON.stringify(sent.error?.issues)).toContain('execution_profile');
+  });
+
+  it('keeps only the exact profile on the legacy spawn tool, listed only for the legacy profile', () => {
+    const tool = CHATGPT_TOOL_DEFINITIONS.find((entry) => entry.id === 'spawn_agent_task')!;
     const field = (tool.inputSchema as Record<string, z.ZodTypeAny>).execution_profile;
-    expect(field, `${tool.id} must expose the existing app profile`).toBeDefined();
     expect(field.parse(PROFILE)).toBe(PROFILE);
     expect(field.parse(undefined)).toBeUndefined();
     for (const value of invalidProfiles) expect(field.safeParse(value).success).toBe(false);
+    expect(resolveToolProfile(undefined).tools!.has('spawn_agent_task')).toBe(false);
+    expect(resolveToolProfile('legacy').tools!.has('spawn_agent_task')).toBe(true);
   });
 
   it.each(invalidProfiles.map((value) => ({ value })))('refuses an invalid profile in direct contract normalization: $value', ({ value }) => {
@@ -54,14 +63,13 @@ describe('bounded execution profile exposure', () => {
     });
   });
 
-  it('keeps the named start profile through actual schema, canonical mapping, binding and app forwarding', async () => {
+  it('carries a named start through actual schema, canonical mapping, binding and app forwarding', async () => {
     const tool = getWorkflowToolContract('orgx_start_agent_task')!;
     const parsed = z.object(tool.inputSchema).strict().parse({
       task_id: TASK_ID,
       agent_type: 'engineering',
       instructions: 'Return a short private text response.',
       runtime: 'cloud_openai',
-      execution_profile: PROFILE,
       provider: 'openai',
       model_tier: 'standard',
       max_cost_usd: 1,
@@ -80,7 +88,6 @@ describe('bounded execution profile exposure', () => {
       task_id: TASK_ID,
       agent: 'engineering-agent',
       task: 'Return a short private text response.',
-      execution_profile: PROFILE,
       execution_target: 'cloud',
       sdk_backend: 'openai',
       provider: 'openai',
@@ -109,21 +116,6 @@ describe('bounded execution profile exposure', () => {
     });
     expect(buildOrgxSpawnForwardArgs('spawn_agent_task', await bind(parsed))).toEqual({
       ...parsed, effects: { allowed: [], approval_required: [] },
-    });
-  });
-
-  it('preserves the profile when an existing task is handed off through the named route', async () => {
-    const tool = getWorkflowToolContract('orgx_handoff_task')!;
-    const parsed = z.object(tool.inputSchema).strict().parse({
-      task_id: TASK_ID, agent_type: 'engineering', instructions: 'Continue the private text response.',
-      runtime: 'cloud_openai', execution_profile: PROFILE, max_cost_usd: 1, idempotency_key: KEY,
-    });
-    const canonical = tool.toCanonicalArgs(parsed);
-    expect(validateSpawnContract(String(canonical.action), canonical)).toEqual({ ok: true });
-    expect(buildOrgxSpawnForwardArgs('handoff_task', await bind(canonical))).toEqual({
-      task_id: TASK_ID, agent: 'engineering-agent', note: 'Continue the private text response.',
-      execution_profile: PROFILE, execution_target: 'cloud', sdk_backend: 'openai', max_cost_usd: 1,
-      idempotency_key: KEY,
     });
   });
 
