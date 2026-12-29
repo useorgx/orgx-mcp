@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="shared/tokens.css" />
   <link rel="stylesheet" href="shared/interaction-kit.css" />
   <link rel="stylesheet" href="shared/widget-foundation.css" />
+  <link rel="stylesheet" href="shared/disclosure.css" />
   <link rel="stylesheet" href="shared/components/domain-accent.css" />
   <script src="shared/kit/ox-elements-core.js"></script>
   <script src="shared/kit/ox-elements-footer.js"></script>
@@ -17,6 +18,7 @@
   <script src="shared/widget-runtime.js"></script>
   <script src="shared/widget-state.js"></script>
   <script src="shared/interaction-kit.js"></script>
+  <script src="shared/disclosure.js"></script>
   <script src="shared/components/domain-accent.js"></script>
   <script src="shared/components/liveness-indicator.js"></script>
   <script src="shared/live-machine.js"></script>
@@ -639,7 +641,7 @@
         reviewFromArtifacts: status === 'review' && baseStatus !== 'review',
         tone: getStatusTone(status),
         statusLabel: getStatusLabel(status),
-        currentTask: currentTask || (status === 'idle' || status === 'done' ? 'No active task right now' : stateMeta.state === 'stale' ? 'Last execution needs a refresh' : 'Tracking background execution'),
+        currentTask: window.OrgXDisclosure.headline(currentTask, 90) || (status === 'idle' || status === 'done' ? 'No active task right now' : stateMeta.state === 'stale' ? 'Last execution needs a refresh' : 'Tracking background execution'),
         currentMeta: firstString([raw.eta, raw.time_remaining]) || '',
         progress: progress,
         blockers: blockers,
@@ -787,7 +789,7 @@
       });
     }
 
-    // Human time for a stall: "No heartbeat for 2h", "for 4d", never "106h".
+    // Human time for a stall: "No update for 2h", "for 4d", never "106h".
     function humanDuration(minutes) {
       if (!(minutes >= 1)) return 'under a minute';
       if (minutes < 60) return Math.round(minutes) + 'm';
@@ -799,7 +801,7 @@
     function stallReason(agent) {
       var minutes = typeof agent.stalledMinutes === 'number' ? agent.stalledMinutes
         : agent.lastHeartbeatAt ? (Date.now() - Date.parse(agent.lastHeartbeatAt)) / 60000 : NaN;
-      return isFinite(minutes) ? 'No heartbeat for ' + humanDuration(minutes) : 'No recent heartbeat';
+      return isFinite(minutes) ? 'No update for ' + humanDuration(minutes) : 'No recent update';
     }
 
     var ATTENTION_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.4" r="1.1" fill="currentColor" stroke="none"/></svg>';
@@ -812,11 +814,11 @@
       var tone = isBlocked ? 'blocked' : 'review';
       var body;
       if (isStalled) {
-        body = stallReason(agent) + (agent.runId
-          ? '. OrgX paused the run; resuming picks up where it stopped.'
-          : '. Its status here may be out of date; check the run in OrgX.');
+        body = agent.runId
+          ? 'OrgX paused this run. Resuming picks up where it stopped.'
+          : 'Its status here may be out of date. Check the run in OrgX.';
       } else if (isBlocked) {
-        body = String(agent.blockers[0] || 'A decision is holding this work.');
+        body = window.OrgXDisclosure.lead(agent.blockers[0], 160) || 'A decision is holding this work.';
       } else {
         body = String((agent.artifacts.find(artifactNeedsReview) || {}).title || 'An artifact is ready for review.');
       }
@@ -917,12 +919,13 @@
 
     function renderCommandDetails(agent, isOpen) {
       // The first blocker is already the attention box above; list the rest.
-      var blockerRows = agent.blockers.slice(agent.status === 'blocked' ? 1 : 0).map(function (blocker) {
+      var shownWhole = agent.status === 'blocked' && !window.OrgXDisclosure.hasMore(agent.blockers[0], window.OrgXDisclosure.lead(agent.blockers[0], 160));
+      var blockerRows = agent.blockers.slice(shownWhole ? 1 : 0).map(function (blocker) {
         return { title: String(blocker), status: 'blocked', chip: taskChipHtml('blocked') };
       });
       var taskRows = agent.tasks.map(function (task) {
         var status = taskStatusUnder(agent, task.status);
-        return { title: task.title, status: status, chip: taskChipHtml(status), why: taskReason(agent, task, status) };
+        return { title: window.OrgXDisclosure.headline(task.title, 110), status: status, chip: taskChipHtml(status), why: window.OrgXDisclosure.lead(taskReason(agent, task, status), 200) };
       });
       var completedRows = agent.completedTasks.map(function (task) {
         return { title: task.title, status: 'done', chip: taskChipHtml('done') };
@@ -940,7 +943,8 @@
 
       return (
         '<div class="command-details" id="agent-work-details"' + (isOpen ? '' : ' hidden') + '>' +
-          renderCommandDetailGroup('More blockers', blockerRows) +
+          (isOverviewReadout ? '<p class="command-meta agent-readout-note">Showing a few recent tasks for each agent. Open OrgX for all of them.</p>' : '') +
+          renderCommandDetailGroup(shownWhole ? 'More blockers' : 'Blockers', blockerRows) +
           renderCommandDetailGroup('Tasks', taskRows) +
           renderCommandDetailGroup('Completed recently', completedRows) +
           renderCommandDetailGroup('Artifacts', artifactRows) +
@@ -1085,14 +1089,9 @@
       var stateNote = stateMeta && stateMeta.state !== 'in_progress' && stateMeta.state !== 'completed' && stateMeta.state !== 'stale' && agent.status !== 'blocked' && agent.status !== 'stalled'
         ? '<div class="command-state-note" data-state="' + escapeHtml(stateMeta.state) + '"><strong>' + escapeHtml(stateMeta.label) + '</strong> · ' + escapeHtml(stateMeta.description) + '</div>'
         : '';
-      var lastDone = agent.completedTasks[0] ? agent.completedTasks[0].title : '';
-      var title = isDone ? (lastDone ? 'Last finished: ' + lastDone : 'No active task right now') : agent.currentTask;
 
       return (
         '<section class="agent-command-panel" id="agent-command-panel" aria-label="' + escapeHtml(agent.name) + ' agent details">' +
-          '<div class="command-focus-header">' + renderAgentCard(agent, 'inline') +
-            '<span class="command-who"><b>' + escapeHtml(agent.name) + '</b>' + escapeHtml(isDone ? 'is caught up' : agent.status === 'stalled' ? 'stopped on' : agent.status === 'blocked' ? 'is blocked on' : agent.status === 'review' ? 'needs your review on' : agent.status === 'queued' ? 'is up next on' : 'is working on') + '</span></div>' +
-          '<div class="command-focus-title">' + escapeHtml(title) + '</div>' +
           progress +
           (counts.length ? '<div class="command-meta">' + counts.join(' · ') + '</div>' : '') +
           renderAttention(agent) +
@@ -1154,7 +1153,6 @@
 
       var html = '<div class="agent-command-shell ox-surface animate-in" data-edge="' + (needsAttention ? 'amber' : 'teal') + '">';
       html += attentionLine(needsAttention, moving, completed, queuedCount);
-      if (isOverviewReadout) html += '<p class="command-meta agent-readout-note">Showing a few recent tasks for each agent. Open OrgX for all of them.</p>';
       if (activeAgents.length) {
         html += '<ul class="agent-switcher-list" aria-label="Active agents">';
         activeAgents.forEach(function (agent) {

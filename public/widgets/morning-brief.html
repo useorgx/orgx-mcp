@@ -9,12 +9,14 @@
   <link rel="stylesheet" href="shared/tokens.css" />
   <link rel="stylesheet" href="shared/interaction-kit.css" />
   <link rel="stylesheet" href="shared/widget-foundation.css" />
+  <link rel="stylesheet" href="shared/disclosure.css" />
   <script src="shared/kit/ox-elements-core.js"></script>
   <script src="shared/kit/ox-elements-footer.js"></script>
   <script src="shared/kit/ox-elements-avatar.js"></script>
   <script src="shared/agent-identity.js"></script>
   <script src="shared/orgx-icons.js"></script>
   <script src="shared/interaction-kit.js"></script>
+  <script src="shared/disclosure.js"></script>
   <script src="shared/mcp-apps-sdk.umd.js"></script>
   <script src="shared/widget-runtime.js"></script>
   <style>
@@ -842,8 +844,8 @@
           title: `${pluralize(reviewItems.length, 'artifact')} need${reviewItems.length === 1 ? 's' : ''} your review`,
           detail:
             compactList(
-              reviewItems.map((item) => item.name || item.title || 'Review item'),
-              2
+              reviewItems.map((item) => window.OrgXDisclosure.headline(item.name || item.title || 'Review item', 60)),
+              1
             ) || 'Agent output is waiting for an operator call.',
           cta: 'Review',
           url: reviewActionUrl,
@@ -856,7 +858,7 @@
           tone: 'review',
           icon: 'decision',
           title: `${decisionsExact ? '' : 'About '}${pluralize(pendingDecisions, 'decision')} ${scopePhrase ? scopePhrase + ' ' : ''}need${pendingDecisions === 1 ? 's' : ''} you`,
-          detail: decisionsExact ? 'Decide them before the next autonomous run starts' : 'Count may include duplicates',
+          detail: decisionsExact ? '' : 'Count may include duplicates',
           cta: 'Decide',
           url: window.OrgXLinks.decisions(),
           section: 'attention',
@@ -867,11 +869,11 @@
           tone: 'attention',
           icon: blockedWork > 0 ? 'blocked' : 'needs-you',
           title: blockedWork > 0
-            ? `${pluralize(blockedWork, 'blocked workstream')} need${blockedWork === 1 ? 's' : ''} clearing`
+            ? `${pluralize(blockedWork, 'blocked item')} need${blockedWork === 1 ? 's' : ''} clearing`
             : `${pluralize(exceptions.length, 'exception')} need${exceptions.length === 1 ? 's' : ''} a look`,
           detail: blockedWork > 0 && exceptions.length
             ? `and ${pluralize(exceptions.length, 'guardrail exception')} in the latest session`
-            : blockedWork > 0 ? 'From the latest workspace pulse' : 'From the latest autonomous session',
+            : '',
           cta: 'See why',
           url: null,
           section: 'attention',
@@ -1019,8 +1021,9 @@
         .map((priority) => {
           const agentKey = agentFor(priority.agent_name, priority.domain);
           const full = String(priority.title || 'Priority item').replace(/\s+/g, ' ').trim();
-          const head = splitHeadline(full).headline;
-          const reason = String(priority.reason || '').trim();
+          const head = window.OrgXDisclosure.headline(full, 90);
+          // The same reason on every row says nothing about this one.
+          const reason = brief.priorities.filter((other) => other.reason === priority.reason).length > 1 ? '' : window.OrgXDisclosure.lead(priority.reason, 110);
           return `
             <div class="priority-row" role="listitem">
               <div class="priority-who">${avatarHtml(agentKey, agentKey ? '' : (priority.agent_name || 'OrgX'), 'inline', { task: head })}</div>
@@ -1196,7 +1199,7 @@
 
             <div class="brief-digest">
               ${brief.partialNotice ? `<p class="brief-partial" role="status"><span class="ev-dot" aria-hidden="true"></span><span><b>Partial brief.</b> ${escapeHtml(brief.partialNotice)}</span></p>` : ''}
-              ${brief.summary ? `<p class="brief-summary">${escapeHtml(brief.summary)}</p>` : ''}
+              ${brief.summary && !(brief.actions.length && /^\d/.test(brief.summary)) ? `<p class="brief-summary">${escapeHtml(brief.summary)}</p>` : ''}
               ${
                 brief.actions.length
                   ? `
@@ -1213,7 +1216,7 @@
                               <span class="act-icon" aria-hidden="true">${oxIcon(action.icon, 18)}</span>
                               <span class="app-action-card-body">
                                 <span class="app-action-card-title">${escapeHtml(action.title)}</span>
-                                <span class="app-action-card-detail">${escapeHtml(action.detail)}</span>
+                                ${action.detail ? `<span class="app-action-card-detail">${escapeHtml(action.detail)}</span>` : ''}
                               </span>
                               <span class="app-action-card-cta"><span class="cta-label">${escapeHtml(action.cta)}</span>${oxIcon(action.url ? 'open-external' : 'expand', 14)}</span>
                             </a>

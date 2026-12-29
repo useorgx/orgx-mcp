@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="shared/kit/ox-tokens.css" />
   <link rel="stylesheet" href="shared/interaction-kit.css" />
   <link rel="stylesheet" href="shared/widget-foundation.css" />
+  <link rel="stylesheet" href="shared/disclosure.css" />
   <script src="shared/kit/ox-elements-core.js"></script>
   <script src="shared/kit/ox-elements-footer.js"></script>
   <script src="shared/kit/ox-elements-avatar.js"></script>
@@ -16,6 +17,7 @@
   <script src="shared/mcp-apps-sdk.umd.js"></script>
   <script src="shared/widget-runtime.js"></script>
   <script src="shared/interaction-kit.js"></script>
+  <script src="shared/disclosure.js"></script>
   <script src="shared/live-machine.js"></script>
   <script src="shared/live-store.js"></script>
   <script src="shared/live-panel.js"></script>
@@ -156,19 +158,32 @@
 
     .ec-title {
       margin: 0;
-      font-size: 19px;
-      font-weight: 700;
-      line-height: 1.2;
-      letter-spacing: -0.025em;
-      text-wrap: balance;
+      font-size: 17px;
+      font-weight: 650;
+      line-height: 1.3;
+      letter-spacing: -0.015em;
+      text-wrap: pretty;
+      overflow-wrap: anywhere;
     }
 
     .ec-summary {
-      margin: -6px 0 0;
+      margin: -8px 0 0;
       font-size: 13.5px;
       line-height: 1.5;
       color: var(--ox-text-2);
     }
+
+    .ec-concern {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ox-text);
+    }
+
+    .ec-concern svg { width: 15px; height: 15px; flex: none; color: var(--ox-warning); }
 
     .ec-dim-wrap {
       display: flex;
@@ -342,7 +357,6 @@
       .ec-bd { padding: 10px 14px 14px; }
       .ec::after { left: 14px; right: 14px; }
       .ec-strip { padding-left: 14px; }
-      .ec-title { font-size: 18px; }
     }
   </style>
   <link rel="stylesheet" href="shared/widget-theme.css" />
@@ -668,10 +682,10 @@
         return '<ox-footer variant="confirms-in-orgx" state="needs-you" heading="Needs your ruling"' +
           ' detail="approve or reject" primary-label="Decide in OrgX' + link + '"></ox-footer>';
       }
-      // Relative age first ("Updated 3d ago"), the exact local time under it.
+      // When this card was read. When the work itself changed is in Details.
       var asOf = view.liveAsOf || view.chatAsOf;
       return '<ox-footer variant="reads" state="fresh" heading="' +
-        escapeHtml(asOf ? 'Updated ' + window.OrgXTime.relative(asOf, { inline: true }) : 'From this request') + '"' +
+        escapeHtml(asOf ? 'Checked ' + window.OrgXTime.relative(asOf, { inline: true }) : 'From this request') + '"' +
         ' detail="' + escapeHtml(asOf ? hhmm(asOf) : '') + '"' +
         (url ? ' action-label="Open in OrgX' + link + '"' : ' action-label=""') + '></ox-footer>';
     };
@@ -702,7 +716,8 @@
         return;
       }
       var url = typeof card.url === 'string' ? card.url : '';
-      var facts = asArray(card.facts);
+      // An unknown is the assistant's to know; on the card it is only noise.
+      var facts = asArray(card.facts).filter(function (fact) { return fact && fact.value && fact.value !== 'Not provided'; });
       var related = asArray(card.related);
       var proof = card.proof && typeof card.proof === 'object' ? card.proof : null;
       // Stored cards from older workers inferred acceptance from a lifecycle or count.
@@ -726,7 +741,7 @@
       var edge = view.strip === 'degraded' ? 'mute' : chip ? chip.edge : 'mute';
       var asOf = view.liveAsOf || view.chatAsOf;
 
-      var factsHtml = facts.length
+      var factsHtml = function (facts) { return facts.length
         ? '<dl class="ec-facts">' + facts.map(function (fact) {
             // Owners always get a face: an agent's headshot and hover card, the
             // OrgX mark for system owners, initials for a person.
@@ -735,7 +750,7 @@
               : '';
             return '<div><dt>' + escapeHtml(fact.label) + '</dt><dd>' + owner + escapeHtml(factValue(fact.value)) + '</dd></div>';
           }).join('') + '</dl>'
-        : '';
+        : ''; };
 
       var proofHtml = proof
         ? '<section class="ec-section ec-proof" aria-label="Proof record">' +
@@ -743,7 +758,7 @@
           // The verdict chip only speaks when it says something the status does not.
           (verdict === 'verifying' && chip && chip.state === VERDICT[verdict].state ? '<span class="ec-verdict" data-verdict="' + escapeHtml(verdict) + '" hidden></span>' : '<ox-state-chip class="ec-verdict" data-verdict="' + escapeHtml(verdict) + '"' +
           attrs({ state: VERDICT[verdict].state, label: VERDICT[verdict].label, reserve: 'verifying needs_you succeeded' }) + '></ox-state-chip>') + '</div>' +
-          countsHtml(proofRows.filter(isCount)) +
+          countsHtml(proofRows.filter(function (row) { return isCount(row) && row.label !== 'Open blockers'; })) +
           (proofRows.some(function (row) { return !isCount(row); }) ? '<div role="list">' : '<div>') +
           proofRows.filter(function (row) { return !isCount(row); }).map(function (row) {
             return '<ox-receipt-row' + attrs({
@@ -767,6 +782,22 @@
           '</ul></section>'
         : '';
 
+      // First the name, one sentence and what needs a person. Everything else
+      // on the record is one tap down, in place.
+      var D = window.OrgXDisclosure;
+      var title = D.headline(card.title, 110);
+      var lead = card.summary ? D.lead(card.summary, card.type === 'decision' ? 240 : 150) : '';
+      var brief = (D.hasMore(card.title, title) ? '<div class="ox-more__text">' + D.full(card.title) + '</div>' : '') +
+        (card.summary && D.hasMore(card.summary, lead) ? '<div class="ox-more__text">' + D.full(card.summary) + '</div>' : '');
+      var concerns = proofRows.filter(function (row) {
+        return (row.label === 'Open blockers' && Number(row.value) > 0) || (row.label === 'Evaluation' && proofStatus(row, verdict) === 'fail');
+      }).map(function (row) {
+        return row.label === 'Evaluation' ? 'Did not pass its check' : row.value + (row.value === '1' ? ' open blocker' : ' open blockers');
+      });
+      var hint = proofRows.filter(function (row) { return isCount(row) && row.label !== 'Open blockers'; }).map(function (row) {
+        return row.value + ' ' + String(row.label).toLowerCase().replace(row.value === '1' ? /s$/ : /$^/, '');
+      }).slice(0, 2).join(', ');
+
       content.innerHTML =
         '<article class="ec ox-surface" data-edge="' + edge + '" data-waiting="' + (view.ruling === 'waiting') + '" aria-label="OrgX ' + escapeHtml(humanize(card.type)) + '">' +
         stripHtml() +
@@ -777,9 +808,11 @@
           : '') +
         '</div>' +
         '<div class="ec-bd"><div class="ec-dim-wrap ec-body-dim">' +
-        '<h1 class="ec-title">' + escapeHtml(card.title) + '</h1>' +
-        (card.summary ? '<p class="ec-summary">' + escapeHtml(card.summary) + '</p>' : '') +
-        factsHtml + proofHtml + relatedHtml +
+        '<h1 class="ec-title">' + escapeHtml(title) + '</h1>' +
+        (lead ? '<p class="ec-summary">' + escapeHtml(lead) + '</p>' : '') +
+        (concerns.length ? '<p class="ec-concern">' + ICON.alert + '<span>' + escapeHtml(concerns.join(' · ')) + '</span></p>' : '') +
+        factsHtml(facts.filter(function (fact) { return fact.label !== 'Updated'; })) +
+        D.more({ id: 'record', label: 'Details', hint: hint, body: brief + factsHtml(facts.filter(function (fact) { return fact.label === 'Updated'; })) + proofHtml + relatedHtml }) +
         '</div>' +
         (view.ruling === 'waiting' && url
           ? '<button type="button" class="ec-again" data-action="open">Open in OrgX again ' + ICON.ext + '</button>'

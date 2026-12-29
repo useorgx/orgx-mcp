@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="shared/kit/ox-tokens.css" />
   <link rel="stylesheet" href="shared/interaction-kit.css" />
   <link rel="stylesheet" href="shared/widget-foundation.css" />
+  <link rel="stylesheet" href="shared/disclosure.css" />
   <script src="shared/kit/ox-elements-core.js"></script>
   <script src="shared/kit/ox-elements-footer.js"></script>
   <script src="shared/kit/ox-elements-avatar.js"></script>
@@ -16,6 +17,7 @@
   <script src="shared/mcp-apps-sdk.umd.js"></script>
   <script src="shared/widget-runtime.js"></script>
   <script src="shared/widget-state.js"></script>
+  <script src="shared/disclosure.js"></script>
   <script src="shared/interaction-kit.js"></script>
   <script src="shared/live-machine.js"></script>
   <script src="shared/live-store.js"></script>
@@ -56,27 +58,22 @@
     .wcard[data-edge="amber"] { --edge-rgb: 251, 191, 36; }
     .wcard[data-edge="teal"] { --edge-rgb: 0, 201, 167; }
     .wcard[data-edge="red"] { --edge-rgb: 244, 63, 94; }
-    .hd { display: flex; align-items: center; gap: 10px; padding: 14px 18px 0; min-width: 0; }
-    .hd > .ox-icon { color: var(--ox-text-muted); }
-    .hd[data-tone="teal"] > .ox-icon { color: var(--ox-teal); }
-    .hd[data-tone="amber"] > .ox-icon { color: var(--ox-warning); }
-    .hd[data-tone="red"] > .ox-icon { color: var(--ox-danger); }
-    .kind { font-size: 13px; font-weight: 650; line-height: 1.2; color: var(--ox-text-2); white-space: nowrap; }
-    .src {
-      display: inline-flex; align-items: center; gap: 5px;
-      min-width: 0; font-size: 12.5px; color: var(--ox-text-muted);
-      white-space: nowrap; overflow: hidden;
-    }
-    .src .ox-icon { color: var(--ox-text-muted); }
-    .src b { color: var(--ox-text-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+    .src { margin: 0; font-size: 13px; line-height: 1.4; color: var(--ox-text-muted); overflow-wrap: anywhere; }
     .sp { flex: 1; }
     .who2 { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 12.5px; color: var(--ox-text-muted); white-space: nowrap; }
     .who2 b { color: var(--ox-text-2); font-weight: 600; }
-    .bd { padding: 12px 18px 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .lead { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+    .lead > .who2 { padding-top: 1px; }
+    .lead-icon { flex: none; padding-top: 1px; color: var(--ox-text-muted); }
+    .lead-icon[data-tone="teal"] { color: var(--ox-teal); }
+    .lead-icon[data-tone="amber"] { color: var(--ox-warning); }
+    .lead-icon[data-tone="red"] { color: var(--ox-danger); }
+    .lead-copy { min-width: 0; display: grid; gap: 3px; }
+    .bd { padding: 16px 18px 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
     .pk-q {
-      margin: 0; font-size: 20px; font-weight: 700; line-height: 1.18;
-      letter-spacing: -.025em; color: var(--ox-text);
-      text-wrap: balance; overflow-wrap: anywhere;
+      margin: 0; font-size: 16px; font-weight: 650; line-height: 1.3;
+      letter-spacing: -.012em; color: var(--ox-text);
+      text-wrap: pretty; overflow-wrap: anywhere;
     }
     .status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 22px; }
     .meta { font-size: 12.5px; line-height: 1.3; color: var(--ox-text-muted); font-variant-numeric: tabular-nums; }
@@ -159,9 +156,7 @@
     .empty span { font-size: 13px; line-height: 1.45; color: var(--ox-text-muted); }
 
     @media (max-width: 480px) {
-      .hd { flex-wrap: wrap; row-gap: 6px; padding: 12px 14px 0; }
-      .bd { padding: 10px 14px 12px; }
-      .pk-q { font-size: 18px; }
+      .bd { padding: 14px 14px 10px; }
       .cap-row .meta { margin-left: 0; flex-basis: 100%; }
     }
   </style>
@@ -170,11 +165,10 @@
 <body>
   <div class="container" id="content">
     <article class="wcard ox-surface" aria-busy="true" aria-label="Loading dispatch receipt">
-      <div class="hd"><span class="sk" style="width:40%"></span></div>
       <div class="bd">
-        <span class="sk" style="width:78%;height:22px"></span>
-        <span class="sk" style="width:30%"></span>
-        <span class="sk" style="width:100%;height:44px"></span>
+        <span class="sk" style="width:72%;height:18px"></span>
+        <span class="sk" style="width:34%"></span>
+        <span class="sk" style="width:18%"></span>
       </div>
       <ox-footer variant="reads" state="loading"></ox-footer>
     </article>
@@ -388,7 +382,7 @@
         : null;
       const runId = resolveRunId(payload);
       if (payload.title && payload.agent_name && (payload.workspace_name || payload.id || payload.task_id || payload.run_id)) {
-        return { ...payload, action, dispatched, estimate, run_id: runId, agent_ready: true, workspace_ready: !!payload.workspace_name, domain_ready: !!payload.domain, initiative_name: payload.initiative_name || null };
+        return { ...payload, title: payload.task_title || payload.title, brief: payload.brief || payload.task_summary || payload.task || null, action, dispatched, estimate, run_id: runId, agent_ready: true, workspace_ready: !!payload.workspace_name, domain_ready: !!payload.domain, initiative_name: payload.initiative_name || null };
       }
       var inferredAgentName = payload.agent_name || inferAgentName(payload);
       var inferredDomain = payload.domain || inferDomain(payload);
@@ -398,7 +392,8 @@
         return {
           id: payload.entity.id || payload.id || payload.task_id || payload.run_id || null,
           type: payload.entity.type || payload.type || 'task',
-          title: payload.entity.title || payload.title || payload.task_summary || payload.task_title || 'Work started',
+          title: payload.task_title || payload.entity.title || payload.title || payload.task_summary || 'Work started',
+          brief: payload.task_summary || payload.task || payload.entity.description || null,
           agent_name: inferredAgentName || payload.entity.agent_name || null,
           domain: inferredDomain,
           workspace_name: workspaceName,
@@ -423,12 +418,13 @@
         id: payload.run_id || payload.task_id || null,
         type: payload.spawned_run_id ? 'handoff' : 'task',
         title:
+          payload.task_title ||
           payload.title ||
           payload.task_summary ||
-          payload.task_title ||
           payload.task ||
           payload.message ||
           (dispatched ? 'Work started' : 'Not started yet'),
+        brief: payload.task_summary || payload.task || null,
         agent_name: inferredAgentName,
         domain: inferredDomain,
         workspace_name: workspaceName,
@@ -670,7 +666,7 @@
       if (age === 'Sync time unavailable') age = null;
       switch (state) {
         case 'completed':
-          view = { chip: 'succeeded', edge: 'teal', footer: { variant: 'queues-work', state: 'done', heading: heading || 'Done', detail: detail || 'Execution complete', action: 'View result ↗' } };
+          view = { chip: 'succeeded', edge: 'teal', footer: { variant: 'queues-work', state: 'done', heading: heading || 'Done', detail: detail || (age ? age.replace(/^Updated/, 'finished') : 'Execution complete'), action: 'View result ↗' } };
           break;
         case 'in_progress':
           view = { chip: 'running', edge: 'teal', footer: { variant: 'queues-work', state: 'running', heading: heading || agent + ' is running', detail: detail || checked || (age ? age.replace(/^Updated/, 'updated') : 'heartbeat current'), action: 'Watch ↗' } };
@@ -949,8 +945,8 @@
             state: view.chip || '',
             statusLabel: view.chipLabel || '',
             task: model.title,
-          }) + mark + '</span><b>' + escapeHtml(model.agent_name) + '</b></span>'
-        : model.dispatched !== false ? '<span class="who2">Confirming agent</span>' : '';
+          }) + mark + '</span></span>'
+        : model.dispatched !== false ? '' : '';
       var ft = view.footer;
       var footerAttrs = 'variant="' + ft.variant + '" state="' + ft.state + '" heading="' + escapeHtml(ft.heading) + '" detail="' + escapeHtml(ft.detail || '') + '"'
         + (ft.primary !== undefined ? ' primary-label="' + escapeHtml(ft.primary) + '"' : '')
@@ -958,26 +954,36 @@
 
       var ICON_FOR = { run: 'run', initiative: 'initiative', workstream: 'workstream', milestone: 'milestone', task: 'task' };
       if (model.dispatched === false) glyphKind = model.action === 'estimate' ? 'cost' : model.action === 'guard' ? (view.key === 'blocked' ? 'blocked' : 'cost') : 'agent';
+      var D = window.OrgXDisclosure;
+      var headline = D.headline(model.title, 90);
+      var brief = model.brief || model.title;
+      // One name, one state (the footer), and only what needs a person. The
+      // brief, model, record and links wait in Details.
+      var preflight = model.dispatched === false;
+      var facts = [model.agent_name, place ? 'in ' + D.headline(place, 48) : ''].filter(Boolean).join(' ');
+      var observed = !preflight && view.key !== 'in_progress' && window.OrgXWidgetState && window.OrgXWidgetState.observedAt(runStatus.data || model) !== null
+        ? window.OrgXWidgetState.formatAge(runStatus.data || model) : '';
+      var chip = view.chip ? '<div class="status"><ox-state-chip state="' + view.chip + '"' + (view.chipLabel ? ' label="' + escapeHtml(view.chipLabel) + '"' : '') + ' reserve="queued running succeeded failed_step stale needs_you cancelled"></ox-state-chip>'
+        + (observed ? '<span class="meta">' + escapeHtml(view.lastKnown ? observed.replace(/^Updated /, 'reported ') : observed) + '</span>' : '') + '</div>' : '';
+      var details = (D.hasMore(brief, headline) ? '<div class="ox-more__text">' + D.full(brief) + '</div>' : '')
+        + (view.lastKnown || view.key === 'blocked' || !(observed || view.key === 'failed') ? '' : chip)
+        + renderModel(info)
+        + '<div class="rows" role="list" aria-label="Run record">' + renderRows(model, view) + '</div>'
+        + renderLinks(model);
       injectHtml(
         '<article class="wcard ox-surface" data-edge="' + view.edge + '" data-state="' + escapeHtml(view.key) + '">'
-        + '<div class="hd"' + (glyphTone ? ' data-tone="' + glyphTone + '"' : '') + '>'
-        + window.OrgXIcons.icon(ICON_FOR[glyphKind] || glyphKind, { size: 18 })
-        + '<span class="kind">' + escapeHtml(view.kind) + '</span>'
-        + (place ? '<span class="src">in ' + window.OrgXIcons.icon(model.initiative_name ? 'initiative' : 'workstream', { size: 15 }) + '<b>' + escapeHtml(place) + '</b></span>' : '')
-        + '<span class="sp"></span>' + who
-        + '</div>'
         + '<div class="bd">'
-        + '<h3 class="pk-q">' + escapeHtml(model.title) + '</h3>'
-        + (view.chip ? '<div class="status"><ox-state-chip state="' + view.chip + '"' + (view.chipLabel ? ' label="' + escapeHtml(view.chipLabel) + '"' : '') + ' reserve="queued running succeeded failed_step stale needs_you cancelled"></ox-state-chip>'
-          + (model.dispatched !== false && view.key !== 'in_progress' && window.OrgXWidgetState && window.OrgXWidgetState.observedAt(runStatus.data || model) !== null ? '<span class="meta">' + escapeHtml(view.lastKnown ? window.OrgXWidgetState.formatAge(runStatus.data || model).replace(/^Updated /, 'reported ') : window.OrgXWidgetState.formatAge(runStatus.data || model)) + '</span>' : '') + '</div>' : '')
+        + '<div class="lead">'
+        + (model.agent_name ? who : '<span class="lead-icon"' + (glyphTone ? ' data-tone="' + glyphTone + '"' : '') + '>' + window.OrgXIcons.icon(ICON_FOR[glyphKind] || glyphKind, { size: 20 }) + '</span>')
+        + '<div class="lead-copy"><h3 class="pk-q">' + escapeHtml(headline) + '</h3>'
+        + (preflight || facts ? '<p class="src">' + escapeHtml([preflight ? view.kind : '', facts].filter(Boolean).join(' · ')) + '</p>' : '') + '</div></div>'
+        + (view.lastKnown || view.key === 'blocked' ? chip : '')
         + (view.note ? '<p class="note">' + escapeHtml(view.note) + '</p>' : '')
-        + renderModel(info)
         + renderCap(model)
-        + '<div class="rows" role="list" aria-label="Run record">' + renderRows(model, view) + '</div>'
         + (!isDemo && runStatus.data && runStatus.data.state === 'succeeded'
           ? '<section class="outputs" aria-label="Run outputs"><button type="button" data-show-outputs aria-controls="runOutputs" aria-expanded="false">Show outputs here</button>'
             + '<div id="runOutputs" data-outputs hidden></div><div class="note" role="status"></div></section>' : '')
-        + renderLinks(model)
+        + D.more({ id: 'dispatch', label: 'Details', body: details })
         + '</div>'
         + '<ox-footer id="dispatchFooter" ' + footerAttrs + '></ox-footer>'
         + '</article>'

@@ -7,11 +7,13 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2302040a'/%3E%3Ccircle cx='28' cy='28' r='14' fill='none' stroke='%2300C9A7' stroke-width='6'/%3E%3Cpath d='M39 39l12 12' stroke='%2300C9A7' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="shared/kit/ox-tokens.css" />
   <link rel="stylesheet" href="shared/widget-foundation.css" />
+  <link rel="stylesheet" href="shared/disclosure.css" />
   <script src="shared/kit/ox-elements-core.js"></script>
   <script src="shared/kit/ox-elements-footer.js"></script>
   <script src="shared/mcp-apps-sdk.umd.js"></script>
   <script src="shared/widget-runtime.js"></script>
   <script src="shared/orgx-icons.js"></script>
+  <script src="shared/disclosure.js"></script>
   <script>
     (function() {
       const params = new URLSearchParams(window.location.search);
@@ -281,6 +283,10 @@
     .r-meta .need { color: var(--ox-warning); font-weight: 600; }
     .r-meta .kind { color: var(--ox-text-2); font-weight: 600; }
 
+    .r-same { padding: 0 12px 10px 38px; }
+    .r-same .ox-more__in { gap: 0; }
+    .r-same .r-title { font-weight: 500; }
+    .r-same .r-meta { display: none; }
     .r-snippet {
       font-size: 12.5px;
       line-height: 1.45;
@@ -530,7 +536,7 @@
         ].find(value => typeof value === 'string' && value.trim() && !/^untitled$/i.test(value.trim()));
         var normalizedType = String(type).toLowerCase().replace(/-/g, '_');
         return {
-          title: readableText(title || (normalizedType === 'initiative' ? 'Initiative title unavailable' : normalizedType === 'artifact' ? 'Artifact title unavailable' : normalizedType === 'decision' ? 'Decision title unavailable' : 'Result title unavailable'), item),
+          title: window.OrgXDisclosure.headline(readableText(title || (normalizedType === 'initiative' ? 'Initiative title unavailable' : normalizedType === 'artifact' ? 'Artifact title unavailable' : normalizedType === 'decision' ? 'Decision title unavailable' : 'Result title unavailable'), item), 100),
           type: decodeEscapedText(type),
           snippet: readableText(snippet, item),
           score: coerceScore(item.score ?? item.relevance_score ?? item.vector_score),
@@ -761,7 +767,7 @@
     }
     var isLoading = !isDemo;
     var currentPage = 1;
-    var itemsPerPage = 3;
+    var itemsPerPage = 5;
 
     var isLoadingOverride = fixtureState === 'loading';
     if (isLoadingOverride) {
@@ -1133,6 +1139,17 @@
       part === 'needs you' ? '<span class="need">needs you</span>' : escapeHtml(part)
     ).join(' · ');
 
+    // Records that share a type and a name read as one row; the others open under it.
+    var foldSameName = (rows) => {
+      var seen = {};
+      return rows.filter((r) => {
+        var key = r.type + ' ' + r.title.toLowerCase();
+        if (needsYou(r) || !seen[key]) { seen[key] = r; return true; }
+        (seen[key].same = seen[key].same || []).push(r);
+        return false;
+      });
+    };
+
     var rowHtml = (r, index, options) => {
       var need = options && options.need;
       return `
@@ -1291,7 +1308,7 @@
       // S5-B: what needs your decision comes first, in its own group.
       var visibleResults = filterResults(normalizedResults);
       var waiting = visibleResults.filter(needsYou);
-      var ordered = waiting.concat(visibleResults.filter((r) => !needsYou(r)));
+      var ordered = foldSameName(waiting.concat(visibleResults.filter((r) => !needsYou(r))));
       const totalPages = Math.max(1, Math.ceil(ordered.length / itemsPerPage));
       currentPage = Math.min(currentPage, totalPages);
       const startIdx = (currentPage - 1) * itemsPerPage;
@@ -1308,8 +1325,12 @@
         // Raw relevance scores are not shown: an exact title match scored "5%"
         // next to "2%" for the rest. Order already says which matched best.
         meta: metaLine([kindLabel(r.type), statusWords(r), ageOf(r.at)]),
-        snippet: r.snippet ? renderSnippet(r.snippet) : ''
-      });
+        // A typed query needs its matching passage. Browsing a list only needs names.
+        snippet: r.snippet && data.query ? renderSnippet(r.snippet) : ''
+      }) + (r.same ? '<div class="r-same">' + window.OrgXDisclosure.more({
+        id: 'same-' + (startIdx + index), label: r.same.length + ' more with this name',
+        body: r.same.map((other) => rowHtml(Object.assign({}, other, { title: [titleCase(statusWords(other)) || kindLabel(other.type), ageOf(other.at)].filter(Boolean).join(' · ') }), 0, { meta: '' })).join('')
+      }) + '</div>' : '');
 
       var groupsHtml =
         (pageNeeds.length
@@ -1347,7 +1368,7 @@
             ${loadMoreError ? `<p class="sr-sub sr-alert" role="alert">${escapeHtml(loadMoreError)}</p>` : ''}
             ${totalPages > 1 ? `
               <div class="pagination">
-                <span class="page-range">${startIdx + 1}–${Math.min(startIdx + paginatedResults.length, ordered.length)} of ${ordered.length}${hasMore ? '+' : ''}</span>
+                <span class="page-range">${ordered.length < visibleResults.length ? `Page ${currentPage} of ${totalPages}` : `${startIdx + 1}–${Math.min(startIdx + paginatedResults.length, ordered.length)} of ${ordered.length}${hasMore ? '+' : ''}`}</span>
                 <button type="button" class="page-btn" onclick="changePage(-1)" ${currentPage === 1 ? 'disabled' : ''}>Previous</button>
                 <button type="button" class="page-btn" onclick="changePage(1)" ${currentPage === totalPages ? 'disabled' : ''}>Next</button>
               </div>` : ''}

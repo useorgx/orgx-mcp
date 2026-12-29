@@ -40,6 +40,8 @@ describe('search card browser flow', () => {
       expect(await page.locator('.sr-active').textContent()).toContain('Task');
       await page.evaluate(() => { (window as unknown as { failSearch: boolean }).failSearch = true; });
       await page.getByRole('button', { name: 'Search filters' }).click();
+      // The panel slides open; pressing Apply while it moves can miss the button on a busy machine.
+      await page.locator('.sr-filter-panel').evaluate(panel => Promise.all(panel.getAnimations().map(animation => animation.finished)));
       await page.getByRole('button', { name: 'Apply filters', exact: true }).click();
       await page.getByRole('alert').waitFor();
       expect(await page.getByRole('alert').textContent()).toContain('previous results are still shown');
