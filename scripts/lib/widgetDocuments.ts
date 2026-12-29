@@ -6,15 +6,20 @@ import {
 } from '../../src/widgetConfig';
 import { minifyInlineAsset } from './inlineAssets.mjs';
 
-// Shared assets stay on the existing CSP-approved MCP origin. Only page-specific
-// classic scripts and styles are compacted here. Preserve JSON, modules and markup.
-export function buildClaudeWidgetHtml(html: string, base: string, version: string) {
-  return sanitizeMcpAppsHtml(rewriteWidgetHtmlAssetUrls(html, base, version))
+// Compact only page-specific classic scripts and styles at build time.
+// Preserve JSON, modules, markup and already minified shared assets.
+export function compactPageAssets(html: string) {
+  return html
     .replace(/<(style|script)>([\s\S]*?)<\/\1>/gi, (_, tag: string, body: string) => {
       const script = tag.toLowerCase() === 'script';
       const compact = minifyInlineAsset(script ? 'page.js' : 'page.css', body);
       return `<${tag}>${script ? compact.replace(/<\/script/gi, '<\\/script') : compact}</${tag}>`;
     });
+}
+
+// Claude reuses shared assets on the existing CSP-approved MCP origin.
+export function buildClaudeWidgetHtml(html: string, base: string, version: string) {
+  return compactPageAssets(sanitizeMcpAppsHtml(rewriteWidgetHtmlAssetUrls(html, base, version)));
 }
 
 export function writeWidgetDocuments(root: string, version: string) {
@@ -33,7 +38,7 @@ export function writeWidgetDocuments(root: string, version: string) {
     const rewritten = rewriteWidgetHtmlAssetUrls(html, base);
     const sharedComponents = Object.fromEntries(paths.filter(path => rewritten.includes(path))
       .map(path => [path, read(mcpAppsInlineAssetPath(path))]));
-    const text = sanitizeMcpAppsHtml(rewritten, {
+    const text = sanitizeMcpAppsHtml(compactPageAssets(rewritten), {
       interactionKitCss: sharedComponents['shared/interaction-kit.css'],
       interactionKitJs: sharedComponents['shared/interaction-kit.js'],
       sharedComponents,

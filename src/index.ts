@@ -15658,10 +15658,17 @@ export class OrgXMcp extends McpAgent<
     });
 
     try {
-      const sharedAssets = mimeType === RESOURCE_MIME_TYPE &&
-        resolveToolProfile(this.props?.profile).name === 'claude-directory';
-      const document = mimeType === RESOURCE_MIME_TYPE
-        ? await assets.readDocument(widgetFile, query, sharedAssets ? 'claude' : 'inline')
+      const profile = resolveToolProfile(this.props?.profile).name;
+      const sharedAssets = mimeType === RESOURCE_MIME_TYPE && profile === 'claude-directory';
+      const chatGptHost = profile !== 'claude-directory' &&
+        (profile === 'chatgpt' || this.isChatGptClient());
+      const useAppDocument = mimeType === RESOURCE_MIME_TYPE ||
+        (chatGptHost && mimeType === SKYBRIDGE_MIME_TYPE);
+      // ChatGPT can retain a previous version of either template URI. Both
+      // aliases use the current page, preserving the requested URI and MIME.
+      const documentQuery = chatGptHost ? `?v=${WIDGET_BUILD_VERSION}` : query;
+      const document = useAppDocument
+        ? await assets.readDocument(widgetFile, documentQuery, sharedAssets ? 'claude' : 'inline')
         : null;
       if (document) {
         this.appendWidgetDebugEvent({
@@ -15711,9 +15718,9 @@ export class OrgXMcp extends McpAgent<
       let interactionKitInlined = false;
       let faviconStripped = false;
 
-      if (mimeType === RESOURCE_MIME_TYPE) {
-        // Preview servers and older resource URIs may miss the prebuilt file.
-        // Keep shared files external there too, even without build-time minification.
+      if (useAppDocument) {
+        // Match the prebuilt document on a cache miss. Only the Claude
+        // directory shares its versioned dependencies across pages.
         const sharedComponents = sharedAssets ? {} : await assets.readInlineAssets(responseHtml);
         const sanitizedHtml = sanitizeMcpAppsHtml(responseHtml, {
           interactionKitCss: sharedComponents['shared/interaction-kit.css'],

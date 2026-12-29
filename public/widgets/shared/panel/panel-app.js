@@ -4512,8 +4512,6 @@
     }
 
     R.initWidget({
-      bridge: 'mcp-apps-sdk',
-      observeChatGPTGlobals: true,
       resultScope: function scope(data) {
         if (authFailure(data)) return 'disconnected';
         return data && data.schema === 'orgx.panel.v1' ? 'workspace:' + ((data.workspace && data.workspace.id) || '') : undefined;

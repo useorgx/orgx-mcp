@@ -499,8 +499,8 @@
     },
     "search-results": {
       "file": "public/widgets/search-results.html",
-      "bytes": 74761,
-      "hash": "33fc85c63de2",
+      "bytes": 74696,
+      "hash": "5f7347b6a874",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/kit/ox-elements-core.js",

@@ -46,6 +46,7 @@ const interactionKitJs = readInline("shared/interaction-kit.js");
 type RuntimeVariant =
   | "standalone-demo"
   | "claude-mcp-error"
+  | "chatgpt-hybrid"
   | "chatgpt-error"
   | "chatgpt-search-results"
   | "chatgpt-empty-results"
@@ -97,8 +98,8 @@ function hostErrorPayload(widget: string) {
   };
 }
 
-function claudeHostHtml(widgetFile: string, payload: unknown) {
-  const iframeUrl = `${testOrigin}/widgets/${widgetFile}?resource=true&theme=dark`;
+function mcpHostHtml(iframeUrl: string, payload: unknown, hybrid: boolean) {
+  const host = hybrid ? "ChatGPT" : "Claude Desktop";
   return `<!doctype html>
     <html data-theme="dark"><body style="margin:0;background:#05070d">
       <iframe id="widget" title="OrgX widget" src="${iframeUrl}" style="display:block;width:100%;height:900px;border:0"></iframe>
@@ -113,17 +114,18 @@ function claudeHostHtml(widgetFile: string, payload: unknown) {
           if (event.source !== iframe.contentWindow || !event.data || event.data.jsonrpc !== '2.0') return;
           const message = event.data;
           if (message.method === 'ui/initialize' && message.id !== undefined) {
+            iframe.dataset.handshake = (iframe.dataset.handshake || '') + 'initialize ';
             iframe.contentWindow.postMessage({
               jsonrpc: '2.0',
               id: message.id,
               result: {
                 protocolVersion: '2026-01-26',
-                hostInfo: { name: 'Claude Desktop verification host', version: '1.26832.0' },
+                hostInfo: { name: '${host} verification host', version: '1.26832.0' },
                 hostCapabilities: { openLinks: {}, serverTools: {} },
                 hostContext: {
                   theme: 'dark',
                   platform: 'desktop',
-                  userAgent: 'Claude Desktop widget verification',
+                  userAgent: '${host} widget verification',
                   containerDimensions: { width: window.innerWidth, maxHeight: 900 },
                 },
               },
@@ -131,6 +133,7 @@ function claudeHostHtml(widgetFile: string, payload: unknown) {
             return;
           }
           if (message.method === 'ui/notifications/initialized') {
+            iframe.dataset.handshake = (iframe.dataset.handshake || '') + 'initialized ';
             iframe.contentWindow.postMessage({
               jsonrpc: '2.0',
               method: 'ui/notifications/tool-result',
@@ -199,6 +202,28 @@ async function checkWidget(
   await page.setViewportSize({ width, height: 900 });
   const payload = hostErrorPayload(widget);
   const isChatgptVariant = variant.startsWith("chatgpt-");
+  const hybrid = variant === "chatgpt-hybrid";
+  const embedded = hybrid || variant === "claude-mcp-error";
+  const iframeUrl = `${testOrigin}/widgets/${widgetFile}?resource=true&theme=dark`;
+  if (hybrid) {
+    // Serve the exact production document without separately fetched scripts
+    // or styles. A missing inline dependency can block startup before init.
+    const path = resolve(widgetDir, "inline/documents", widgetFile + ".json");
+    const doc = JSON.parse(readFileSync(path, "utf8"));
+    if (doc.version !== WIDGET_BUILD_VERSION || doc.file !== widgetFile) {
+      throw new Error(`Stale widget document: ${widgetFile}. Run pnpm prebuild.`);
+    }
+    await page.route("**/*", (route) => {
+      errors.push(`resource: unexpected ${route.request().url()}`);
+      return route.abort();
+    });
+    await page.route(iframeUrl, (route) =>
+      route.fulfill({ contentType: "text/html; charset=utf-8", body: doc.text }),
+    );
+  } else {
+    await installAssetRouter(page, resourceBodies);
+  }
+
   const searchPayloads: Record<string, unknown> = {
     "chatgpt-search-results": {
       query: "calibration",
@@ -212,7 +237,13 @@ async function checkWidget(
     "chatgpt-empty-results": { query: "calibration", results: [] },
     "chatgpt-malformed-response": { query: "calibration" },
   };
-  if (isChatgptVariant) {
+  if (hybrid) {
+    // ChatGPT can expose extensions before tool data. Only the SDK handshake
+    // unlocks the result in this host, never a globals event or a tool replay.
+    await page.addInitScript({
+      content: "if (window.parent !== window) window.openai = {};",
+    });
+  } else if (isChatgptVariant) {
     const toolOutput =
       variant === "chatgpt-no-response"
         ? null
@@ -235,16 +266,15 @@ async function checkWidget(
   if (variant === "standalone-demo") params.set("demo", "true");
   if (isChatgptVariant) params.set("resource", "true");
   params.set("theme", "dark");
-  const pageUrl =
-    variant === "claude-mcp-error"
-      ? `${testOrigin}/claude-host.html`
-      : `${testOrigin}/widgets/${widgetFile}?${params.toString()}`;
-  if (variant === "claude-mcp-error") {
+  const pageUrl = embedded
+    ? `${testOrigin}/${hybrid ? "chatgpt" : "claude"}-host.html`
+    : `${testOrigin}/widgets/${widgetFile}?${params.toString()}`;
+  if (embedded) {
     await page.route(pageUrl, (route) =>
       route.fulfill({
         status: 200,
         contentType: "text/html; charset=utf-8",
-        body: claudeHostHtml(widgetFile, payload),
+        body: mcpHostHtml(iframeUrl, payload, hybrid),
       }),
     );
   }
@@ -253,7 +283,7 @@ async function checkWidget(
     errors.push(`http: ${response?.status() ?? "no response"}`);
   }
   let target: Page | Frame = page;
-  if (variant === "claude-mcp-error") {
+  if (embedded) {
     try {
       await page.waitForFunction(
         () => {
@@ -268,7 +298,7 @@ async function checkWidget(
         { timeout: 5000 },
       );
     } catch {
-      errors.push("runtime: Claude MCP Apps iframe did not initialize");
+      errors.push(`runtime: ${variant} MCP Apps iframe did not initialize`);
     }
     target = page.frames().find((frame) => frame !== page.mainFrame()) || page;
   }
@@ -340,11 +370,25 @@ async function checkWidget(
       `interaction: undersized targets ${JSON.stringify(diagnostics.smallTargets)}`,
     );
   }
-  if (isChatgptVariant && diagnostics.protocol !== "chatgpt") {
+  if (hybrid) {
+    if (!(await target.evaluate(() => "openai" in window))) {
+      errors.push("runtime: ChatGPT extensions missing from hybrid iframe");
+    }
+    const handshake = await page.locator("#widget").getAttribute("data-handshake");
+    if (handshake?.trim() !== "initialize initialized") {
+      errors.push(`runtime: expected one MCP Apps handshake, received ${handshake ?? "none"}`);
+    }
+    const marker = widget === "orgx-panel-widget"
+      ? "OrgX could not load your decisions"
+      : payload.error.message;
+    if (!(await target.locator("body").innerText()).includes(marker)) {
+      errors.push("render: the SDK tool result was not displayed");
+    }
+  } else if (isChatgptVariant && diagnostics.protocol !== "chatgpt") {
     errors.push(`runtime: expected chatgpt, received ${diagnostics.protocol}`);
   }
   if (
-    variant === "claude-mcp-error" &&
+    embedded &&
     diagnostics.protocol !== "mcp-apps-sdk"
   ) {
     errors.push(
@@ -432,6 +476,7 @@ async function main() {
       for (const variant of [
         "standalone-demo",
         "claude-mcp-error",
+        "chatgpt-hybrid",
         "chatgpt-error",
         "chatgpt-search-results",
         "chatgpt-empty-results",
@@ -458,7 +503,6 @@ async function main() {
           });
           const page = await context.newPage();
           const bodies = variant === "claude-mcp-error" ? claudeBodies : resourceBodies;
-          await installAssetRouter(page, bodies);
           results.push(
             await checkWidget(
               page,
