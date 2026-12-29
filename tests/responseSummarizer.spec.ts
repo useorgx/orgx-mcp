@@ -3,6 +3,44 @@ import { describe, expect, it } from 'vitest';
 import { buildEntityCard } from '../src/entityCard';
 import { formatForLLM } from '../src/responseSummarizer';
 
+describe('Inspect merge decisions', () => {
+  const request = {
+    id: 'decision-1',
+    title: 'Approve merge for codex: merges a pull request',
+    summary: 'The OrgX floor stopped a merge action in a codex session and is waiting for you.\n\nCommand: example',
+    source_system: 'orgx_floor',
+    decision_type: 'agent_action',
+    metadata: { source: 'floor_gate', floor_class: 'merge', pull_request: { repo: 'orgx-mcp', number: 723 } },
+  };
+
+  it.each(['approved', 'rejected', 'declined'])('shows the %s result in the card and text', (status) => {
+    const entity = { ...request, status };
+    const card = buildEntityCard({ type: 'decision', id: entity.id, entity });
+    const text = formatForLLM('orgx_inspect', { type: 'decision', entity, card });
+    expect(card.title).toBe('Merge request for orgx-mcp #723');
+    expect(card.summary).toContain(status === 'approved' ? 'Check the pull request' : 'declined');
+    expect(text).toContain(card.title);
+    expect(text).toContain(card.summary);
+    expect(text).toContain(`[${status}] id:decision-1`);
+    expect(text).not.toMatch(/waiting for you|Command:|was merged/i);
+    expect(entity).toEqual({ ...request, status });
+  });
+
+  it.each([
+    { ...request, status: 'pending' },
+    { ...request, status: 'approved', source_system: 'user' },
+    { ...request, status: 'approved', summary: 'Follow up with the release team.' },
+    { ...request, status: 'approved', metadata: { ...request.metadata, floor_class: 'deploy' } },
+    { ...request, status: 'approved', metadata: { ...request.metadata, pull_request: { repo: 'example', number: 0 } } },
+  ])('preserves the original request for pending, unrelated or incomplete records (%#)', (entity) => {
+    const card = buildEntityCard({ type: 'decision', id: entity.id, entity });
+    const text = formatForLLM('orgx_inspect', { type: 'decision', entity, card });
+    expect(card).toMatchObject({ title: entity.title, summary: entity.summary });
+    expect(text).toContain(entity.title);
+    expect(text).toContain(entity.summary);
+  });
+});
+
 describe('response summarizer v2 OrgX workflows', () => {
   it('does not turn incomplete retrieval into a confirmed empty search', () => {
     const text = formatForLLM('orgx_search', { type: 'all', count: 0, results: [], complete: false, message: 'The keyword source did not finish.' });
