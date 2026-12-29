@@ -13,6 +13,7 @@
  */
 
 import { z } from 'zod';
+import { PLAIN_QUESTION, PLAIN_TITLE } from './plainWriting';
 import {
   ENTITY_TYPES as SHARED_ENTITY_TYPES,
   LIFECYCLE_ENTITY_TYPES as SHARED_LIFECYCLE_ENTITY_TYPES,
@@ -1428,7 +1429,7 @@ const reportingChokepointSchema = z.object({
     .enum(['critical', 'blocking', 'attention', 'advisory'])
     .optional()
     .describe('User-facing urgency tier for /live'),
-  title: z.string().min(1).describe('Short visible chokepoint title'),
+  title: z.string().min(1).describe(`What is stuck. ${PLAIN_TITLE}`),
   reason: z.string().min(1).describe('Specific reason execution cannot proceed'),
   suggested_actions: z
     .array(z.string().min(1))
@@ -1779,7 +1780,7 @@ export const CLIENT_INTEGRATION_TOOL_DEFINITIONS = [
         .string()
         .min(1)
         .max(500)
-        .describe('The concrete request the owner must answer'),
+        .describe(`The request the owner must answer. ${PLAIN_QUESTION}`),
       context: z
         .string()
         .max(5000)
@@ -2000,7 +2001,7 @@ export const CLIENT_INTEGRATION_TOOL_DEFINITIONS = [
         .string()
         .min(1)
         .max(500)
-        .describe('The concrete question the owner must answer'),
+        .describe(`The question the owner must answer. ${PLAIN_QUESTION}`),
       context: z
         .string()
         .max(5000)
@@ -2371,7 +2372,7 @@ export const CLIENT_INTEGRATION_TOOL_DEFINITIONS = [
     description:
       'Classify a task and get pre-spawn model routing context. Also known as: estimate task cost, model routing estimate, cost frontier, route task. USE WHEN: deciding which model/budget posture to use before agent work. Returns the recommended tier and, when the backend can compute it, estimated tokens/cost and candidate route comparisons. NEXT: Use the returned tier or cost frontier when spawning via spawn_agent_task. Read-only.',
     inputSchema: {
-      title: z.string().min(1).describe('Task title'),
+      title: z.string().min(1).describe(`Task title. ${PLAIN_TITLE}`),
       description: z.string().optional().describe('Task description'),
       entity_type: z
         .string()

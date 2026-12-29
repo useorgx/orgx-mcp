@@ -1,4 +1,5 @@
 import { METRIC_REGISTRY_IDS } from './generated/metricObserverRegistrationPolicy';
+import { PLAIN_SUMMARY, PLAIN_TITLE } from './plainWriting';
 import { z } from 'zod';
 import { taskPredictionInputShape } from './taskPredictionContract';
 import { WAIT_DECISION_TOOL_ID } from './decisionTaskStore';
@@ -242,9 +243,9 @@ export const CONTRACT_TOOL_DEFINITIONS = [
       operation: z.enum(['create', 'update']).optional().describe('Write operation. Defaults to "create". Set "update" (with id + fields) to patch an existing entity.'),
       type: z.string().min(1).describe('Entity type to write: workspace, task, milestone, decision, artifact, skill, blocker, studio_brand, studio_content, initiative, workstream, or objective. See top-level description for per-type required fields.'),
       id: z.string().optional().describe('REQUIRED when operation="update". Target entity UUID to patch.'),
-      title: z.string().optional().describe('REQUIRED on create (provide either "title" or "name" — they are aliases). Display title of the new entity.'),
+      title: z.string().optional().describe(`REQUIRED on create (provide either "title" or "name" — they are aliases). ${PLAIN_TITLE}`),
       name: z.string().optional().describe('Alternative to "title" on create. REQUIRED on create when "title" is not provided.'),
-      summary: z.string().optional().describe('Short description shown in lists and previews. Recommended on create.'),
+      summary: z.string().optional().describe(`Shown in lists and previews; recommended on create. ${PLAIN_SUMMARY}`),
       description: z.string().optional().describe('Longer-form description used in detail views.'),
       fields: z.record(z.string(), z.unknown()).optional().describe('REQUIRED when operation="update". Map of entity fields to patch (only include fields you want to change).'),
       initiative_id: z.string().optional().describe('Parent initiative UUID. REQUIRED when type="workstream". Optional context for tasks/milestones/artifacts to associate them with an initiative.'),
@@ -434,7 +435,7 @@ export const CONTRACT_TOOL_DEFINITIONS = [
       'USE WHEN: delegating work or checking permission/cost before delegation. NEXT: monitor with orgx_inspect or orgx_search, then attach proof with orgx_submit_receipt. DO NOT USE: to create only a task row; use orgx_write.',
     inputSchema: {
       action: z.enum(['guard', 'estimate', 'spawn', 'handoff', 'classify']).optional().describe('Spawn operation. Defaults to "spawn". Use estimate for pre-spawn cost/routing context without dispatching work. See top-level description for per-action required fields.'),
-      title: z.string().optional().describe('Task title. REQUIRED for ad-hoc spawn (action=spawn without task_id) or action=classify without task_id. Used as the human-readable label of the spawned task.'),
+      title: z.string().optional().describe(`Task title. REQUIRED for ad-hoc spawn (action=spawn without task_id) or action=classify without task_id. ${PLAIN_TITLE}`),
       task_id: z.string().optional().describe('Existing task UUID. REQUIRED for action=handoff. REQUIRED for action=spawn when spawning work for an already-created task. Either task_id or title (with instructions) must be provided for action=spawn.'),
       initiative_id: z.string().optional().describe('Optional initiative UUID to scope the spawned task. Inferred from task_id when omitted.'),
       workspace_id: z.string().optional().describe('Optional workspace UUID to scope the spawned task. Defaults to the MCP session\'s workspace.'),
@@ -479,9 +480,9 @@ export const CONTRACT_TOOL_DEFINITIONS = [
     inputSchema: {
       action: z.enum(['create', 'remember', 'list_pending', 'approve', 'reject']).describe('Decision operation. See top-level description for per-action required fields.'),
       decision_id: z.string().optional().describe('Decision UUID. REQUIRED for action=approve or action=reject. Returned by action=list_pending or action=create.'),
-      title: z.string().optional().describe('Short title for the decision. REQUIRED for action=create.'),
+      title: z.string().optional().describe(`REQUIRED for action=create. ${PLAIN_TITLE}`),
       decision: z.string().optional().describe('The decision text itself (what was decided). REQUIRED for action=create and action=remember.'),
-      summary: z.string().optional().describe('Optional one-line summary used in lists. Falls back to title when omitted.'),
+      summary: z.string().optional().describe(`Shown in lists; falls back to title when omitted. ${PLAIN_SUMMARY}`),
       context: z.string().optional().describe('Background context / rationale that led to the decision. Recommended for action=create to capture provenance.'),
       reason: z.string().optional().describe('REQUIRED for action=reject before returning the human-session review URL. MCP does not persist or submit this reason.'),
       note: z.string().optional().describe('Optional compatibility field for action=approve. MCP does not persist it; enter the final rationale in the human review session.'),
@@ -555,7 +556,7 @@ export const CONTRACT_TOOL_DEFINITIONS = [
       entity_type: z.string().optional().describe('Related entity type (initiative, workstream, milestone, task, decision). Required if no artifact_id is provided — pair with entity_id.'),
       entity_id: z.string().optional().describe('Related entity UUID. Required when entity_type is provided.'),
       receipt_type: z.string().min(1).describe('Receipt category key. Recognized values: "proof", "outcome", "quality", "attribution", "learning". Custom domain-specific keys are also accepted.'),
-      summary: z.string().min(1).describe('One-sentence human-readable description of what the receipt proves (e.g. "Merged PR #142 unblocking the auth refactor").'),
+      summary: z.string().min(1).describe('One-sentence human-readable description of what the receipt proves (e.g. "Sign-in works on phones again.").'),
       evidence: z.record(z.string(), z.unknown()).optional().describe('Structured evidence payload. Recognized shapes: { prs: string[] }, { deploys: string[] }, { test_runs: string[] }, { metrics: { name, value, unit? }[] }, { links: string[] }, { notes: string }. See top-level description for full list. At least one verifiable URL is strongly recommended.'),
       artifact_id: z.string().optional().describe('Related artifact UUID to anchor the receipt to. Alternative to entity_type+entity_id when the proof lives in OrgX as an artifact.'),
       artifact_type: z.string().optional().describe(`Artifact type this receipt proves. Preferred founder/team examples: ${FOUNDER_TEAM_ARTIFACT_TYPE_SUMMARY}.`),
@@ -945,8 +946,8 @@ export const CONTRACT_TOOL_DEFINITIONS = [
     description:
       'Use when a piece of work must be tracked beyond this conversation as an owned, actionable task. Creates the task in organizational memory for a project, milestone, or agent. Also known as: add task, create work item. USE WHEN: adding a single actionable task to a workstream, milestone, or initiative. NEXT: use entity_action action=start when execution should begin.',
     inputSchema: {
-      title: z.string().min(1).describe('Task title'),
-      summary: z.string().optional().describe('Task summary'),
+      title: z.string().min(1).describe(`Task title. ${PLAIN_TITLE}`),
+      summary: z.string().optional().describe(`Task summary. ${PLAIN_SUMMARY}`),
       description: z.string().optional().describe('Task description'),
       initiative_id: z.string().optional().describe('Parent initiative UUID'),
       workstream_id: z.string().optional().describe('Parent workstream UUID'),
@@ -990,7 +991,7 @@ export const CONTRACT_TOOL_DEFINITIONS = [
     description:
       'Use when a delivery phase or checkpoint needs durable tracking under an initiative. Creates a project milestone with durable context. Also known as: add milestone, create checkpoint. USE WHEN: adding a phase checkpoint under an initiative or workstream.',
     inputSchema: {
-      title: z.string().min(1).describe('Milestone title'),
+      title: z.string().min(1).describe(`Milestone title. ${PLAIN_TITLE}`),
       summary: z.string().optional().describe('Milestone summary'),
       description: z.string().optional().describe('Milestone description'),
       initiative_id: z.string().optional().describe('Parent initiative UUID'),
@@ -1029,8 +1030,8 @@ export const CONTRACT_TOOL_DEFINITIONS = [
     description:
       'Use when a judgment or approval point must be recorded so it is not relitigated later. Records the decision in organizational memory so agents can recall it. Also known as: remember decision, decision log, team memory. USE WHEN: surfacing a new approval or judgment point for a workspace or initiative.',
     inputSchema: {
-      title: z.string().min(1).describe('Decision title'),
-      summary: z.string().optional().describe('Decision summary'),
+      title: z.string().min(1).describe(`Decision title. ${PLAIN_TITLE}`),
+      summary: z.string().optional().describe(`Decision summary. ${PLAIN_SUMMARY}`),
       initiative_id: z.string().optional().describe('Parent initiative UUID'),
       priority: z
         .enum(['low', 'medium', 'high', 'urgent'])
@@ -1287,8 +1288,8 @@ export const INLINE_TOOL_CONTRACTS = {
     description:
       'Scaffold an initiative hierarchy to draft, create, or launch it. Returns initiative_id, ref_map, and preferred_next_calls.',
     inputSchema: {
-      title: z.string().min(1).describe('Initiative title.'),
-      summary: z.string().optional().describe('Initiative summary.'),
+      title: z.string().min(1).describe(`Initiative title. ${PLAIN_TITLE}`),
+      summary: z.string().optional().describe(`Initiative summary. ${PLAIN_SUMMARY}`),
       description: z.string().optional().describe('Initiative description.'),
       workspace_id: z.string().optional().describe('Workspace UUID; required unless session context provides one.'),
       objective_ids: z.array(z.string()).optional().describe('Preferred objective UUIDs.'),
@@ -1391,7 +1392,7 @@ export const INLINE_TOOL_CONTRACTS = {
     description:
       'Deprecated inline compatibility wrapper that attaches a linked artifact to an entity; prefer entity_action action=attach.',
     inputSchema: {
-      title: z.string().describe('Artifact title.'),
+      title: z.string().describe(`Artifact title. ${PLAIN_TITLE}`),
       type: z.string().optional().describe('Legacy artifact category or artifact type code.'),
       artifact_type: z.string().optional().describe('Preferred artifact type code.'),
       entity_type: z.enum(['project', 'initiative', 'workstream', 'milestone', 'task', 'decision']).optional().describe('Target entity type.'),

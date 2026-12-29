@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-29T15:23:59.378Z",
-  "sourceHash": "dbbe894e878e5cc7",
+  "generatedAt": "2026-12-29T21:51:08.164Z",
+  "sourceHash": "c57077992d793cc1",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -1013,7 +1013,7 @@
           "title": {
             "type": "string",
             "minLength": 1,
-            "description": "Task title"
+            "description": "Task title. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "description": {
             "type": "string",
@@ -1628,7 +1628,7 @@
               "title": {
                 "type": "string",
                 "minLength": 1,
-                "description": "Short visible chokepoint title"
+                "description": "What is stuck. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
               },
               "reason": {
                 "type": "string",
@@ -2957,11 +2957,11 @@
           "title": {
             "type": "string",
             "minLength": 1,
-            "description": "Initiative title."
+            "description": "Initiative title. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "summary": {
             "type": "string",
-            "description": "Initiative summary."
+            "description": "Initiative summary. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "description": {
             "type": "string",
@@ -4436,7 +4436,7 @@
           },
           "title": {
             "type": "string",
-            "description": "Short title for the decision. REQUIRED for action=create."
+            "description": "REQUIRED for action=create. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "decision": {
             "type": "string",
@@ -4444,7 +4444,7 @@
           },
           "summary": {
             "type": "string",
-            "description": "Optional one-line summary used in lists. Falls back to title when omitted."
+            "description": "Shown in lists; falls back to title when omitted. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "context": {
             "type": "string",
@@ -4762,7 +4762,7 @@
           },
           "title": {
             "type": "string",
-            "description": "Task title. REQUIRED for ad-hoc spawn (action=spawn without task_id) or action=classify without task_id. Used as the human-readable label of the spawned task."
+            "description": "Task title. REQUIRED for ad-hoc spawn (action=spawn without task_id) or action=classify without task_id. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "task_id": {
             "type": "string",
@@ -5003,7 +5003,7 @@
           "summary": {
             "type": "string",
             "minLength": 1,
-            "description": "One-sentence human-readable description of what the receipt proves (e.g. \"Merged PR #142 unblocking the auth refactor\")."
+            "description": "One-sentence human-readable description of what the receipt proves (e.g. \"Sign-in works on phones again.\")."
           },
           "evidence": {
             "type": "object",
@@ -5177,7 +5177,7 @@
           },
           "title": {
             "type": "string",
-            "description": "REQUIRED on create (provide either \"title\" or \"name\" — they are aliases). Display title of the new entity."
+            "description": "REQUIRED on create (provide either \"title\" or \"name\" — they are aliases). Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "name": {
             "type": "string",
@@ -5185,7 +5185,7 @@
           },
           "summary": {
             "type": "string",
-            "description": "Short description shown in lists and previews. Recommended on create."
+            "description": "Shown in lists and previews; recommended on create. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "description": {
             "type": "string",
@@ -6113,7 +6113,7 @@
           },
           "title": {
             "type": "string",
-            "description": "Task title. REQUIRED for ad-hoc spawn (action=spawn without task_id) or action=classify without task_id. Used as the human-readable label of the spawned task."
+            "description": "Task title. REQUIRED for ad-hoc spawn (action=spawn without task_id) or action=classify without task_id. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "task_id": {
             "type": "string",
@@ -6405,7 +6405,7 @@
           },
           "title": {
             "type": "string",
-            "description": "REQUIRED on create (provide either \"title\" or \"name\" — they are aliases). Display title of the new entity."
+            "description": "REQUIRED on create (provide either \"title\" or \"name\" — they are aliases). Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "name": {
             "type": "string",
@@ -6413,7 +6413,7 @@
           },
           "summary": {
             "type": "string",
-            "description": "Short description shown in lists and previews. Recommended on create."
+            "description": "Shown in lists and previews; recommended on create. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "description": {
             "type": "string",
@@ -6589,7 +6589,7 @@
           },
           "title": {
             "type": "string",
-            "description": "Task title. REQUIRED for ad-hoc spawn (action=spawn without task_id) or action=classify without task_id. Used as the human-readable label of the spawned task."
+            "description": "Task title. REQUIRED for ad-hoc spawn (action=spawn without task_id) or action=classify without task_id. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "task_id": {
             "type": "string",
@@ -7575,7 +7575,7 @@
           },
           "title": {
             "type": "string",
-            "description": "Short title for the decision. REQUIRED for action=create."
+            "description": "REQUIRED for action=create. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "decision": {
             "type": "string",
@@ -7584,7 +7584,7 @@
           },
           "summary": {
             "type": "string",
-            "description": "Optional one-line summary used in lists. Falls back to title when omitted."
+            "description": "Shown in lists; falls back to title when omitted. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "context": {
             "type": "string",
@@ -7668,7 +7668,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 500,
-            "description": "The concrete request the owner must answer"
+            "description": "The request the owner must answer. One question, up to 20 plain words, answerable in a sentence; background goes in context."
           },
           "context": {
             "type": "string",
@@ -8183,7 +8183,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 500,
-            "description": "The concrete question the owner must answer"
+            "description": "The question the owner must answer. One question, up to 20 plain words, answerable in a sentence; background goes in context."
           },
           "context": {
             "type": "string",
@@ -13880,11 +13880,11 @@
           },
           "title": {
             "type": "string",
-            "description": "Short title for the decision."
+            "description": "Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "summary": {
             "type": "string",
-            "description": "Optional one-line summary used in lists. Falls back to title when omitted."
+            "description": "Shown in lists; falls back to title when omitted. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "context": {
             "type": "string",
@@ -13960,7 +13960,7 @@
           },
           "title": {
             "type": "string",
-            "description": "Task title.  Used as the human-readable label of the spawned task."
+            "description": "Task title.  Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "instructions": {
             "type": "string",
@@ -14125,7 +14125,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 240,
-            "description": "Display title for the new work record."
+            "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "instructions": {
             "type": "string",
@@ -14923,7 +14923,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 240,
-            "description": "Display title for the new work record."
+            "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "summary": {
             "type": "string"
@@ -15391,7 +15391,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 240,
-            "description": "Display title for the new work record."
+            "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "initiative_id": {
             "type": "string",
@@ -15598,7 +15598,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 240,
-            "description": "Display title for the new work record."
+            "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "decision": {
             "type": "string",
@@ -15606,7 +15606,7 @@
           },
           "summary": {
             "type": "string",
-            "description": "Optional one-line summary used in lists. Falls back to title when omitted."
+            "description": "Shown in lists; falls back to title when omitted. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "context": {
             "type": "string",
@@ -15673,11 +15673,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 240,
-            "description": "Display title for the new work record."
+            "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "summary": {
             "type": "string",
-            "description": "Short description shown in lists and previews. Recommended on create."
+            "description": "Shown in lists and previews; recommended on create. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "description": {
             "type": "string",
@@ -16120,11 +16120,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 240,
-            "description": "Display title for the new work record."
+            "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "summary": {
             "type": "string",
-            "description": "Short description shown in lists and previews. Recommended on create."
+            "description": "Shown in lists and previews; recommended on create. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "description": {
             "type": "string",
@@ -16239,11 +16239,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 240,
-            "description": "Display title for the new work record."
+            "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "summary": {
             "type": "string",
-            "description": "Short description shown in lists and previews. Recommended on create."
+            "description": "Shown in lists and previews; recommended on create. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "description": {
             "type": "string",
@@ -16362,11 +16362,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 240,
-            "description": "Display title for the new work record."
+            "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "summary": {
             "type": "string",
-            "description": "Short description shown in lists and previews. Recommended on create."
+            "description": "Shown in lists and previews; recommended on create. One plain sentence, up to 25 words, saying the result or point, not a list of contents."
           },
           "description": {
             "type": "string",
@@ -16562,7 +16562,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 240,
-                    "description": "Display title for the new work record."
+                    "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
                   },
                   "instructions": {
                     "type": "string",
@@ -18583,7 +18583,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 240,
-            "description": "Display title for the new work record."
+            "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "edit_summary": {
             "type": "string",
@@ -19285,7 +19285,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 240,
-            "description": "Display title for the new work record."
+            "description": "Display title for the new work record. Up to 8 plain words naming one thing; no id, version, date or subtitle after a dash."
           },
           "initial_plan": {
             "type": "string",
