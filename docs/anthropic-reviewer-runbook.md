@@ -16,8 +16,8 @@ Use this when you need to:
 - The reviewer is signed in to the OrgX web app with the dedicated Anthropic review account.
 - Production `orgx-mcp` is already deployed at `https://mcp.useorgx.com/mcp`.
 - The directory connection uses
-  `https://mcp.useorgx.com/mcp?profile=claude-directory`.
-- The connection advertises no prompts or skill packs, and only the eight widget families needed by the selected workflows.
+  `https://mcp.useorgx.com/claude`.
+- The connection advertises no prompts or skill packs, and all 14 interactive pages with shared scripts and styles.
 - The reviewer account has a dedicated workspace marked `reviewer_only: true` (currently `Anthropic Reviewer Demo`).
 - Confirm all data accessible to the reviewer identity is safe to share. A
   `reviewer_only` workspace does not restrict the account's other workspaces, and

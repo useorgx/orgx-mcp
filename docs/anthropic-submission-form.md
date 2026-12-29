@@ -8,12 +8,12 @@ Keep the submitted profile aligned with `src/toolProfiles.ts`, the operation reg
 
 | Field | Value |
 |-------|-------|
-| Server name | OrgX MCP |
-| Tagline (≤55 chars) | Proof for AI-delivered work. |
-| Server URL | `https://mcp.useorgx.com/mcp?profile=claude-directory` |
+| Server name | Agent Handoffs and Work Receipts |
+| Tagline | Pick up where agents left off, check their work, and hand off the next task in OrgX. |
+| Server URL | `https://mcp.useorgx.com/claude` |
 | Transport | Streamable HTTP (primary) · SSE (fallback) |
 | Auth | OAuth 2.0 + PKCE · Dynamic Client Registration |
-| Permanent slug | `orgx-mcp` |
+| Permanent slug | `agent-handoffs-and-work-receipts` |
 | Categories (1–5) | `Productivity` (add another current portal category only if its exact label applies) |
 | Company website | <https://useorgx.com> |
 | Documentation | <https://github.com/useorgx/orgx-mcp#readme> |
@@ -23,17 +23,13 @@ Keep the submitted profile aligned with `src/toolProfiles.ts`, the operation reg
 | OAuth scopes | Read scopes: `decisions:read`, `agents:read`, `initiatives:read`, `memory:read`. Operate adds `decisions:write`, `agents:write`, `initiatives:write`. |
 | Capabilities | Memory, planning, work creation/update, delegation, human decision review, artifact attachment, portable receipt validation/import/read/review, and proof completion; 14 shared widget families; no prompts or skill packs |
 | HTTPS Origin validation | Yes — every present MCP transport `Origin` is exact-allowlisted before auth/dispatch; invalid origins return `403`; no-`Origin` CLI traffic remains supported |
-| Publisher | OrgX (`com.useorgx/orgx-mcp` in the official MCP Registry) |
+| Publisher | [Knodible, Inc.](https://useorgx.com/about/brand-facts), operator of OrgX |
 | Support email | reviewers@useorgx.com |
 | Privacy policy | <https://github.com/useorgx/orgx-mcp/blob/main/docs/privacy-policy.md> |
 | Security docs | <https://github.com/useorgx/orgx-mcp/blob/main/docs/security-data-handling.md> |
 | Allowed owned link origins | `https://useorgx.com` · `https://mcp.useorgx.com` |
 
-The slug is a permanent identifier: confirm `orgx-mcp` is available before
-submitting and do not change it to solve a listing-copy issue. Anthropic's MCP
-Connector Directory does not require a separate DNS or `.well-known`
-domain-ownership challenge; the owned link origins still need to be declared
-for widget deep links.
+Keep the publisher aligned with the company on the brand facts page. Use the clean `/claude` endpoint for both the listing and the connector used to refresh its tools.
 
 The previous directory contract remains under `?profile=claude-directory-legacy`
 with 37 descriptors: its original 29 tools plus eight required widget
@@ -45,14 +41,14 @@ portal.
 
 | Purpose | URL |
 |---------|-----|
-| Square logo (1024 × 1024) | <https://mcp.useorgx.com/orgx-logo.png> |
+| Transparent mark (640 × 640) | <https://useorgx.com/orgx-logo%20Medium.png> |
 | Favicon (multi-res .ico) | <https://mcp.useorgx.com/favicon.ico> |
 | Open Graph preview | <https://mcp.useorgx.com/screenshots/orgx-mcp-og.png> |
 
 Response screenshots are **pending authenticated post-deploy capture**. Upload
 3–5 PNG files that are at least 1000 px wide, cropped to the Claude app
 response only, and paired with the exact prompt text. Capture them only from
-real Claude responses against the deployed `?profile=claude-directory`
+real Claude responses against the deployed `/claude`
 endpoint and dedicated reviewer workspace. Local fixtures, synthetic renders, and generic demo images are not submission evidence and must not be uploaded.
 Video and GIF files are also outside the accepted screenshot format.
 
@@ -70,47 +66,29 @@ the live form wording is authoritative.
 
 ## Description (long-form)
 
-The task outlives the chat. OrgX lets the next agent continue from the
-decisions, artifacts, approvals, owners, and proof the last agent left behind.
-Agents in ChatGPT, Claude, Cursor, and Codex share one record of decisions and work receipts.
+When an agent marks a task done, ask Claude, “What did it deliver, and what still needs my review?” OrgX connects the answer to the original task, the decisions behind it, and the evidence the agent submitted.
 
-Claude can retrieve prior decisions and artifacts, plan work, create and update
-owned tasks, check execution readiness and delegation costs, delegate specialist
-work, monitor progress, and preserve deliverables with linked proof and receipts.
-Separate tools expose reads and writes. Decision approval remains a human review
-in OrgX. Launch, delegation, resume, and retry can dispatch paid work under the
-workspace's routing and budget controls. Four informational operations record
-metered MCP usage without changing business records. Optional worker analytics
-and session persistence are suppressed on the directory profile.
+Catch up on a project. See what changed since yesterday, who owns each blocker, and which decisions are holding up the next step.
 
-Portable Agent Work Receipt v0.1/v0.2 imports preserve evidence, criteria,
-provenance, and producer claims. Validation is document conformance, and import
-does not independently verify work, record human acceptance, or change work
-status. The new core completion route supports tasks; retained parent behavior
-is marked compatibility. Rich hierarchy parity and uniform async operation
-durability remain staged core work. Protected receipt judgments require the
-compare-and-append migration and concurrency verification before release.
+Review the work. Open a work receipt to find the deliverable, see which checks ran, and spot missing evidence. See what’s been accepted and what’s still waiting for review.
 
-Target users are founders and operators coordinating AI work across sessions,
-clients, and teammates. OrgX retains owners, decisions, artifacts, blockers,
-and evidence so another agent can continue with the same organizational context.
+Hand off the next task. With Operate access, create a task, estimate the cost of agent work, and pass along the decisions and evidence the next agent needs.
 
-## Use-case prompts to include in the submission
+Connect an OrgX workspace with OAuth. Read lets you inspect work. Operate can change records and start paid agent work under your workspace budget. Approvals stay with people in OrgX. Four lookup tools count toward usage without changing work records.
 
-These match the reviewer runbook and the seeded reviewer workspace baseline.
+### Permissions summary
 
-1. *"What did we decide about Search Copilot readiness?"*
-   Expected: memory search results with prior decision context and linked artifacts.
-2. *"Give me the pulse for the Search Copilot Readiness initiative."*
-   Expected: initiative-pulse widget with health + milestones + recent activity.
-3. *"Show me what the OrgX agents are doing right now."*
-   Expected: agent-status widget with the seeded roster.
-4. *"Create a reviewer test task, record a plan, attach the verification URL, and complete it with proof."*
-   Expected: scoped durable records, linked artifact, and completion only when
-   the task's canonical verification and acceptance gates pass; otherwise
-   preserved proof and an explicit blocked or failed result.
-5. *"Estimate engineering delegation for the reviewer test task without starting work."*
-   Expected: candidate routes and cost context, no dispatched run.
+Read projects, tasks, decisions, agent status, and work receipts you can access in OrgX. Operate also lets you change work, attach evidence, and start paid agent tasks. Approvals stay in OrgX.
+
+## Use-case prompts
+
+| Task | Prompt |
+| --- | --- |
+| Catch up on a project | What changed in my active OrgX projects since yesterday? Show the top three blockers, who owns each one, and the next decision needed. |
+| Review an agent’s work | Open the latest OrgX work receipt awaiting review. What did the agent deliver, which checks are recorded, and what evidence is missing? |
+| Prepare a handoff | Draft a handoff for my most recent active project in OrgX. Include the last decision, links to the work, and the next task. Don’t assign or start anything. |
+
+The examples use Read access. The second needs a workspace with at least one receipt awaiting review.
 
 ## OAuth callback support
 
@@ -150,10 +128,10 @@ See `docs/reviewer-invite-template.md` for the full email copy.
 
 - [ ] `pnpm type-check && pnpm test:anthropic-review && pnpm build && pnpm directory:preflight` green locally.
 - [ ] `MCP_BASE_URL=https://mcp.useorgx.com pnpm directory:preflight` green against production.
-- [ ] An authenticated `tools/list` for `?profile=claude-directory` returns exactly the 48 documented tools for an Operate grant, with titles, exact input/output schemas, and accurate safety hints; a Read grant excludes write operations.
+- [ ] An authenticated `tools/list` for `/claude` returns all 41 model tools and seven app-only callbacks for an Operate grant, with titles, exact input/output schemas and accurate safety hints. A Read grant excludes write operations.
 - [ ] Every submitted tool has a current human-readable `title`, matching `annotations.title`, and all
   applicable tool hints in the portal scan.
-- [ ] `prompts/list` is empty and `resources/list` contains only the 14 documented shared widget families (including their version/host compatibility variants).
+- [ ] `prompts/list` is empty and `resources/list` contains only the 14 MCP Apps pages. Verify the combined HTML is below 2 MB and all versioned scripts and styles load from the MCP origin.
 - [ ] Invalid-Origin POST returns `403`; trusted Claude Origin is echoed (not `*`); a no-Origin CLI request reaches the normal OAuth flow.
 - [ ] Every branding asset URL in the table above returns 200 (curl -I).
 - [ ] Three to five authenticated response PNGs, each at least 1000 px wide,

@@ -61,6 +61,8 @@ import {
   WIDGET_CSP_NEEDS,
   buildWidgetMeta,
   parseWidgetResourceUri,
+  toSkybridgeResourceUri,
+  toVersionTolerantWidgetResourceUri,
   widgetCspNeedsForUri,
 } from '../src/widgetConfig';
 import { createEmptyMcpSessionReentryState } from '../src/welcomeBackContext';
@@ -586,6 +588,44 @@ describe('one public contract per profile', () => {
     }
   }, 30000);
 
+  it('claude-directory: keeps all 14 MCP Apps pages and 48 tools without ChatGPT Skybridge aliases', async () => {
+    const { client } = await connectProfile('claude-directory', 'claude-ai');
+    try {
+      const pages = WIDGET_RESOURCES.map(({ uri }) => uri).sort();
+      const { resources } = await client.listResources();
+      expect(resources).toHaveLength(14);
+      expect(resources.map(({ uri }) => uri).sort()).toEqual(pages);
+      const { resourceTemplates } = await client.listResourceTemplates();
+      expect(resourceTemplates.map(({ uriTemplate }) => uriTemplate).sort()).toEqual(
+        pages.map(toVersionTolerantWidgetResourceUri).sort()
+      );
+
+      const { tools } = await client.listTools();
+      const chatgpt = new Map((await listProfile('chatgpt')).map((tool) => [tool.name, tool]));
+      expect(tools).toHaveLength(48);
+      expect(tools.filter((tool) => isModelVisibleToolMeta(tool._meta))).toHaveLength(41);
+      const callbacks = tools.filter((tool) => !isModelVisibleToolMeta(tool._meta));
+      expect(callbacks).toHaveLength(7);
+      expect(callbacks.map(({ name }) => name).sort()).toEqual([...WIDGET_ONLY_TOOL_IDS].sort());
+      for (const { name, _meta } of tools) {
+        const counterpart = chatgpt.get(name);
+        expect(counterpart, name).toBeDefined();
+        expect(_meta, name).not.toHaveProperty('openai/outputTemplate');
+        expect(JSON.stringify(_meta), name).not.toMatch(/skybridge/i);
+        const ui = _meta?.ui as { resourceUri?: string } | undefined;
+        const chatgptUi = counterpart?._meta?.ui as { resourceUri?: string } | undefined;
+        expect(ui?.resourceUri, name).toBe(chatgptUi?.resourceUri);
+        if (ui?.resourceUri) expect(pages, name).toContain(ui.resourceUri);
+        if (ui?.resourceUri && isModelVisibleToolMeta(_meta)) {
+          expect(counterpart?._meta?.['openai/outputTemplate'], name).toBe(toSkybridgeResourceUri(ui.resourceUri));
+        }
+      }
+      expect(chatgpt.get('orgx_get_work_receipt')?._meta?.['openai/outputTemplate']).toContain('.skybridge.html');
+    } finally {
+      await client.close();
+    }
+  }, 30000);
+
   it('claude-directory: exposes the optional update session ID as a string without resolving references', async () => {
     const update = (await listProfile('claude-directory')).find(tool => tool.name === 'orgx_update_work');
     expect(update?.inputSchema?.properties).toMatchObject({
@@ -741,6 +781,38 @@ describe('tool validation complexity budget', () => {
 });
 
 describe('widget resources declare CSP and domain (A6)', () => {
+  it('uses compact Claude documents in production and shared files on a cache miss', async () => {
+    const { client, worker } = await connectProfile('claude-directory', 'claude-ai');
+    const origin = 'https://mcp.useorgx.com';
+    worker.env.MCP_SERVER_URL = origin;
+    const binding = vi.fn(async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      return new Response(readFileSync(resolve(root, 'public', path.slice(1)), 'utf8'));
+    });
+    worker.env.ASSETS = { fetch: binding };
+    try {
+      let bytes = 0;
+      for (const { uri } of WIDGET_RESOURCES) {
+        const { widgetFile } = parseWidgetResourceUri(uri);
+        const { contents } = await client.readResource({ uri });
+        const content = contents[0] as { text: string; _meta: Record<string, any> };
+        expect(content._meta.ui.csp.resourceDomains).toContain(origin);
+        expect(content.text, widgetFile).toContain(`${origin}/widgets/inline/shared/mcp-apps-sdk.umd.js?v=`);
+        expect(content.text, widgetFile).not.toContain('data-inline-asset=');
+        bytes += Buffer.byteLength(content.text);
+      }
+      expect(bytes).toBeLessThan(2_000_000);
+      expect(binding).toHaveBeenCalledTimes(14);
+      expect(binding.mock.calls.every(([request]) => request.url.includes('/inline/documents/claude/'))).toBe(true);
+      const oldUri = WIDGET_RESOURCES[0].uri.replace(/\?v=.*/, '?v=old');
+      const fallback = await client.readResource({ uri: oldUri });
+      expect(fallback.contents[0].text).toContain(`${origin}/widgets/inline/shared/mcp-apps-sdk.umd.js?v=`);
+      expect(binding).toHaveBeenCalledTimes(15);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('serves a self-contained panel through the local asset binding without a public fetch', async () => {
     const { client, worker } = await connectProfile('v2', 'openai-mcp');
     const publicFetch = vi.mocked(fetch);

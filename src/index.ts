@@ -427,6 +427,7 @@ import {
 import { buildToolExecuteBody } from './toolExecuteBody';
 import { agentSignalsOnly, markUnreadDeliveries, projectAgentSignals } from './agentSignals';
 import { createWidgetAssetReader } from './widgetAssetReader';
+import { WIDGET_BUILD_VERSION } from './generated/widgetBuildInfo';
 import { VERIFIABLE_COMPLETION_ENTITY_TYPES } from './shared/entity';
 import { FLYWHEEL_TOOL_DEFINITIONS } from './flywheelTools';
 import {
@@ -15577,6 +15578,9 @@ export class OrgXMcp extends McpAgent<
           )
       );
 
+      // Claude uses the standard MCP Apps URI. Listing a second copy of each
+      // page for ChatGPT would duplicate the entire directory payload.
+      if (activeProfile === 'claude-directory') continue;
       const outputTemplateUri = toSkybridgeResourceUri(widget.uri);
       this.server.registerResource(
         `${widget.name}-skybridge`,
@@ -15654,8 +15658,10 @@ export class OrgXMcp extends McpAgent<
     });
 
     try {
+      const sharedAssets = mimeType === RESOURCE_MIME_TYPE &&
+        resolveToolProfile(this.props?.profile).name === 'claude-directory';
       const document = mimeType === RESOURCE_MIME_TYPE
-        ? await assets.readDocument(widgetFile, query)
+        ? await assets.readDocument(widgetFile, query, sharedAssets ? 'claude' : 'inline')
         : null;
       if (document) {
         this.appendWidgetDebugEvent({
@@ -15697,7 +15703,8 @@ export class OrgXMcp extends McpAgent<
 
       const htmlWithAbsoluteAssets = rewriteWidgetHtmlAssetUrls(
         html,
-        widgetBaseUrl
+        widgetBaseUrl,
+        sharedAssets ? WIDGET_BUILD_VERSION : undefined
       );
       const assetUrlsRewritten = htmlWithAbsoluteAssets !== html;
       let responseHtml = htmlWithAbsoluteAssets;
@@ -15705,7 +15712,9 @@ export class OrgXMcp extends McpAgent<
       let faviconStripped = false;
 
       if (mimeType === RESOURCE_MIME_TYPE) {
-        const sharedComponents = await assets.readInlineAssets(responseHtml);
+        // Preview servers and older resource URIs may miss the prebuilt file.
+        // Keep shared files external there too, even without build-time minification.
+        const sharedComponents = sharedAssets ? {} : await assets.readInlineAssets(responseHtml);
         const sanitizedHtml = sanitizeMcpAppsHtml(responseHtml, {
           interactionKitCss: sharedComponents['shared/interaction-kit.css'],
           interactionKitJs: sharedComponents['shared/interaction-kit.js'],
