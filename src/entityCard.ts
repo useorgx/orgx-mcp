@@ -66,6 +66,35 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+// A resolved merge request still stores the original prompt and command.
+// Keep that audit record intact, but don't ask the reader to decide again.
+export function resolvedMergeCopy(type: string, entity: Record<string, unknown>) {
+  if (type !== 'decision' || entity.source_system !== 'orgx_floor' ||
+      entity.decision_type !== 'agent_action') return null;
+  const metadata = record(entity.metadata);
+  if (metadata?.source !== 'floor_gate' || metadata.floor_class !== 'merge') return null;
+  const original = text(entity.description) ?? text(entity.summary);
+  if (!original?.startsWith('The OrgX floor stopped a merge action ') ||
+      !original.includes('is waiting for you.')) return null;
+
+  const pr = record(metadata.pull_request);
+  const repo = text(pr?.repo);
+  const number = pr?.number;
+  if (!repo || !/^[\w.-]+(?:\/[\w.-]+)?$/.test(repo) ||
+      typeof number !== 'number' || !Number.isSafeInteger(number) || number < 1) return null;
+
+  const title = `Merge request for ${repo} #${number}`;
+  switch (text(entity.status)?.toLowerCase()) {
+    case 'approved':
+      return { title, summary: 'Approval granted. Check the pull request for the merge status.' };
+    case 'rejected':
+    case 'declined':
+      return { title, summary: 'The merge request was declined. Open the decision for details.' };
+    default:
+      return null;
+  }
+}
+
 export function entityWebUrl(
   type: string,
   id: string,
@@ -140,10 +169,12 @@ export function buildEntityCard(params: {
   const frame = record(pack.frame) ?? {};
   const status = text(entity.status);
 
+  const resolved = resolvedMergeCopy(params.type, entity);
   const assignment = readAssignment(text(entity.description)) ?? readAssignment(text(entity.summary));
-  const title =
-    assignment?.task ?? text(entity.title) ?? text(entity.name) ?? text(entity.summary) ?? `${params.type} ${params.id}`;
-  const summary = assignment ? assignment.goal : text(entity.description) ?? text(entity.summary);
+  const title = resolved?.title ?? assignment?.task ??
+    text(entity.title) ?? text(entity.name) ?? text(entity.summary) ?? `${params.type} ${params.id}`;
+  const summary = resolved?.summary ??
+    (assignment ? assignment.goal : text(entity.description) ?? text(entity.summary));
 
   const facts: EntityCard['facts'] = [];
   const owner = text(entity.owner_name) ?? text(entity.assignee_name) ?? text(entity.agent_name);
