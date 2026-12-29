@@ -5,7 +5,7 @@ import { normalizeAgentDispatchPayload } from '../src/agentDispatchPayload';
 import { buildEntityCard } from '../src/entityCard';
 import { mountWidget, readSharedScript } from './fixtures/live';
 
-const RULES = 'Produce the actual research deliverable privately as a reviewable response for the existing task. ';
+const RULES = 'Draft the harbour timetable comparison as a private note for the owner to review and mark up. ';
 const BRIEF = RULES + 'No outbound messages, purchases or bookings. Always return partial evidence and explicit gaps. '.repeat(8) + 'LAST WORDS OF THE BRIEF.';
 const TASK = 'Compare two ferry timetables';
 const ID = '4d74d715-88e7-4d84-a940-c8cb5b425b87';
