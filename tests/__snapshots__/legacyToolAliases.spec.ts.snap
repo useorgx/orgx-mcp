@@ -5,7 +5,7 @@ exports[`listed tool surfaces > profile "chatgpt" lists byte-identical tool desc
   "orgx_attach_artifact": "a51cb10b7c4db626",
   "orgx_cancel_work": "56949d4e2f9b28f7",
   "orgx_capture_decision": "378f71b96994129f",
-  "orgx_check_execution_readiness": "31c08242dd75ba99",
+  "orgx_check_execution_readiness": "13da27f2cd7d6f46",
   "orgx_complete_plan": "cfd03c631e7871d6",
   "orgx_complete_work_with_proof": "b50603664a0d8e11",
   "orgx_create_initiative": "7cb68f6c23bbc33f",
@@ -83,7 +83,7 @@ exports[`listed tool surfaces > profile "claude-directory" lists byte-identical 
   "orgx_attach_artifact": "063a2f57d4ed73f2",
   "orgx_cancel_work": "cc7d47110c0d542a",
   "orgx_capture_decision": "4cb0ba26f477e858",
-  "orgx_check_execution_readiness": "81d55e92907f4b94",
+  "orgx_check_execution_readiness": "99e21a4d2f80b063",
   "orgx_complete_plan": "a28ad55593af44bc",
   "orgx_complete_work_with_proof": "0ce357262f9bd43c",
   "orgx_create_initiative": "80e7a95aaa01c61c",
@@ -196,7 +196,7 @@ exports[`listed tool surfaces > profile "claude-plugin" lists byte-identical too
 
 exports[`listed tool surfaces > profile "commander" lists byte-identical tool descriptors 1`] = `
 {
-  "check_execution_readiness": "087616cbeafae213",
+  "check_execution_readiness": "3654c379d0bf7a11",
   "consolidate_pr": "c7b4ebe87e4fa205",
   "get_operator_chronicle": "c4098991bb7a0a1b",
   "orgx_ack_attention": "0fab798ef55a66c0",
@@ -240,7 +240,7 @@ exports[`listed tool surfaces > profile "commander" lists byte-identical tool de
 
 exports[`listed tool surfaces > profile "executor" lists byte-identical tool descriptors 1`] = `
 {
-  "check_execution_readiness": "087616cbeafae213",
+  "check_execution_readiness": "3654c379d0bf7a11",
   "consolidate_pr": "c7b4ebe87e4fa205",
   "orgx_ack_attention": "0fab798ef55a66c0",
   "orgx_act": "59347732033a2960",
@@ -283,7 +283,7 @@ exports[`listed tool surfaces > profile "extended" lists byte-identical tool des
   "orgx_cancel_work": "56949d4e2f9b28f7",
   "orgx_capture_decision": "378f71b96994129f",
   "orgx_check_agent_delegation": "c0adcf4b3d51779e",
-  "orgx_check_execution_readiness": "31c08242dd75ba99",
+  "orgx_check_execution_readiness": "13da27f2cd7d6f46",
   "orgx_classify_agent_task": "7fdf179eb3280396",
   "orgx_complete_entity": "f9091eb9d677eebd",
   "orgx_complete_plan": "cfd03c631e7871d6",
@@ -359,7 +359,7 @@ exports[`listed tool surfaces > profile "full" lists byte-identical tool descrip
   "batch_action": "1c587cc9617bd819",
   "batch_create_entities": "2f127a87b52bfcc0",
   "batch_delete_entities": "697c1a123e7522f2",
-  "check_execution_readiness": "087616cbeafae213",
+  "check_execution_readiness": "3654c379d0bf7a11",
   "check_spawn_guard": "e5224687a58937f5",
   "classify_task_model": "ca122096a65b7b90",
   "comment_on_entity": "cc095a2101a4dc67",
@@ -404,7 +404,7 @@ exports[`listed tool surfaces > profile "full" lists byte-identical tool descrip
   "orgx_cancel_work": "56949d4e2f9b28f7",
   "orgx_capture_decision": "378f71b96994129f",
   "orgx_check_agent_delegation": "c0adcf4b3d51779e",
-  "orgx_check_execution_readiness": "31c08242dd75ba99",
+  "orgx_check_execution_readiness": "13da27f2cd7d6f46",
   "orgx_classify_agent_task": "7fdf179eb3280396",
   "orgx_command_status": "37ae4c6470407817",
   "orgx_complete_entity": "f9091eb9d677eebd",
@@ -524,7 +524,7 @@ exports[`listed tool surfaces > profile "legacy" lists byte-identical tool descr
 {
   "approve_agent_work": "04a46e0c68826304",
   "approve_decision": "bb36f764c4083c25",
-  "check_execution_readiness": "087616cbeafae213",
+  "check_execution_readiness": "3654c379d0bf7a11",
   "consolidate_pr": "c7b4ebe87e4fa205",
   "delegate_agent_task": "316db68d9d9840ef",
   "get_agent_status": "fdcc242010750dd0",
@@ -679,7 +679,7 @@ exports[`listed tool surfaces > profile "v2" lists byte-identical tool descripto
   "orgx_attach_artifact": "a51cb10b7c4db626",
   "orgx_cancel_work": "56949d4e2f9b28f7",
   "orgx_capture_decision": "378f71b96994129f",
-  "orgx_check_execution_readiness": "31c08242dd75ba99",
+  "orgx_check_execution_readiness": "13da27f2cd7d6f46",
   "orgx_complete_plan": "cfd03c631e7871d6",
   "orgx_complete_work_with_proof": "b50603664a0d8e11",
   "orgx_create_initiative": "7cb68f6c23bbc33f",
