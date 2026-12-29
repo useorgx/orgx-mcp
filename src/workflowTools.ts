@@ -381,7 +381,7 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       },
     }),
   operation('orgx_check_execution_readiness', 'check_execution_readiness', 'Check OrgX Execution Readiness',
-    'Read whether OrgX can run an agent for this account (agent_start: plan and model access, with the next step when it cannot), plus execution configuration. The ready field is evidence only and stays false before a run is admitted, so do not wait for it. Give a target to also check one thing: a production release revision, an existing action, or a dispatch preview of a workstream or task with its blockers. Never dispatches, approves or executes.',
+    'Read whether OrgX can run an agent for this account (agent_start: plan and model access, with the next step when it cannot), plus execution configuration. The ready field says the same as agent_start.allowed; execution_readiness lists what a run still has to pass once it starts. Give a target to also check one thing: a production release revision, an existing action, or a dispatch preview of a workstream or task with its blockers. Never dispatches, approves or executes.',
     { workspace_id: workspaceId, target: readinessTargetInput.optional().describe('Optional. Exactly one of: revision (is this commit live), action_id (is this action allowed), or initiative_id with workstream_id (what would block a dispatch).') }, { executionKind: 'client', annotations: readOnly }),
   operation('orgx_start_plan', 'orgx_plan', 'Start OrgX Plan',
     'Create a durable planning draft with a title and optional initial markdown. The required retry key replays the same unedited draft; conflicting content or a draft edited since creation returns a conflict. Does not create executable work or dispatch agents.',

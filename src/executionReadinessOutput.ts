@@ -8,8 +8,8 @@ export function projectExecutionReadiness(data: Record<string, unknown>): Record
 
 /**
  * Leads with whether OrgX can run an agent for this person and what to do if
- * not. `ready` reports evidence and stays false until a run is admitted, so on
- * its own it reads as "stuck" to a client that is waiting for it to turn true.
+ * not. `ready` says the same as `agent_start.allowed`; what a run still has to
+ * pass stays in `execution_readiness`.
  */
 export function summarizeExecutionReadiness(data: Record<string, unknown>): string {
   const details = JSON.stringify(data, null, 2);
