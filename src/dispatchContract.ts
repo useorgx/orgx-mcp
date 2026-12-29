@@ -46,6 +46,10 @@ export const ACCEPTANCE_VERIFY_KINDS = [
 
 export type AcceptanceVerifyKind = (typeof ACCEPTANCE_VERIFY_KINDS)[number];
 
+/** Said in the schema and in the refusal, so one refusal is enough to fix every field. */
+const VERIFY_SHAPES =
+  '{ kind: "command", command, expect_exit } | { kind: "http", url, expect_status } | { kind: "artifact", artifact_type } | { kind: "manual", reviewer }.';
+
 export const acceptanceCheckSchema = z.object({
   id: z
     .string()
@@ -61,9 +65,7 @@ export const acceptanceCheckSchema = z.object({
     .describe('What must become true. One falsifiable sentence.'),
   verify: z
     .record(z.string(), z.unknown())
-    .describe(
-      'How the check is evaluated. One of: { kind: "command", command, expect_exit } | { kind: "http", url, expect_status } | { kind: "artifact", artifact_type } | { kind: "manual", reviewer }.'
-    ),
+    .describe('How the check is evaluated. One of: ' + VERIFY_SHAPES),
   must_fail_before: z
     .boolean()
     .optional()
@@ -121,7 +123,7 @@ export const DISPATCH_CONTRACT_SHAPE = {
     .literal('bounded_text_only')
     .optional()
     .describe(
-      'Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target="cloud", sdk_backend="openai") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution.'
+      'Only for an answer written from the instructions alone: the run cannot open repositories, accounts or files, save outputs, or ask for access. It does not mean read-only. For read-only work omit it and send effects { "allowed": [] }. Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target="cloud", sdk_backend="openai") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution.'
     ),
   deadline: z
     .string()
@@ -309,7 +311,7 @@ export function normalizeVerify(
       ok: false,
       message: `acceptance check "${checkId}" has verify.kind ${JSON.stringify(
         raw.kind ?? null
-      )}; expected one of ${ACCEPTANCE_VERIFY_KINDS.join(', ')}.`,
+      )}; expected one of ${ACCEPTANCE_VERIFY_KINDS.join(', ')}. The shapes are: ${VERIFY_SHAPES}`,
     };
   }
 

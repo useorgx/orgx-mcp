@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-29T07:49:36.462Z",
+  "generatedAt": "2026-12-29T13:44:26.870Z",
   "sourceHash": "8dfcd47b35593b84",
   "version": "1.0.0",
   "totalTools": 167,
@@ -128,7 +128,7 @@
           "execution_profile": {
             "type": "string",
             "const": "bounded_text_only",
-            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+            "description": "Only for an answer written from the instructions alone: the run cannot open repositories, accounts or files, save outputs, or ask for access. It does not mean read-only. For read-only work omit it and send effects { \"allowed\": [] }. Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
           },
           "deadline": {
             "type": "string",
@@ -688,7 +688,7 @@
           "execution_profile": {
             "type": "string",
             "const": "bounded_text_only",
-            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+            "description": "Only for an answer written from the instructions alone: the run cannot open repositories, accounts or files, save outputs, or ask for access. It does not mean read-only. For read-only work omit it and send effects { \"allowed\": [] }. Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
           },
           "deadline": {
             "type": "string",
@@ -4837,7 +4837,7 @@
           "execution_profile": {
             "type": "string",
             "const": "bounded_text_only",
-            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+            "description": "Only for an answer written from the instructions alone: the run cannot open repositories, accounts or files, save outputs, or ask for access. It does not mean read-only. For read-only work omit it and send effects { \"allowed\": [] }. Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
           },
           "deadline": {
             "type": "string",
@@ -6669,7 +6669,7 @@
           "execution_profile": {
             "type": "string",
             "const": "bounded_text_only",
-            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+            "description": "Only for an answer written from the instructions alone: the run cannot open repositories, accounts or files, save outputs, or ask for access. It does not mean read-only. For read-only work omit it and send effects { \"allowed\": [] }. Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
           },
           "deadline": {
             "type": "string",
@@ -12798,7 +12798,7 @@
           "execution_profile": {
             "type": "string",
             "const": "bounded_text_only",
-            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+            "description": "Only for an answer written from the instructions alone: the run cannot open repositories, accounts or files, save outputs, or ask for access. It does not mean read-only. For read-only work omit it and send effects { \"allowed\": [] }. Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
           },
           "deadline": {
             "type": "string",
@@ -15473,7 +15473,7 @@
           "execution_profile": {
             "type": "string",
             "const": "bounded_text_only",
-            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+            "description": "Only for an answer written from the instructions alone: the run cannot open repositories, accounts or files, save outputs, or ask for access. It does not mean read-only. For read-only work omit it and send effects { \"allowed\": [] }. Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
           },
           "deadline": {
             "type": "string",
@@ -17285,7 +17285,7 @@
           "execution_profile": {
             "type": "string",
             "const": "bounded_text_only",
-            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+            "description": "Only for an answer written from the instructions alone: the run cannot open repositories, accounts or files, save outputs, or ask for access. It does not mean read-only. For read-only work omit it and send effects { \"allowed\": [] }. Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
           },
           "deadline": {
             "type": "string",
@@ -19163,7 +19163,7 @@
           "execution_profile": {
             "type": "string",
             "const": "bounded_text_only",
-            "description": "Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
+            "description": "Only for an answer written from the instructions alone: the run cannot open repositories, accounts or files, save outputs, or ask for access. It does not mean read-only. For read-only work omit it and send effects { \"allowed\": [] }. Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target=\"cloud\", sdk_backend=\"openai\") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution."
           },
           "deadline": {
             "type": "string",

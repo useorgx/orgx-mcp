@@ -69,6 +69,8 @@ describe('normalizeVerify', () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('expected rejection');
     expect(result.message).toMatch(/expected one of/);
+    // One refusal names every field, so the caller does not need a second to learn about the reviewer.
+    expect(result.message).toContain('{ kind: "manual", reviewer }');
   });
 
   it('rejects a manual check with no named reviewer', () => {
