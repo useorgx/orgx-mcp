@@ -166,7 +166,7 @@ describe('Anthropic directory readiness', () => {
   });
 
   it('documents the broader operation-specific Anthropic endpoint', () => {
-    const endpoint = 'https://mcp.useorgx.com/mcp?profile=claude-directory';
+    const endpoint = 'https://mcp.useorgx.com/claude';
     const selectedTools = resolveProfileToolSet('claude-directory');
     expect([...(selectedTools ?? [])]).toEqual([...CLAUDE_DIRECTORY_SURFACE]);
     expect(selectedTools?.size).toBe(48);

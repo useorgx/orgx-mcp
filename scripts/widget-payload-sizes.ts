@@ -3,9 +3,8 @@
  *
  * Measures what each widget actually costs a host: the MCP Apps resource
  * document after the serving pipeline (src/index.ts resources/read) has
- * rewritten asset URLs and inlined interaction-kit plus every referenced
- * MCP_APPS_SHARED_COMPONENT_PATHS module. That is the HTML Claude, Cursor and
- * other MCP Apps hosts receive, so it is the number that has to stay small.
+ * compacted page assets and inlined interaction-kit plus every referenced
+ * MCP_APPS_SHARED_COMPONENT_PATHS module. Claude has a separate aggregate budget.
  *
  * Budgets live in scripts/widget-payload-budgets.json (bytes of inlined HTML,
  * UTF-8). tests/widgetPayloadBudget.spec.ts fails when a widget is over its
@@ -16,6 +15,7 @@
  *                                  (+ HEADROOM). Do this on purpose, in the
  *                                  change that grows a widget, and say why.
  */
+import { compactPageAssets } from './lib/widgetDocuments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -73,7 +73,7 @@ export function manifestWidgets(): Record<string, { file: string }> {
  * src/index.ts serves it (asset fetches replaced by local reads).
  */
 export function inlineWidgetHtml(source: string, baseUrl = WIDGET_BASE_URL): { html: string; inlined: string[] } {
-  const html = rewriteWidgetHtmlAssetUrls(source, baseUrl);
+  const html = compactPageAssets(rewriteWidgetHtmlAssetUrls(source, baseUrl));
   const sharedComponents: Record<string, string | null> = {};
   for (const path of MCP_APPS_SHARED_COMPONENT_PATHS) {
     if (html.includes(path)) sharedComponents[path] = readShared(path);

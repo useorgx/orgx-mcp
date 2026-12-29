@@ -155,6 +155,7 @@ const RUNTIME_INLINED_PATHS = new Set([
   'shared/agent-identity.js',
   'shared/tokens.css',
   'shared/widget-theme.css',
+  'shared/widget-foundation.css',
   'shared/components/domain-accent.css',
   'shared/components/domain-accent.js',
   'shared/components/liveness-indicator.js',

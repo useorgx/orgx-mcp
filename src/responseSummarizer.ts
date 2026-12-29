@@ -10,6 +10,7 @@
  */
 
 import { formatRunOutputs, type RunOutput } from './runOutputs';
+import { resolvedMergeCopy } from './entityCard';
 import {
   formatContextCapsuleSummary,
   formatContextPackSummary,
@@ -507,8 +508,10 @@ function formatOrgxInspect(
   if (!entity) return 'OrgX inspect returned no entity.';
 
   const type = str(data.type) || str(entity.type) || str(entity.entity_type) || 'entity';
-  const line = formatGenericRow(entity, 1, opts).replace(/^1\. /, '');
-  const description = str(entity.description) || str(entity.summary);
+  const resolved = resolvedMergeCopy(type, entity);
+  const display = resolved ? { ...entity, title: resolved.title } : entity;
+  const line = formatGenericRow(display, 1, opts).replace(/^1\. /, '');
+  const description = resolved?.summary || str(entity.description) || str(entity.summary);
   const details = description
     ? `\nDescription: ${truncateField(description, opts.maxFieldLength)}`
     : '';

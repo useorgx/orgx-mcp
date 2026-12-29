@@ -87,7 +87,12 @@ function installCachedListToolsHandler(mcpServer: McpServer) {
   }));
 }
 
-function directoryToolMeta(name: string, meta: Record<string, unknown> | undefined) {
+function directoryToolMeta(name: string, meta: Record<string, unknown> | undefined, standardOnly: boolean) {
+  if (standardOnly) {
+    const next = { ...meta };
+    delete next['openai/outputTemplate'];
+    return next;
+  }
   if (name !== 'review_artifact') return meta;
   // This profile returns the review envelope without an interactive widget:
   // its shared widget calls broad mutation routers that Claude does not list.
@@ -198,7 +203,7 @@ export function installToolResultGuidanceWrapper(
         profile === 'claude-code-legacy' || profile === 'claude-code'
           ? withoutWidgetPresentation(config._meta as Record<string, unknown> | undefined)
           : includeDirectoryMetadata
-          ? directoryToolMeta(name, config._meta as Record<string, unknown> | undefined)
+          ? directoryToolMeta(name, config._meta as Record<string, unknown> | undefined, profile === 'claude-directory')
           : config._meta as Record<string, unknown> | undefined
       ),
     };

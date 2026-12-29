@@ -427,6 +427,7 @@ import {
 import { buildToolExecuteBody } from './toolExecuteBody';
 import { agentSignalsOnly, markUnreadDeliveries, projectAgentSignals } from './agentSignals';
 import { createWidgetAssetReader } from './widgetAssetReader';
+import { WIDGET_BUILD_VERSION } from './generated/widgetBuildInfo';
 import { VERIFIABLE_COMPLETION_ENTITY_TYPES } from './shared/entity';
 import { FLYWHEEL_TOOL_DEFINITIONS } from './flywheelTools';
 import {
@@ -15577,6 +15578,9 @@ export class OrgXMcp extends McpAgent<
           )
       );
 
+      // Claude uses the standard MCP Apps URI. Listing a second copy of each
+      // page for ChatGPT would duplicate the entire directory payload.
+      if (activeProfile === 'claude-directory') continue;
       const outputTemplateUri = toSkybridgeResourceUri(widget.uri);
       this.server.registerResource(
         `${widget.name}-skybridge`,
@@ -15654,8 +15658,17 @@ export class OrgXMcp extends McpAgent<
     });
 
     try {
-      const document = mimeType === RESOURCE_MIME_TYPE
-        ? await assets.readDocument(widgetFile, query)
+      const profile = resolveToolProfile(this.props?.profile).name;
+      const sharedAssets = mimeType === RESOURCE_MIME_TYPE && profile === 'claude-directory';
+      const chatGptHost = profile !== 'claude-directory' &&
+        (profile === 'chatgpt' || this.isChatGptClient());
+      const useAppDocument = mimeType === RESOURCE_MIME_TYPE ||
+        (chatGptHost && mimeType === SKYBRIDGE_MIME_TYPE);
+      // ChatGPT can retain a previous version of either template URI. Both
+      // aliases use the current page, preserving the requested URI and MIME.
+      const documentQuery = chatGptHost ? `?v=${WIDGET_BUILD_VERSION}` : query;
+      const document = useAppDocument
+        ? await assets.readDocument(widgetFile, documentQuery, sharedAssets ? 'claude' : 'inline')
         : null;
       if (document) {
         this.appendWidgetDebugEvent({
@@ -15697,15 +15710,18 @@ export class OrgXMcp extends McpAgent<
 
       const htmlWithAbsoluteAssets = rewriteWidgetHtmlAssetUrls(
         html,
-        widgetBaseUrl
+        widgetBaseUrl,
+        sharedAssets ? WIDGET_BUILD_VERSION : undefined
       );
       const assetUrlsRewritten = htmlWithAbsoluteAssets !== html;
       let responseHtml = htmlWithAbsoluteAssets;
       let interactionKitInlined = false;
       let faviconStripped = false;
 
-      if (mimeType === RESOURCE_MIME_TYPE) {
-        const sharedComponents = await assets.readInlineAssets(responseHtml);
+      if (useAppDocument) {
+        // Match the prebuilt document on a cache miss. Only the Claude
+        // directory shares its versioned dependencies across pages.
+        const sharedComponents = sharedAssets ? {} : await assets.readInlineAssets(responseHtml);
         const sanitizedHtml = sanitizeMcpAppsHtml(responseHtml, {
           interactionKitCss: sharedComponents['shared/interaction-kit.css'],
           interactionKitJs: sharedComponents['shared/interaction-kit.js'],

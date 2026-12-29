@@ -144,11 +144,12 @@ export function createWidgetAssetReader(
 
   // Only use the deployment's static binding and exact current production
   // version. Legacy, preview and missing documents use normal assembly.
-  async function readDocument(file: string, query: string) {
+  async function readDocument(file: string, query: string, format: 'inline' | 'claude' = 'inline') {
     if (!assets || baseUrl !== resolveWidgetBaseUrl({}) ||
         query !== `?v=${WIDGET_BUILD_VERSION}` || !/^[a-z0-9-]+\.html$/.test(file)) return null;
     try {
-      const result = await readAsset('inline/documents/' + file + '.json', 'application/json');
+      const directory = format === 'claude' ? 'inline/documents/claude/' : 'inline/documents/';
+      const result = await readAsset(directory + file + '.json', 'application/json');
       if (result.status !== 200) return null;
       const doc = JSON.parse(result.text);
       if (doc?.version !== WIDGET_BUILD_VERSION || doc.file !== file || doc.base !== baseUrl ||

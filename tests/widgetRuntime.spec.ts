@@ -328,13 +328,13 @@ describe('shared OrgX widget runtime', () => {
   });
 });
 
-describe('opt-in MCP Apps bridge for the OrgX panel', () => {
-  type OptInRuntime = WidgetRuntime & {
+describe('MCP Apps and ChatGPT widget compatibility', () => {
+  type EmbeddedRuntime = WidgetRuntime & {
     callToolResult(name: string, args: Record<string, unknown>): Promise<{ data: unknown; meta: unknown }>;
     getApp(): unknown;
     initWidget(options: Record<string, unknown>): unknown;
   };
-  const optIn = runtime as unknown as OptInRuntime;
+  const embedded = runtime as unknown as EmbeddedRuntime;
 
   function installFakeSdk(overrides: Record<string, unknown> = {}) {
     const apps: Array<Record<string, any>> = [];
@@ -361,15 +361,41 @@ describe('opt-in MCP Apps bridge for the OrgX panel', () => {
     Object.defineProperty(window, 'parent', { configurable: true, value: originalParent });
   });
 
-  it('keeps existing widgets on the ChatGPT bridge whenever window.openai exists', () => {
+  it('initializes even when ChatGPT provides empty globals and only delivers the result via MCP Apps', async () => {
     const apps = installFakeSdk();
-    (window as unknown as { openai: unknown }).openai = { toolOutput: { ok: 1 }, setWidgetHeight: vi.fn() };
+    Object.assign(window, { openai: { toolInput: {}, toolOutput: null, callTool: vi.fn() } });
     const render = vi.fn();
-    optIn.initWidget({ render });
-    expect(runtime.detectProtocol()).toBe('chatgpt');
-    expect(document.documentElement.getAttribute('data-protocol')).toBe('chatgpt');
-    expect(render).toHaveBeenCalledWith({ ok: 1 });
-    expect(apps).toHaveLength(0);
+    runtime.initWidget({ render });
+    expect(runtime.detectProtocol()).toBe('mcp-apps-sdk');
+    expect(apps).toHaveLength(1);
+    expect(apps[0]!.connect).toHaveBeenCalledOnce();
+    expect(render.mock.calls).toEqual([[null]]);
+    apps[0]!.ontoolresult({ structuredContent: { status: 'approved' } });
+    window.dispatchEvent(new CustomEvent('openai:set_globals', {
+      detail: { globals: { theme: 'light', toolOutput: { status: 'pending' } } },
+    }));
+    expect(render.mock.calls).toEqual([[null], [{ status: 'approved' }]]);
+    expect(runtime.getTheme()).toBe('light');
+    expect(apps[0]!.callServerTool).not.toHaveBeenCalled();
+    expect((window as any).openai.callTool).not.toHaveBeenCalled();
+  });
+
+  it('handles late ChatGPT globals and never replays an action when the handshake settles', async () => {
+    let connected!: () => void;
+    const apps = installFakeSdk({ connect: () => new Promise<void>(resolve => { connected = resolve; }) });
+    const render = vi.fn();
+    runtime.initWidget({ render });
+    const callTool = vi.fn().mockResolvedValue({ ok: true });
+    const globals = { toolOutput: { ok: 1 }, callTool, setWidgetHeight: vi.fn() };
+    Object.assign(window, { openai: globals });
+    window.dispatchEvent(new CustomEvent('openai:set_globals', { detail: { globals } }));
+    expect(render).toHaveBeenLastCalledWith({ ok: 1 });
+    expect(globals.setWidgetHeight).toHaveBeenCalled();
+    await runtime.callTool('approve_decision', { decision_id: 'd1' });
+    connected();
+    await vi.waitFor(() => expect(embedded.getApp()).toBe(apps[0]));
+    expect(callTool).toHaveBeenCalledOnce();
+    expect(apps[0]!.callServerTool).not.toHaveBeenCalled();
   });
 
   it('starts host initialization before rendering ChatGPT globals', () => {
@@ -377,39 +403,39 @@ describe('opt-in MCP Apps bridge for the OrgX panel', () => {
     installFakeSdk({ connect });
     (window as any).openai = { toolOutput: { ok: 1 } };
     const render = vi.fn();
-    optIn.initWidget({ render, bridge: 'mcp-apps-sdk', observeChatGPTGlobals: true });
+    embedded.initWidget({ render });
     expect(connect).toHaveBeenCalledOnce();
     expect(connect.mock.invocationCallOrder[0]).toBeLessThan(render.mock.invocationCallOrder[0]!);
     expect(render).toHaveBeenCalledWith({ ok: 1 });
   });
 
-  it('prefers the MCP Apps bridge only for a widget that opts in, and reports host context', async () => {
+  it('reports MCP Apps host context with ChatGPT globals present', async () => {
     const apps = installFakeSdk();
     (window as unknown as { openai: unknown }).openai = { toolOutput: null };
     const onHostContext = vi.fn();
-    optIn.initWidget({ render: vi.fn(), bridge: 'mcp-apps-sdk', onHostContext });
+    embedded.initWidget({ render: vi.fn(), onHostContext });
     expect(document.documentElement.getAttribute('data-protocol')).toBe('mcp-apps-sdk');
     await vi.waitFor(() => expect(onHostContext).toHaveBeenCalled());
     expect(onHostContext.mock.calls[0]![0]).toEqual({ 'openai/deepLink': { url: 'https://useorgx.com/live/x' } });
-    expect(optIn.getApp()).toBe(apps[0]);
+    expect(embedded.getApp()).toBe(apps[0]);
   });
 
-  it('falls back to ChatGPT when the opted-in bridge cannot connect', async () => {
+  it('falls back to ChatGPT without rendering twice when the SDK cannot connect', async () => {
     installFakeSdk({ connect: vi.fn().mockRejectedValue(new Error('no host')) });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     (window as unknown as { openai: unknown }).openai = { toolOutput: { from: 'chatgpt' }, setWidgetHeight: vi.fn() };
     const render = vi.fn();
-    optIn.initWidget({ render, bridge: 'mcp-apps-sdk' });
-    await vi.waitFor(() => expect(render).toHaveBeenCalledWith({ from: 'chatgpt' }));
-    expect(document.documentElement.getAttribute('data-protocol')).toBe('chatgpt');
+    embedded.initWidget({ render });
+    await vi.waitFor(() => expect(document.documentElement.getAttribute('data-protocol')).toBe('chatgpt'));
+    expect(render.mock.calls).toEqual([[{ from: 'chatgpt' }]]);
     errors.mockRestore();
   });
 
   it('works when no OpenAI extension fields exist and returns result meta for refreshes', async () => {
     const apps = installFakeSdk({ getHostContext: vi.fn().mockReturnValue({}) });
-    optIn.initWidget({ render: vi.fn(), bridge: 'mcp-apps-sdk' });
+    embedded.initWidget({ render: vi.fn() });
     await vi.waitFor(() => expect(apps).toHaveLength(1));
-    await expect(optIn.callToolResult('orgx_panel_snapshot', {})).resolves.toEqual({
+    await expect(embedded.callToolResult('orgx_panel_snapshot', {})).resolves.toEqual({
       data: { ok: true },
       meta: { 'orgx/widgetApproval': { approval_tokens: { a: 't' } } },
     });
@@ -419,7 +445,7 @@ describe('opt-in MCP Apps bridge for the OrgX panel', () => {
   it('makes no tool call on mount when the host delivers the result', async () => {
     const apps = installFakeSdk();
     const render = vi.fn();
-    optIn.initWidget({ render, bridge: 'mcp-apps-sdk' });
+    embedded.initWidget({ render });
     await vi.waitFor(() => expect(apps[0]?.ontoolresult).toBeTypeOf('function'));
     apps[0]!.ontoolresult({ structuredContent: { schema: 'orgx.panel.v1' } });
     expect(render).toHaveBeenLastCalledWith({ schema: 'orgx.panel.v1' });
@@ -432,7 +458,7 @@ describe('opt-in MCP Apps bridge for the OrgX panel', () => {
       setWidgetHeight: vi.fn(),
     };
     const onFailure = vi.fn().mockReturnValue(true);
-    optIn.initWidget({ render: vi.fn(), onFailure, dataAvailabilityNotice: false });
+    embedded.initWidget({ render: vi.fn(), onFailure, dataAvailabilityNotice: false });
     expect(onFailure).toHaveBeenCalledWith(expect.objectContaining({ ok: false, code: 'authentication_required' }));
     expect(document.querySelector('[role="alert"]')).toBeNull();
   });
@@ -443,7 +469,7 @@ describe('opt-in MCP Apps bridge for the OrgX panel', () => {
       setWidgetHeight: vi.fn(),
     };
     const render = vi.fn();
-    optIn.initWidget({ render, dataAvailabilityNotice: false });
+    embedded.initWidget({ render, dataAvailabilityNotice: false });
     expect(render).toHaveBeenCalledOnce();
     expect(document.getElementById('orgx-data-availability')).toBeNull();
   });
@@ -451,11 +477,11 @@ describe('opt-in MCP Apps bridge for the OrgX panel', () => {
   it('drops host-context listeners on reset', async () => {
     const onHostContext = vi.fn();
     installFakeSdk();
-    optIn.initWidget({ render: vi.fn(), bridge: 'mcp-apps-sdk', onHostContext });
+    embedded.initWidget({ render: vi.fn(), onHostContext });
     await vi.waitFor(() => expect(onHostContext).toHaveBeenCalledTimes(1));
     runtime.__resetForTests();
     const apps = installFakeSdk();
-    optIn.initWidget({ render: vi.fn() });
+    embedded.initWidget({ render: vi.fn() });
     await vi.waitFor(() => expect(apps).toHaveLength(1));
     await Promise.resolve();
     expect(onHostContext).toHaveBeenCalledTimes(1);

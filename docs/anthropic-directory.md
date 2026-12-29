@@ -6,7 +6,7 @@ human decision review, linked artifacts, and completion evidence.
 
 ## Directory endpoint and contract
 
-`https://mcp.useorgx.com/mcp?profile=claude-directory`
+`https://mcp.useorgx.com/claude`
 
 The directory has **48 captured tools: 41 model-visible operations and seven
 app-only widget operations**. It shares the 40 core workflow/receipt operations
@@ -96,6 +96,13 @@ workspace-map, proof-receipt, decisions, scaffolded-initiative, task-spawned,
 artifact-review, plan-session-live, and orgx-panel. Tools return typed results;
 artifact and receipt cards separate producer claims from verified or human
 judgments. The legacy directory retains its eight-family resource policy.
+
+The current profile serves one standard MCP Apps resource per page. Each page
+links to versioned scripts and styles on the existing MCP origin, following
+[Claude’s production guidance](https://claude.com/docs/connectors/building/mcp-apps/quickstart).
+The build minifies page-specific JavaScript and CSS. The budget test checks
+all 14 pages plus one copy of each distinct linked script and stylesheet
+against 2,000,000 bytes. Check Claude’s actual scan after refreshing tools.
 
 ## Verification and reviewer access
 
