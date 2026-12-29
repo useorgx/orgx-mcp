@@ -102,10 +102,11 @@ describe('worker bounded execution preflight before any POST', () => {
 });
 
 describe('bounded profile dispatch entrypoints', () => {
-  const entries = [
-    { id: 'spawn_agent_task', target: 'spawn_agent_task' },
+  type Entry = { id: string; target: string; action?: string; spawn?: boolean };
+  // Only the legacy start tool still offers the load-test profile.
+  const entries: Entry[] = [{ id: 'spawn_agent_task', target: 'spawn_agent_task' }];
+  const publicEntries: Entry[] = [
     { id: 'handoff_task', target: 'handoff_task' },
-    { id: 'handoff_task', target: 'handoff_task', spawn: false },
     { id: 'orgx_spawn', action: 'spawn', target: 'spawn_agent_task' },
     { id: 'orgx_spawn', action: 'handoff', target: 'handoff_task' },
     { id: 'delegate_agent_task', target: 'spawn_agent_task' },
@@ -118,7 +119,7 @@ describe('bounded profile dispatch entrypoints', () => {
     properties: { execution_profile: { type: 'string', enum: ['bounded_text_only'] } },
   } }] });
 
-  async function invoke(entry: typeof entries[number]) {
+  async function invoke(entry: Entry) {
     const worker = Object.create(workerPrototype);
     Object.assign(worker, {
       env: { ORGX_API_URL: 'https://orgx.invalid', MCP_SERVER_URL: 'https://mcp.invalid' },
@@ -181,6 +182,14 @@ describe('bounded profile dispatch entrypoints', () => {
     expect(witnesses[0][3]).toMatchObject({ userId: 'user-1', allowFallback: false });
     expect(api.call.mock.calls.findIndex((call) => call[1] === '/api/tools/execute?format=full'))
       .toBeLessThan(api.call.mock.calls.indexOf(dispatches[0]));
+  });
+
+  it.each(publicEntries)('never forwards a stale client\'s load-test profile through $id ($action)', async (entry) => {
+    serveCatalog(catalog(entry.target));
+    await invoke(entry);
+    const dispatches = api.call.mock.calls.filter((call) => call[1] === '/api/tools/execute' && call[2]?.method === 'POST');
+    expect(dispatches).toHaveLength(1);
+    expect(JSON.parse(dispatches[0][2].body).args).not.toHaveProperty('execution_profile');
   });
 });
 

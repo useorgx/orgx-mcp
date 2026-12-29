@@ -115,16 +115,24 @@ export const dispatchEffectsSchema = z.object({
 });
 
 /**
- * The field group every dispatch verb declares. Spread into an inputSchema so
- * the four surfaces cannot drift apart again.
+ * OrgX's own cheap load-test mode. Declared only on the legacy spawn_agent_task,
+ * which the default tool list leaves out: clients that saw it on the public tools
+ * read "text only" as read-only and started runs that could not do the work.
  */
-export const DISPATCH_CONTRACT_SHAPE = {
+export const BOUNDED_TEXT_PROFILE_SHAPE = {
   execution_profile: z
     .literal('bounded_text_only')
     .optional()
     .describe(
       'Only for an answer written from the instructions alone: the run cannot open repositories, accounts or files, save outputs, or ask for access. It does not mean read-only. For read-only work omit it and send effects { "allowed": [] }. Optional restrictive profile: no tools, hosted search, delegation, media generation or automatic artifact judging. Requires cloud_openai (legacy: execution_target="cloud", sdk_backend="openai") and a positive max_cost_usd model-call cap. Final text remains unevaluated; this profile does not establish independent review or acceptance. Omit to keep normal execution.'
     ),
+};
+
+/**
+ * The field group every dispatch verb declares. Spread into an inputSchema so
+ * the four surfaces cannot drift apart again.
+ */
+export const DISPATCH_CONTRACT_SHAPE = {
   deadline: z
     .string()
     .optional()
@@ -458,7 +466,7 @@ export function normalizeDispatchContract(
   args: Record<string, unknown>,
   now: Date = new Date()
 ): DispatchContractResult {
-  const executionProfile = DISPATCH_CONTRACT_SHAPE.execution_profile.safeParse(args.execution_profile);
+  const executionProfile = BOUNDED_TEXT_PROFILE_SHAPE.execution_profile.safeParse(args.execution_profile);
   if (!executionProfile.success) {
     return {
       ok: false,
