@@ -8,12 +8,14 @@
   <link rel="stylesheet" href="shared/kit/ox-tokens.css" />
   <link rel="stylesheet" href="shared/interaction-kit.css" />
   <link rel="stylesheet" href="shared/widget-foundation.css" />
+  <link rel="stylesheet" href="shared/disclosure.css" />
   <script src="shared/kit/ox-elements-core.js"></script>
   <script src="shared/kit/ox-elements-footer.js"></script>
   <script src="shared/kit/ox-elements-glyph.js"></script>
   <script src="shared/mcp-apps-sdk.umd.js"></script>
   <script src="shared/widget-runtime.js"></script>
   <script src="shared/interaction-kit.js"></script>
+  <script src="shared/disclosure.js"></script>
   <script src="shared/live-machine.js"></script>
   <script src="shared/live-store.js"></script>
   <script src="shared/live-panel.js"></script>
@@ -1166,7 +1168,7 @@
             '</ul></div>'
           : '') +
         (nextAction
-          ? '<p class="wl-next"><span><b>Next:</b> ' + escapeHtml(nextAction) + '</span>' +
+          ? '<p class="wl-next"><span><b>Next:</b> ' + escapeHtml(window.OrgXDisclosure.headline(nextAction.replace(/^Review decision:\s*/i, ''), 110)) + '</span>' +
             (nextUrl ? '<button type="button" class="ox-open" data-url="' + escapeHtml(nextUrl) + '">Open Decisions</button>' : '') + '</p>'
           : '') +
         '</div>' +

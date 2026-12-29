@@ -32,8 +32,8 @@ try {
         const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
         await setup(page, { _action: action, allowed, initiative_name: 'Launch', estimate: { recommended_model: 'standard', estimated_cost_usd: 0.02 } }, theme);
         await page.goto(`${origin}/widgets/task-spawned.html?resource=true&theme=${theme}`);
-        // The kit-built card: its receipt rows replace the old dispatch spine.
-        await page.locator('.wcard[data-state] .rows ox-receipt-row').first().waitFor();
+        // The kit-built card: its receipt rows sit one tap down, in Details.
+        await openDetails(page);
         await assertPreflight(page, allowed === false);
         await page.screenshot({ path: `${output}/${action}${allowed === true ? '-allowed' : ''}-${theme}-${width}.png`, fullPage: true });
         await page.close(); checks++;
@@ -58,7 +58,7 @@ try {
         await partial.close(); checks++;
       }
       const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
-      await setup(page, { type: 'task', pagination: { has_more: true }, next_call: { tool: 'orgx_search', args: { type: 'task', offset: 8 } }, results: Array.from({ length: 8 }, (_, i) => ({ id: `task-${i}`, name: `Campaign ${i}`, snippet: '', description: i === 0 ? '## Your Assignment **Goal:** Produce a [campaign](https://example.com).' : undefined })) }, theme);
+      await setup(page, { type: 'task', query: 'campaign', pagination: { has_more: true }, next_call: { tool: 'orgx_search', args: { type: 'task', offset: 8 } }, results: Array.from({ length: 8 }, (_, i) => ({ id: `task-${i}`, name: `Campaign ${i}`, snippet: '', description: i === 0 ? '## Your Assignment **Goal:** Produce a [campaign](https://example.com).' : undefined })) }, theme);
       await page.goto(`${origin}/widgets/search-results.html?resource=true&theme=${theme}`);
       await page.locator('.result-card').first().waitFor();
       const text = await page.locator('#content').innerText();
@@ -86,7 +86,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 375, height: 900 }, reducedMotion: 'reduce' });
     await setup(page, { _action: 'spawn', title: 'Nothing was started', agent_name: 'Engineering', workspace_name: 'Contract fixture', run_id: 'contract-started-run', status }, 'dark');
     await page.goto(`${origin}/widgets/task-spawned.html?resource=true&theme=dark`);
-    await page.locator('.wcard[data-state] .rows ox-receipt-row').first().waitFor();
+    await openDetails(page);
     assert.match(await renderedText(page.locator('#content')), /Nothing was started/);
     await assert.rejects(() => assertPreflight(page), /preflight card state/);
     await page.close(); checks++;
@@ -95,7 +95,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 375, height: 900 }, reducedMotion: 'reduce' });
     await setup(page, { _action: 'estimate', estimate: { estimated_cost_usd: 0.02 } }, 'dark');
     await page.goto(`${origin}/widgets/task-spawned.html?resource=true&theme=dark`);
-    await page.locator('.wcard[data-state] .rows ox-receipt-row').first().waitFor();
+    await openDetails(page);
     await assertPreflight(page);
     await page.locator('#dispatchFooter').evaluate(footer => footer.setAttribute('state', 'queued'));
     await assert.rejects(() => assertPreflight(page), /preflight footer state/); checks++;
@@ -136,13 +136,15 @@ try {
     const selectedAgent = page.locator('[data-agent-tab][aria-pressed="true"]');
     assert.equal(await selectedAgent.count(), 1);
     assert.equal(await selectedAgent.getAttribute('data-agent-tab'), nextAgentId);
-    assert.equal(await page.locator('#agent-command-panel .command-who b').innerText(), nextAgentName);
+    // The pressed row names the agent; the panel carries that name for screen readers and does not print it twice.
+    assert.ok((await page.locator('#agent-command-panel').getAttribute('aria-label')).includes(nextAgentName));
     await page.locator('[data-action="toggle-details"]').click();
     assert.equal(await page.locator('[data-action="toggle-details"]').getAttribute('aria-expanded'), 'true');
     await page.goto(`${origin}/widgets/morning-brief.html?demo=true&theme=dark`);
     await page.locator('#trigger-output').click();
     assert.equal(await page.locator('#trigger-output').getAttribute('aria-expanded'), 'true');
     await page.goto(`${origin}/widgets/entity-card.html?demo=true&theme=dark`);
+    await page.locator('[data-ox-more]').first().click();
     await page.locator('.ec-proof').waitFor();
     await page.goto(`${origin}/widgets/work-ledger.html?demo=true&theme=dark`);
     await page.locator('.wl-stats').waitFor();
@@ -162,6 +164,15 @@ try {
   }
   console.log(`${checks} payload, no-dispatch negative-control, pagination, and disclosure cases passed`);
 } finally { await browser.close(); }
+
+// The card shows a name and one state; the run record opens from Details.
+async function openDetails(page) {
+  await page.locator('.wcard[data-state]').waitFor();
+  const row = page.locator('.wcard[data-state] .rows ox-receipt-row').first();
+  assert.equal(await row.isVisible(), false, 'the run record waits behind Details');
+  await page.locator('.wcard [data-ox-more]').first().click();
+  await row.waitFor();
+}
 
 async function assertPreflight(page, blocked = false) {
   assert.equal(await page.locator('.wcard').getAttribute('data-state'), blocked ? 'blocked' : 'preflight', 'preflight card state');

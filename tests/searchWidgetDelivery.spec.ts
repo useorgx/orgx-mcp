@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const html = readFileSync('public/widgets/search-results.html', 'utf8');
 const runtime = readFileSync('public/widgets/shared/widget-runtime.js', 'utf8');
 // The widget also loads the shared icon set for its result rows.
-const icons = readFileSync('public/widgets/shared/orgx-icons.js', 'utf8');
+const icons = readFileSync('public/widgets/shared/orgx-icons.js', 'utf8') + '\n;' + readFileSync('public/widgets/shared/disclosure.js', 'utf8');
 const payload = { query: 'launch', results: [{ id: 'i-1', title: 'Launch plan', type: 'initiative' }] };
 let dom: JSDOM;
 function boot(toolOutput: unknown, metadata?: unknown, callTool = vi.fn()) {
@@ -316,7 +316,7 @@ describe('search results read consistently (C6, C8)', () => {
     await vi.advanceTimersByTimeAsync(250);
     const doc = dom.window.document;
     expect(doc.querySelector('.sr-count')!.textContent).toBe('20+ results');
-    expect(doc.querySelector('.page-range')!.textContent).toBe('1–3 of 20+');
+    expect(doc.querySelector('.page-range')!.textContent).toBe('1–5 of 20+');
     expect(doc.querySelector('ox-footer')!.getAttribute('heading')).toBe('20 loaded');
     expect(doc.querySelector('.sr-more')!.textContent).toBe('Load more results');
     expect(text()).not.toContain('of 20 loaded');

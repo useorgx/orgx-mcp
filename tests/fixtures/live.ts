@@ -224,7 +224,7 @@ export function mountWidget(name: string, options: MountOptions = {}): void {
 
   // agent-identity.js and orgx-icons.js are shared scripts the widgets load
   // before their own (avatars, hover cards, icons).
-  for (const file of ['agent-identity.js', 'widget-runtime.js', 'orgx-icons.js', ...LIVE_SCRIPTS]) {
+  for (const file of ['agent-identity.js', 'widget-runtime.js', 'orgx-icons.js', 'disclosure.js', ...LIVE_SCRIPTS]) {
     window.eval(readSharedScript(file));
   }
   (scope.OrgXWidgetRuntime as { __resetForTests(): void }).__resetForTests();

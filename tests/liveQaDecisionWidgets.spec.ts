@@ -389,7 +389,7 @@ describe('B4 · short headlines', () => {
     });
     await vi.waitFor(() => expect(document.querySelector('.priority-title')).not.toBeNull());
     const title = document.querySelector('.priority-title')!;
-    expect(title.textContent).toBe('The OrgX floor stopped a merge action in an agent-cli session and is waiting for you.');
+    expect(title.textContent).toBe('The OrgX floor stopped a merge action in an agent-cli session and is waiting for you');
     // The whole text stays reachable; the row never grows a paragraph under the title.
     expect(title.getAttribute('title')).toBe(LONG);
     expect(document.querySelector('.priority-more')).toBeNull();
