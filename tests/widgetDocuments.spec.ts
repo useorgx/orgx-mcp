@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { buildClaudeWidgetHtml, writeWidgetDocuments } from '../scripts/lib/widgetDocuments';
+import { buildClaudeWidgetHtml, compactPageAssets, writeWidgetDocuments } from '../scripts/lib/widgetDocuments';
 import { WIDGET_BUILD_VERSION } from '../src/generated/widgetBuildInfo';
 import { createWidgetAssetReader } from '../src/widgetAssetReader';
 import { resolveWidgetBaseUrl, rewriteWidgetHtmlAssetUrls, sanitizeMcpAppsHtml } from '../src/widgetConfig';
@@ -28,9 +28,11 @@ describe('production widget document delivery', () => {
           interactionKitJs: sharedComponents['shared/interaction-kit.js'],
           sharedComponents,
         });
+        const compactExpected = compactPageAssets(expected);
         const doc = await packed.readDocument(file, query);
-        expect(doc?.text === expected, file).toBe(true);
-        expect((await packed.readDocument(file, query))?.text === expected, file).toBe(true);
+        expect(doc?.text === compactExpected, file).toBe(true);
+        expect((await packed.readDocument(file, query))?.text === compactExpected, file).toBe(true);
+        expect(Buffer.byteLength(doc!.text), file).toBeLessThanOrEqual(Buffer.byteLength(expected));
         expect(fetch).toHaveBeenCalledTimes(1);
         const compact = await packed.readDocument(file, query, 'claude');
         expect(compact?.text === buildClaudeWidgetHtml(html, base, WIDGET_BUILD_VERSION), file).toBe(true);

@@ -15,9 +15,9 @@
 
   var protocol = null;
   var bridge = null;
+  var globalsListener = null;
   var hostLocale = null;
   var hostTimeZone = null;
-  var chatGptActionsFallback = false;
   var explicitTheme = null;
   var themeSource = 'system';
 
@@ -93,10 +93,12 @@
     } catch (_) {
       // Keep normal protocol detection if URL parsing is unavailable.
     }
-    if (global.openai) return 'chatgpt';
-    if (global.McpApps && global.McpApps.App && global.parent !== global) {
+    // ChatGPT may install window.openai before it delivers a result. Embedded
+    // apps must still initiate the MCP Apps handshake to receive that result.
+    if (global.McpApps && global.McpApps.App && global.parent && global.parent !== global) {
       return 'mcp-apps-sdk';
     }
+    if (global.openai) return 'chatgpt';
     if (global.parent && global.parent !== global) return 'mcp-apps';
     return 'standalone';
   }
@@ -516,8 +518,7 @@
     if (this.connected) return Promise.resolve();
     if (this.connectPromise) return this.connectPromise;
     this.connectPromise = this.connectInternal().catch(function clearFailedConnection(error) {
-      self.connectPromise = null;
-      self.app = null;
+      self.destroy();
       throw error;
     });
     return this.connectPromise;
@@ -599,14 +600,19 @@
     return bridge;
   }
 
+  function useChatGPTBridge() {
+    return getProtocol() === 'chatgpt' ||
+      (getProtocol() === 'mcp-apps-sdk' && (!bridge || !bridge.connected) && !!global.openai);
+  }
+
   function reportSize() {
-    if (getProtocol() === 'chatgpt' && global.openai && global.openai.setWidgetHeight) {
+    if (useChatGPTBridge() && global.openai && global.openai.setWidgetHeight) {
       global.openai.setWidgetHeight({ height: document.body.scrollHeight });
     }
   }
 
   function observeChatGPTSize() {
-    if (getProtocol() !== 'chatgpt') return;
+    if (!useChatGPTBridge()) return;
     reportSize();
     if (typeof ResizeObserver === 'undefined') return;
     var frame = 0;
@@ -648,14 +654,6 @@
     return state.attached;
   }
 
-  // Opt-in (options.bridge === 'mcp-apps-sdk'): prefer the official MCP Apps
-  // bridge even when window.openai exists, so a widget can read MCP Apps host
-  // context (for example OpenAI extension fields). Every other widget keeps
-  // the ChatGPT bridge whenever window.openai exists.
-  function canUseSdkBridge() {
-    return Boolean(global.McpApps && global.McpApps.App && global.parent && global.parent !== global);
-  }
-
   function initWidget(options) {
     var render = options.render;
     var getData = options.getData || extractStructuredWidgetData;
@@ -663,12 +661,6 @@
     var resultGate = createResultGate(options.resultScope);
     var liveState = { attached: null };
     var activeProtocol = getProtocol();
-    var chatGptFallback = false;
-    if (options.bridge === 'mcp-apps-sdk' && activeProtocol === 'chatgpt' && canUseSdkBridge()) {
-      protocol = 'mcp-apps-sdk';
-      activeProtocol = protocol;
-      chatGptFallback = true;
-    }
     if (typeof options.onHostContext === 'function') {
       hostContextListeners.push(options.onHostContext);
     }
@@ -697,7 +689,7 @@
         var title = document.createElement('strong');
         title.textContent = 'Data may be incomplete';
         var detail = document.createElement('p');
-        detail.textContent = 'Some source data is unavailable. Treat counts and summaries as partial until the next successful refresh.';
+        detail.textContent = 'OrgX couldn’t load every source. Refresh before relying on these counts or summaries.';
         notice.appendChild(title);
         notice.appendChild(detail);
       }
@@ -757,67 +749,56 @@
       reportSize();
     }
 
-    var chatGptStarted = false;
-    function startChatGPT() {
-      if (chatGptStarted) return;
-      chatGptStarted = true;
-      applyTheme(global.openai && global.openai.theme, 'host');
-      var initialOutput = global.openai && global.openai.toolOutput;
-      if (initialOutput !== null && initialOutput !== undefined) markToolResult();
-      else if (global.openai && global.openai.toolInput) markToolInput();
-      if (initialOutput !== null && initialOutput !== undefined || options.getData) receiveResult(initialOutput);
-      else render(null);
-      observeChatGPTSize();
-      global.addEventListener(
-        'openai:set_globals',
-        function onOpenAIGlobals(event) {
-          var globals = event.detail && event.detail.globals;
-          if (!globals) return;
-          if (globals.theme !== undefined) applyTheme(globals.theme, 'host');
-          if (globals.toolInput !== undefined && globals.toolInput !== null) markToolInput();
-          if (globals.toolOutput === undefined) {
-            if (globals.toolResponseMetadata !== undefined) {
-              if (options.getData) receiveResult(global.openai && global.openai.toolOutput);
-              else maybeAttachLive(options, currentData, liveState);
-            }
-            return;
-          }
-          // A host may briefly publish null while it rehydrates. Keep the
-          // last known result visible instead of replacing it with an empty
-          // or loading-looking card.
-          if (globals.toolOutput !== null) markToolResult();
-          receiveResult(globals.toolOutput);
-        },
-        { passive: true }
-      );
+    // ChatGPT can deliver globals immediately, later, or never. Do not wait
+    // for them before connecting, or for a handshake before showing them.
+    function onOpenAIGlobals(event) {
+      var globals = event.detail && event.detail.globals;
+      if (!globals) return;
+      if (globals.theme !== undefined) applyTheme(globals.theme, 'host');
+      // Once a tool-result notification has arrived it owns both the data
+      // and its metadata. Late compatibility events must not restore old work.
+      if (receivedResultMeta) return;
+      if (globals.toolInput != null) markToolInput(globals.toolInput);
+      if (globals.toolOutput === undefined) {
+        if (globals.toolResponseMetadata !== undefined) {
+          if (options.getData) receiveResult(global.openai && global.openai.toolOutput);
+          else maybeAttachLive(options, currentData, liveState);
+        }
+        return;
+      }
+      if (globals.toolOutput !== null) markToolResult();
+      receiveResult(globals.toolOutput);
     }
 
-    if (activeProtocol === 'chatgpt') {
-      startChatGPT();
-    } else if (activeProtocol === 'mcp-apps-sdk' || activeProtocol === 'mcp-apps') {
-      // Start the host handshake before any synchronous paint or globals.
+    if (activeProtocol === 'chatgpt' || activeProtocol === 'mcp-apps-sdk') {
+      if (globalsListener) global.removeEventListener('openai:set_globals', globalsListener);
+      globalsListener = onOpenAIGlobals;
+      global.addEventListener('openai:set_globals', globalsListener, { passive: true });
+    }
+    if (activeProtocol === 'mcp-apps-sdk' || activeProtocol === 'mcp-apps') {
       var activeBridge = getBridge(activeProtocol === 'mcp-apps-sdk');
-      activeBridge.toolResultCallback = function onToolResult(result) {
-        receiveResult(result);
-      };
+      activeBridge.toolResultCallback = receiveResult;
       activeBridge.connect().catch(function onConnectionFailure(error) {
+        if (bridge !== activeBridge) return;
         console.error('[OrgX Widget] Host connection failed:', error);
-        if (!chatGptFallback || !global.openai) return;
-        // The opted-in SDK bridge could not connect: fall back to ChatGPT.
-        if (activeBridge.destroy) activeBridge.destroy();
+        if (activeProtocol !== 'mcp-apps-sdk' || !global.openai) return;
+        activeBridge.destroy();
         bridge = null;
         protocol = 'chatgpt';
-        document.documentElement.setAttribute('data-protocol', 'chatgpt');
-        startChatGPT();
+        document.documentElement.setAttribute('data-protocol', protocol);
       });
-      if (currentData === null) render(null);
-      // Some ChatGPT clients deliver globals but never complete the SDK
-      // handshake; others deliver only SDK notifications. Observe both.
-      if (chatGptFallback && options.observeChatGPTGlobals === true) {
-        chatGptActionsFallback = true;
-        startChatGPT();
+    }
+    if (useChatGPTBridge() && global.openai) {
+      applyTheme(global.openai.theme, 'host');
+      var initialOutput = global.openai.toolOutput;
+      if (initialOutput != null) markToolResult();
+      else if (global.openai.toolInput) markToolInput(global.openai.toolInput);
+      if (!receivedResultMeta) {
+        if (initialOutput != null || options.getData) receiveResult(initialOutput);
+        else render(null);
       }
-    } else {
+      observeChatGPTSize();
+    } else if (!receivedResultMeta) {
       render(null);
     }
 
@@ -844,9 +825,9 @@
   // OrgX server's refusal, unchanged.
   var TOOL_ERROR_COPY = {
     tool_unavailable: 'Refresh the OrgX app in ChatGPT settings to load the current tools, or open this work in OrgX.',
-    network: 'Couldn\u2019t reach OrgX. Check the connection and try again.',
-    host_unavailable: 'This view cannot act here. Open it in ChatGPT, Claude, or OrgX to continue.',
-    tool_failed: 'That didn\u2019t go through. Try again, or open it in OrgX.',
+    network: 'Couldn\u2019t reach OrgX. Check your connection, then refresh to see what changed before trying again.',
+    host_unavailable: 'Open this work in OrgX to take action.',
+    tool_failed: 'OrgX couldn\u2019t confirm the result. Open the work in OrgX before trying again.',
   };
   var TOOL_ERROR_CODES = ['tool_unavailable', 'network', 'host_unavailable', 'tool_failed'];
   var GENERIC_TOOL_ERROR_CODES = { tool_failed: true, tool_execution_failed: true };
@@ -1129,7 +1110,7 @@
     var protocol = getProtocol();
     var name = reportedName || call.name;
     return attemptHostCall(function () {
-      if (protocol === 'chatgpt' || (chatGptActionsFallback && (!bridge || !bridge.connected) && global.openai && global.openai.callTool)) {
+      if (protocol === 'chatgpt' || (useChatGPTBridge() && global.openai?.callTool)) {
         if (!global.openai || !global.openai.callTool) throw hostUnavailableError(name);
         return global.openai.callTool(call.name, call.args);
       }
@@ -1205,18 +1186,14 @@
     }
 
     var hostOpen;
-    // An SDK opted-in widget may render from ChatGPT globals before the SDK
-    // handshake finishes. Do not queue its clicks behind that handshake.
-    if (activeProtocol === 'chatgpt' || !bridge || !bridge.connected) {
-      if (global.openai && typeof global.openai.openExternal === 'function') {
-        // ChatGPT's compatibility bridge takes href; MCP Apps app.openLink
-        // takes url. Keep those host contracts separate.
-        hostOpen = function () { return global.openai.openExternal({ href: url }); };
-      } else if (activeProtocol === 'mcp-apps-sdk') {
-        return browserFallback();
-      }
+    // ChatGPT handles external navigation within the user's click, including
+    // after MCP Apps connects. Its native API takes href, while openLink takes url.
+    if (typeof global.openai?.openExternal === 'function') {
+      hostOpen = function () { return global.openai.openExternal({ href: url }); };
+    } else if (activeProtocol === 'chatgpt' ||
+        (activeProtocol === 'mcp-apps-sdk' && (!bridge || !bridge.connected))) {
+      return browserFallback();
     }
-    if (!hostOpen && activeProtocol === 'chatgpt') return browserFallback();
     if (!hostOpen) hostOpen = function () {
       return getBridge(activeProtocol === 'mcp-apps-sdk').openLink(url);
     };
@@ -1238,7 +1215,7 @@
 
   function updateModelContext(payload) {
     var activeProtocol = getProtocol();
-    if (activeProtocol === 'chatgpt') {
+    if (useChatGPTBridge()) {
       if (global.openai && global.openai.updateModelContext) {
         return Promise.resolve(global.openai.updateModelContext(payload));
       }
@@ -1279,7 +1256,7 @@
     var activeProtocol = getProtocol();
     // In a hybrid ChatGPT iframe the MCP bridge may still be connecting.
     // Invoke the host method synchronously within the user's tap.
-    if ((activeProtocol === 'chatgpt' || chatGptActionsFallback) &&
+    if ((activeProtocol === 'chatgpt' || activeProtocol === 'mcp-apps-sdk') &&
         global.openai && typeof global.openai.requestDisplayMode === 'function') {
       try { return Promise.resolve(global.openai.requestDisplayMode({ mode: mode })); }
       catch (error) { return Promise.reject(error); }
@@ -1944,6 +1921,8 @@
   };
 
   function resetForTests() {
+    if (globalsListener) global.removeEventListener('openai:set_globals', globalsListener);
+    globalsListener = null;
     if (bridge && bridge.destroy) bridge.destroy();
     bridge = null;
     protocol = null;

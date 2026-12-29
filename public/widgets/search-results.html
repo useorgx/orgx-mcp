@@ -1363,9 +1363,7 @@
 
     if(isDemo) applyBootPayload(data);
     else initWidget({
-      bridge: 'mcp-apps-sdk',
       dataAvailabilityNotice: false,
-      observeChatGPTGlobals: true,
       onFailure: function(failure) { applyBootPayload(failure); return true; },
       getData: function(result) {
         var payload = window.OrgXWidgetRuntime.extractSearchWidgetData(result);

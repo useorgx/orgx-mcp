@@ -781,15 +781,68 @@ describe('tool validation complexity budget', () => {
 });
 
 describe('widget resources declare CSP and domain (A6)', () => {
-  it('uses compact Claude documents in production and shared files on a cache miss', async () => {
-    const { client, worker } = await connectProfile('claude-directory', 'claude-ai');
-    const origin = 'https://mcp.useorgx.com';
+  const origin = 'https://mcp.useorgx.com';
+  function useProductionAssets(worker: Record<string, any>) {
     worker.env.MCP_SERVER_URL = origin;
     const binding = vi.fn(async (request: Request) => {
       const path = new URL(request.url).pathname;
       return new Response(readFileSync(resolve(root, 'public', path.slice(1)), 'utf8'));
     });
     worker.env.ASSETS = { fetch: binding };
+    return binding;
+  }
+
+  it.each([
+    ['chatgpt', 'current', 'text/html;profile=mcp-app'],
+    ['chatgpt', 'old', 'text/html;profile=mcp-app'],
+    ['chatgpt', 'current', 'text/html+skybridge'],
+    ['chatgpt', 'old', 'text/html+skybridge'],
+    ['v2', 'old', 'text/html+skybridge'],
+  ])('%s: ChatGPT reads each %s %s URI in one cold binding fetch per page', async (profile, version, mimeType) => {
+    const { client, worker } = await connectProfile(profile, profile === 'chatgpt' ? 'surface-contract' : 'openai-mcp');
+    const binding = useProductionAssets(worker);
+    vi.mocked(fetch).mockClear();
+    apiMocks.callOrgxApiRaw.mockClear();
+    try {
+      for (const widget of WIDGET_RESOURCES) {
+        const { widgetFile } = parseWidgetResourceUri(widget.uri);
+        const template = mimeType === 'text/html+skybridge' ? toSkybridgeResourceUri(widget.uri) : widget.uri;
+        const uri = version === 'current' ? template : template.replace(/\?v=.*/, '?v=old-build');
+        binding.mockClear();
+        const { contents } = await client.readResource({ uri });
+        const content = contents[0] as { uri: string; mimeType: string; text: string; _meta: Record<string, any> };
+        expect(binding.mock.calls.map(([request]) => request.url), uri).toEqual([
+          `${origin}/widgets/inline/documents/${widgetFile}.json`,
+        ]);
+        expect(content.uri).toBe(uri);
+        expect(content.mimeType).toBe(mimeType);
+        expect(content._meta.ui.domain).toBe(origin);
+        expect(content.text.includes('data-inline-asset="shared/widget-runtime.js"'), uri).toBe(true);
+        expect(/<script\b[^>]*\bsrc\s*=|<link\b[^>]*\brel=["']stylesheet["']/i.test(content.text), uri).toBe(false);
+      }
+      expect(fetch).not.toHaveBeenCalled();
+      expect(apiMocks.callOrgxApiRaw).not.toHaveBeenCalled();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('keeps the external Skybridge template for a non-ChatGPT host', async () => {
+    const { client, worker } = await connectProfile('v2', 'claude-ai');
+    const binding = useProductionAssets(worker);
+    try {
+      const { uri } = WIDGET_RESOURCES[0];
+      const { contents } = await client.readResource({ uri: toSkybridgeResourceUri(uri) });
+      expect(binding.mock.calls.map(([request]) => request.url)).toEqual([uri.replace('ui://widget/', `${origin}/widgets/`)]);
+      expect(contents[0].text).toContain(`${origin}/widgets/shared/widget-runtime.js`);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('uses compact Claude documents in production and shared files on a cache miss', async () => {
+    const { client, worker } = await connectProfile('claude-directory', 'claude-ai');
+    const binding = useProductionAssets(worker);
     try {
       let bytes = 0;
       for (const { uri } of WIDGET_RESOURCES) {
@@ -813,7 +866,7 @@ describe('widget resources declare CSP and domain (A6)', () => {
     }
   });
 
-  it('serves a self-contained panel through the local asset binding without a public fetch', async () => {
+  it.each(['standard', 'skybridge'])('assembles a self-contained %s panel on preview without a public fetch', async (format) => {
     const { client, worker } = await connectProfile('v2', 'openai-mcp');
     const publicFetch = vi.mocked(fetch);
     publicFetch.mockClear();
@@ -824,7 +877,8 @@ describe('widget resources declare CSP and domain (A6)', () => {
     worker.env.ASSETS = { fetch: binding };
     try {
       const panel = WIDGET_RESOURCES.find((resource) => resource.name === 'orgx-panel-widget')!;
-      const response = await client.readResource({ uri: panel.uri });
+      const uri = format === 'skybridge' ? toSkybridgeResourceUri(panel.uri) : panel.uri;
+      const response = await client.readResource({ uri });
       const content = response.contents[0] as { text: string; _meta?: Record<string, any> };
       expect(content.text).toContain('data-inline-asset="shared/widget-runtime.js"');
       expect(content.text).toContain('data-inline-asset="shared/mcp-apps-sdk.umd.js"');
