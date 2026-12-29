@@ -8,15 +8,15 @@ Keep the submitted profile aligned with `src/toolProfiles.ts`, the operation reg
 
 | Field | Value |
 |-------|-------|
-| Server name | OrgX MCP |
-| Tagline (≤55 chars) | Proof for AI-delivered work. |
+| Server name | OrgX |
+| One-liner (≤200 chars) | See what your team decided, what needs you, and what your AI agents finished. Plan work, hand it off, and keep a receipt for what comes back. |
 | Server URL | `https://mcp.useorgx.com/mcp?profile=claude-directory` |
 | Transport | Streamable HTTP (primary) · SSE (fallback) |
 | Auth | OAuth 2.0 + PKCE · Dynamic Client Registration |
 | Permanent slug | `orgx-mcp` |
-| Categories (1–5) | `Productivity` (add another current portal category only if its exact label applies) |
+| Categories (1–5) | AI models and agents · Tickets and tasks · Notes and memory · Automation and workflows · Engineering (use the closest label the portal offers) |
 | Company website | <https://useorgx.com> |
-| Documentation | <https://github.com/useorgx/orgx-mcp#readme> |
+| Documentation | <https://docs.useorgx.com/docs/api/mcp-protocol> |
 | Support URL | <https://useorgx.com/support> |
 | Primary review contact | reviewers@useorgx.com |
 | Directory surface | 48 captured tools: 41 model-visible operations and seven app-only widget operations; 40 core workflows plus one plan-edit journal operation; separate reads, writes, and execution controls |
@@ -25,7 +25,7 @@ Keep the submitted profile aligned with `src/toolProfiles.ts`, the operation reg
 | HTTPS Origin validation | Yes — every present MCP transport `Origin` is exact-allowlisted before auth/dispatch; invalid origins return `403`; no-`Origin` CLI traffic remains supported |
 | Publisher | OrgX (`com.useorgx/orgx-mcp` in the official MCP Registry) |
 | Support email | reviewers@useorgx.com |
-| Privacy policy | <https://github.com/useorgx/orgx-mcp/blob/main/docs/privacy-policy.md> |
+| Privacy policy | <https://useorgx.com/privacy> |
 | Security docs | <https://github.com/useorgx/orgx-mcp/blob/main/docs/security-data-handling.md> |
 | Allowed owned link origins | `https://useorgx.com` · `https://mcp.useorgx.com` |
 
@@ -68,36 +68,55 @@ the live form wording is authoritative.
 | Sponsored content | No. The connector does not inject sponsored content. |
 | Other data handling | Private organizational execution context and standard MCP usage accounting, as disclosed in the privacy and security documents above. |
 
-## Description (long-form)
+## Description (≤2,000 chars)
 
-The task outlives the chat. OrgX lets the next agent continue from the
-decisions, artifacts, approvals, owners, and proof the last agent left behind.
-Agents in ChatGPT, Claude, Cursor, and Codex share one record of decisions and work receipts.
+Plain text for the portal. Keep release and compatibility notes out of it.
 
-Claude can retrieve prior decisions and artifacts, plan work, create and update
-owned tasks, check execution readiness and delegation costs, delegate specialist
-work, monitor progress, and preserve deliverables with linked proof and receipts.
-Separate tools expose reads and writes. Decision approval remains a human review
-in OrgX. Launch, delegation, resume, and retry can dispatch paid work under the
-workspace's routing and budget controls. Four informational operations record
-metered MCP usage without changing business records. Optional worker analytics
-and session persistence are suppressed on the directory profile.
+```text
+Give Claude your team's working record: what was decided, what is in progress, what waits for you, and what evidence came back with finished work. OrgX keeps that record in one workspace, so work started in one chat can continue in the next, or in another AI tool you connect.
 
-Portable Agent Work Receipt v0.1/v0.2 imports preserve evidence, criteria,
-provenance, and producer claims. Validation is document conformance, and import
-does not independently verify work, record human acceptance, or change work
-status. The new core completion route supports tasks; retained parent behavior
-is marked compatibility. Rich hierarchy parity and uniform async operation
-durability remain staged core work. Protected receipt judgments require the
-compare-and-append migration and concurrency verification before release.
+With OrgX, Claude can:
+• Find past decisions, tasks and deliverables, with the reasons behind them
+• Show what needs your decision, and which agents are running or stuck
+• Turn a plan into an initiative with workstreams, milestones and tasks
+• Estimate what a task would cost before an agent starts it
+• Hand a task to an agent, then pause, resume, retry or cancel the work
+• Attach the finished document, link or pull request, and keep a receipt of the evidence
 
-Target users are founders and operators coordinating AI work across sessions,
-clients, and teammates. OrgX retains owners, decisions, artifacts, blockers,
-and evidence so another agent can continue with the same organizational context.
+Try asking:
+• "What needs my decision in OrgX today?"
+• "What did we decide about pricing, and why?"
+• "Turn this launch plan into an OrgX initiative with milestones and tasks."
+• "Estimate what it would cost to give this task to an agent. Don't start it."
+• "Which agents are running right now, and is anything stuck?"
+• "Attach this document to the task and complete it with proof."
 
-## Use-case prompts to include in the submission
+You stay in control. You choose the workspace and the access when you sign in. Claude can open a decision for review, but it cannot approve or reject one for you. A receipt shows what was claimed and the evidence attached, so you can check it yourself.
 
-These match the reviewer runbook and the seeded reviewer workspace baseline.
+You need an OrgX account. You can start on the free plan without a card. Starting, resuming or retrying agent work can use paid credits, within your plan and workspace limits.
+```
+
+## Primary use cases
+
+```text
+1. Decide what needs you. Ask "What needs my decision in OrgX today?" Claude lists open decisions with their context and opens one for you to approve or reject.
+
+2. Pick up earlier work. Ask "What did we decide about pricing, and why?" Claude searches your workspace for the decision, its reasons and linked work.
+
+3. Plan and hand off. Ask "Turn this launch plan into an OrgX initiative with milestones and tasks." Then ask what a task would cost before an agent starts it.
+
+4. Finish with evidence. Ask "Attach this document to the task and complete it with proof." OrgX keeps the deliverable and its evidence together. If a required check is missing, the task stays open and Claude says why.
+```
+
+## What people need before connecting
+
+```text
+An OrgX account and a workspace. Sign up at https://useorgx.com; the free plan needs no card. When you connect, sign in to OrgX in the browser, choose the workspace and approve the access you want Claude to have. A new workspace starts empty, so begin by asking Claude to turn a plan into an initiative. Starting agent work can use paid credits. Reading, planning and estimating do not start agent work.
+```
+
+## Reviewer test prompts
+
+Send these with the reviewer instructions, not in the public listing. They match the reviewer runbook and the seeded reviewer workspace baseline.
 
 1. *"What did we decide about Search Copilot readiness?"*
    Expected: memory search results with prior decision context and linked artifacts.
