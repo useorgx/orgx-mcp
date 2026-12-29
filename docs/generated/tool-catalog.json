@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-28T08:58:16.813Z",
-  "sourceHash": "c3a0b5653d79c301",
+  "generatedAt": "2026-12-29T07:49:36.462Z",
+  "sourceHash": "8dfcd47b35593b84",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -5685,7 +5685,7 @@
     {
       "id": "check_execution_readiness",
       "title": "Check Execution Readiness",
-      "description": "Check whether the workspace has the credentials needed to dispatch agent work, BEFORE spawning. USE WHEN: about to call orgx_spawn / spawn_agent_task and you want to confirm execution credentials exist — avoids dispatching a run that fails on missing keys. NEXT: follow agent_start. If agent_start.allowed is true, proceed to orgx_spawn; if false, tell the person its message and do the task in this client. The ready field reports evidence only and stays false before a run is admitted, so do not wait for it. Read-only; dispatches nothing.",
+      "description": "Check whether the workspace has the credentials needed to dispatch agent work, BEFORE spawning. USE WHEN: about to call orgx_spawn / spawn_agent_task and you want to confirm execution credentials exist — avoids dispatching a run that fails on missing keys. NEXT: follow agent_start. If agent_start.allowed is true, proceed to orgx_spawn; if false, tell the person its message and do the task in this client. The ready field says the same as agent_start.allowed. Read-only; dispatches nothing.",
       "category": "Other",
       "inputSchema": {
         "type": "object",
@@ -14022,7 +14022,7 @@
     {
       "id": "orgx_check_execution_readiness",
       "title": "Check OrgX Execution Readiness",
-      "description": "Read whether OrgX can run an agent for this account (agent_start: plan and model access, with the next step when it cannot), plus execution configuration. The ready field is evidence only and stays false before a run is admitted, so do not wait for it. Give a target to also check one thing: a production release revision, an existing action, or a dispatch preview of a workstream or task with its blockers. Never dispatches, approves or executes.",
+      "description": "Read whether OrgX can run an agent for this account (agent_start: plan and model access, with the next step when it cannot), plus execution configuration. The ready field says the same as agent_start.allowed; execution_readiness lists what a run still has to pass once it starts. Give a target to also check one thing: a production release revision, an existing action, or a dispatch preview of a workstream or task with its blockers. Never dispatches, approves or executes.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
