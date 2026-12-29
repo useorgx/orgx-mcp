@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-29T15:23:59.378Z",
-  "sourceHash": "dbbe894e878e5cc7",
+  "generatedAt": "2026-12-29T21:43:33.384Z",
+  "sourceHash": "d44fd76c2fd85b65",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -19591,6 +19591,17 @@
                           "maxLength": 100
                         },
                         "maxItems": 50
+                      },
+                      "acceptance_criteria": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 8,
+                          "maxLength": 240
+                        },
+                        "minItems": 1,
+                        "maxItems": 8,
+                        "description": "type task only. The whole list of what finished work must show, as the person confirmed it; it replaces the current list. Refused once the owner has signed the list."
                       }
                     },
                     "additionalProperties": false

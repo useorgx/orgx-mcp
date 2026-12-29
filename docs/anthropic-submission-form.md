@@ -16,7 +16,7 @@ Keep the submitted profile aligned with `src/toolProfiles.ts`, the operation reg
 | Permanent slug | `agent-handoffs-and-work-receipts` |
 | Categories (1–5) | `Productivity` (add another current portal category only if its exact label applies) |
 | Company website | <https://useorgx.com> |
-| Documentation | <https://docs.useorgx.com/docs/api/mcp-protocol> |
+| Documentation | <https://github.com/useorgx/orgx-mcp#readme> |
 | Support URL | <https://useorgx.com/support> |
 | Primary review contact | reviewers@useorgx.com |
 | Directory surface | 48 captured tools: 41 model-visible operations and seven app-only widget operations; 40 core workflows plus one plan-edit journal operation; separate reads, writes, and execution controls |
@@ -25,7 +25,7 @@ Keep the submitted profile aligned with `src/toolProfiles.ts`, the operation reg
 | HTTPS Origin validation | Yes — every present MCP transport `Origin` is exact-allowlisted before auth/dispatch; invalid origins return `403`; no-`Origin` CLI traffic remains supported |
 | Publisher | [Knodible, Inc.](https://useorgx.com/about/brand-facts), operator of OrgX |
 | Support email | reviewers@useorgx.com |
-| Privacy policy | <https://useorgx.com/privacy> |
+| Privacy policy | <https://github.com/useorgx/orgx-mcp/blob/main/docs/privacy-policy.md> |
 | Security docs | <https://github.com/useorgx/orgx-mcp/blob/main/docs/security-data-handling.md> |
 | Allowed owned link origins | `https://useorgx.com` · `https://mcp.useorgx.com` |
 
@@ -64,7 +64,7 @@ the live form wording is authoritative.
 | Sponsored content | No. The connector does not inject sponsored content. |
 | Other data handling | Private organizational execution context and standard MCP usage accounting, as disclosed in the privacy and security documents above. |
 
-## Description (≤2,000 chars)
+## Description (long-form)
 
 When an agent marks a task done, ask Claude, “What did it deliver, and what still needs my review?” OrgX connects the answer to the original task, the decisions behind it, and the evidence the agent submitted.
 
