@@ -254,7 +254,11 @@ export function buildMcpAppsMeta(
   };
 }
 
-export function rewriteWidgetHtmlAssetUrls(html: string, widgetBaseUrl: string) {
+export function rewriteWidgetHtmlAssetUrls(
+  html: string,
+  widgetBaseUrl: string,
+  sharedAssetVersion?: string
+) {
   if (!widgetBaseUrl) return html;
 
   const rewriteHtmlFragment = (fragment: string) => {
@@ -267,7 +271,13 @@ export function rewriteWidgetHtmlAssetUrls(html: string, widgetBaseUrl: string) 
           typeof doubleQuotedValue === 'string'
             ? doubleQuotedValue
             : singleQuotedValue;
-        const nextValue = rewriteAssetUrl(value, widgetBaseUrl);
+        // Claude shares the SDK, design kit and styles across all 14 pages.
+        // Only use the minified directory for files emitted by widget:build.
+        const shared = sharedAssetVersion && /^shared\/[\w./-]+\.(?:js|css)$/.test(value);
+        const path = shared && MINIFIED_WIDGET_ASSETS.has(value) ? mcpAppsInlineAssetPath(value) : value;
+        const nextValue = shared && sharedAssetVersion
+          ? withWidgetResourceVersion(rewriteAssetUrl(path, widgetBaseUrl), sharedAssetVersion)
+          : rewriteAssetUrl(value, widgetBaseUrl);
         if (nextValue === value) return match;
         const quote = quotedValue[0] === "'" ? "'" : '"';
         return `${attr}=${quote}${nextValue}${quote}`;
@@ -326,8 +336,8 @@ export interface McpAppsHtmlAssets {
    * values are the asset body (or null to skip). Any `<link>` or `<script>`
    * tag whose URL ends with the key (case-insensitive) gets inlined.
    *
-   * Used to enforce the Claude MCP Apps widget-sandbox rule that shared
-   * modules ship in-document rather than as external fetches.
+   * Self-contained clients inline these modules. The Claude directory
+   * links to the same versioned files on the declared MCP origin.
    */
   sharedComponents?: Record<string, string | null>;
 }
@@ -412,6 +422,9 @@ export const MCP_APPS_SHARED_COMPONENT_PATHS: ReadonlyArray<string> = [
  * readable source at <path> stays what standalone previews load.
  */
 export const MCP_APPS_INLINE_ASSET_DIR = 'inline/';
+const MINIFIED_WIDGET_ASSETS = new Set<string>([
+  ...MCP_APPS_SHARED_COMPONENT_PATHS, 'shared/interaction-kit.css', 'shared/interaction-kit.js',
+]);
 export function mcpAppsInlineAssetPath(path: string): string {
   return MCP_APPS_INLINE_ASSET_DIR + path.replace(/^\.?\//, '');
 }

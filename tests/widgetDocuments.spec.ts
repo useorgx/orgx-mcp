@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { writeWidgetDocuments } from '../scripts/lib/widgetDocuments';
+import { buildClaudeWidgetHtml, writeWidgetDocuments } from '../scripts/lib/widgetDocuments';
 import { WIDGET_BUILD_VERSION } from '../src/generated/widgetBuildInfo';
 import { createWidgetAssetReader } from '../src/widgetAssetReader';
 import { resolveWidgetBaseUrl, rewriteWidgetHtmlAssetUrls, sanitizeMcpAppsHtml } from '../src/widgetConfig';
@@ -32,6 +32,10 @@ describe('production widget document delivery', () => {
         expect(doc?.text === expected, file).toBe(true);
         expect((await packed.readDocument(file, query))?.text === expected, file).toBe(true);
         expect(fetch).toHaveBeenCalledTimes(1);
+        const compact = await packed.readDocument(file, query, 'claude');
+        expect(compact?.text === buildClaudeWidgetHtml(html, base, WIDGET_BUILD_VERSION), file).toBe(true);
+        expect(compact?.text).not.toContain('data-inline-asset=');
+        expect(fetch).toHaveBeenCalledTimes(2);
       } finally {
         legacy.dispose();
         packed.dispose();

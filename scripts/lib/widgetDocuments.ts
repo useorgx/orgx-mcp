@@ -4,16 +4,32 @@ import {
   MCP_APPS_SHARED_COMPONENT_PATHS, mcpAppsInlineAssetPath, resolveWidgetBaseUrl,
   rewriteWidgetHtmlAssetUrls, sanitizeMcpAppsHtml,
 } from '../../src/widgetConfig';
+import { minifyInlineAsset } from './inlineAssets.mjs';
+
+// Shared assets stay on the existing CSP-approved MCP origin. Only page-specific
+// classic scripts and styles are compacted here. Preserve JSON, modules and markup.
+export function buildClaudeWidgetHtml(html: string, base: string, version: string) {
+  return sanitizeMcpAppsHtml(rewriteWidgetHtmlAssetUrls(html, base, version))
+    .replace(/<(style|script)>([\s\S]*?)<\/\1>/gi, (_, tag: string, body: string) => {
+      const script = tag.toLowerCase() === 'script';
+      const compact = minifyInlineAsset(script ? 'page.js' : 'page.css', body);
+      return `<${tag}>${script ? compact.replace(/<\/script/gi, '<\\/script') : compact}</${tag}>`;
+    });
+}
 
 export function writeWidgetDocuments(root: string, version: string) {
   const output = join(root, 'inline/documents');
-  mkdirSync(output, { recursive: true });
+  mkdirSync(join(output, 'claude'), { recursive: true });
   const base = resolveWidgetBaseUrl({});
   const read = (name: string) => readFileSync(join(root, name), 'utf8');
   const paths = ['shared/interaction-kit.css', 'shared/interaction-kit.js', ...MCP_APPS_SHARED_COMPONENT_PATHS];
   for (const file of readdirSync(root)) {
     if (!/^[a-z0-9-]+\.html$/.test(file) || file === 'index.html') continue;
     const html = read(file);
+    const compact = buildClaudeWidgetHtml(html, base, version);
+    writeFileSync(join(output, 'claude', file + '.json'), JSON.stringify({
+      version, file, base, text: compact, rewritten: true, faviconStripped: !compact.includes('rel="icon"'),
+    }));
     const rewritten = rewriteWidgetHtmlAssetUrls(html, base);
     const sharedComponents = Object.fromEntries(paths.filter(path => rewritten.includes(path))
       .map(path => [path, read(mcpAppsInlineAssetPath(path))]));

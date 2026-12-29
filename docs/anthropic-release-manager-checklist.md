@@ -33,9 +33,9 @@ Then verify the reviewer environment:
 2. Confirm `baselineReady === true`
 3. Confirm `workspaceIsClean === true`
 4. Confirm the seeded counts still match the expected baseline
-5. Connect to `https://mcp.useorgx.com/mcp?profile=claude-directory`
-6. Confirm `tools/list` exposes the 29 documented tools for an Operate grant, with titles and correct hints; a Read grant excludes writes
-7. Confirm `prompts/list` is empty and `resources/list` exposes only the eight selected widget families
+5. Connect to `https://mcp.useorgx.com/claude`
+6. Confirm `tools/list` exposes 41 model tools and seven app-only callbacks for an Operate grant. Check titles, hints and exclusion of writes for Read
+7. Confirm `prompts/list` is empty and `resources/list` exposes all 14 MCP Apps pages exactly once. Verify the shared scripts and styles load
 8. Confirm an invalid-Origin POST returns `403`, trusted Claude Origin receives
    `Access-Control-Allow-Origin: https://claude.ai`, and no-Origin CLI traffic
    reaches the normal OAuth challenge

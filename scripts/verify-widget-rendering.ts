@@ -9,6 +9,8 @@ import {
 } from "playwright";
 
 import { WIDGET_RESOURCES } from "../src/toolDefinitions";
+import { WIDGET_BUILD_VERSION } from "../src/generated/widgetBuildInfo";
+import { buildClaudeWidgetHtml } from "./lib/widgetDocuments";
 import {
   MCP_APPS_SHARED_COMPONENT_PATHS,
   mcpAppsInlineAssetPath,
@@ -405,9 +407,13 @@ async function checkWidget(
 
 async function main() {
   const resourceBodies = new Map<string, string>();
+  const claudeBodies = new Map<string, string>();
   const resources = WIDGET_RESOURCES.map((resource) => {
     const { widgetFile } = parseWidgetResourceUri(resource.uri);
     resourceBodies.set(`widgets/${widgetFile}`, resourceHtml(widgetFile));
+    claudeBodies.set(`widgets/${widgetFile}`, buildClaudeWidgetHtml(
+      readFileSync(resolve(widgetDir, widgetFile), "utf8"), `${testOrigin}/widgets/`, WIDGET_BUILD_VERSION,
+    ));
     return { widget: resource.name, widgetFile };
   }).filter(
     (resource) =>
@@ -451,7 +457,8 @@ async function main() {
             colorScheme: "dark",
           });
           const page = await context.newPage();
-          await installAssetRouter(page, resourceBodies);
+          const bodies = variant === "claude-mcp-error" ? claudeBodies : resourceBodies;
+          await installAssetRouter(page, bodies);
           results.push(
             await checkWidget(
               page,
@@ -459,7 +466,7 @@ async function main() {
               resource.widgetFile,
               variant,
               width,
-              resourceBodies,
+              bodies,
             ),
           );
           await context.close();

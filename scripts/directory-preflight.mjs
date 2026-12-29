@@ -43,7 +43,7 @@ const requiredReadmeSections = [
 const staleOrgPattern =
   /github\.com\/(?:OrgX-ai|orgx-ai)\/|https?:\/\/(?:[^/]+\.)?orgx\.ai/i;
 const claudeDirectoryEndpoint =
-  'https://mcp.useorgx.com/mcp?profile=claude-directory';
+  'https://mcp.useorgx.com/claude';
 // Runtime profile tests pin the operation set. The generated catalog is the
 // shared source for this plain-Node preflight, avoiding another copied registry.
 const claudeDirectoryTools = (toolCatalog.tools ?? []).filter(
