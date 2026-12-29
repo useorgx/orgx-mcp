@@ -146,7 +146,10 @@ describe('artifact review quality anatomy', () => {
 
     expect(gauge?.querySelector('.qv-title')?.textContent).toBe('Cleared · scored 94 of the 85 needed');
     expect(gauge?.querySelector('.qv-meter')?.getAttribute('aria-label')).toBe('Scored 94 out of 100; 85 needed.');
-    expect(gauge?.querySelector('.qv-scale')?.textContent).toBe('Scored 9485 needed');
+    // The title already gives both numbers, so the bar does not repeat them.
+    expect(gauge?.querySelector('.qv-scale')).toBeNull();
+    expect(toggle?.textContent).toContain('4 of 4 checks passed');
+    expect(dom.window.document.querySelectorAll('#qv-more-body .qv-check')).toHaveLength(4);
     expect(checks(dom).map((c) => c.status)).toEqual(['passed', 'passed', 'passed', 'passed']);
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');
     expect(gauge?.textContent).toContain('Enterprise launch package v4 (workspace policy)');
@@ -164,6 +167,9 @@ describe('artifact review quality anatomy', () => {
     expect(rows[1]).toEqual({ status: 'failed', text: expect.stringContaining('1 of 3 failed: Citation coverage') });
     expect(rows[2]).toEqual({ status: 'passed', text: expect.stringContaining('1 inspection') });
     expect(rows[3]).toEqual({ status: 'passed', text: expect.stringContaining('2 linked') });
+    // Failures stay in view; only what passed goes behind the toggle.
+    expect(Array.from(dom.window.document.querySelectorAll('#qv-more-body .qv-check')).map((row) => row.getAttribute('data-status'))).toEqual(['passed', 'passed']);
+    expect(toggle?.textContent).toContain('2 of 4 checks passed');
     expect(toggle?.getAttribute('aria-expanded')).toBe('true');
     expect(dom.window.document.querySelector('.qv-more')?.textContent).toContain('your ruling stays separate');
     expect(
@@ -359,7 +365,7 @@ describe('artifact review quality anatomy', () => {
     expect(dom.window.document.body.textContent).toContain('Ruling recorded');
     expect(dom.window.document.querySelector('.widget-shell-card')?.textContent).not.toContain('NaN');
     // A supporting layer is shown as such, never as the score's formula.
-    expect(checks(dom)[0].text).toContain('Visual composition 88');
+    expect(checks(dom).find((c) => c.text.includes('Judged against criteria'))?.text).toContain('Visual composition 88');
     expect(anatomy?.textContent).toContain('Nothing has been scored yet.');
     expect(
       dom.window.document.querySelector('[data-action="request-changes"]'),

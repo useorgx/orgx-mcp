@@ -116,8 +116,8 @@
     },
     "artifact-review": {
       "file": "public/widgets/artifact-review.html",
-      "bytes": 125831,
-      "hash": "e55ca7634613",
+      "bytes": 126816,
+      "hash": "78a46cbfb9af",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",

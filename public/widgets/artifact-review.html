@@ -1128,7 +1128,7 @@
         const optional = !evidence.blocksApproval;
         switch (evidence.state) {
           case 'cleared':
-            return { icon: 'done', title: score === null ? 'Cleared the bar' : 'Cleared · scored ' + score + (bar === null ? '' : ' of the ' + bar + ' needed'), detail: 'This version meets the quality bar.' };
+            return { icon: 'done', title: score === null ? 'Cleared the bar' : 'Cleared · scored ' + score + (bar === null ? '' : ' of the ' + bar + ' needed'), detail: '' };
           case 'held':
             if (evidence.nativeQuality) return { icon: 'needs-you', title: 'Held by recorded verification', detail: evidence.detail };
             return {
@@ -1218,22 +1218,29 @@
           ? '<div class="qv-meter" role="img" aria-label="' + escapeAttribute((score !== null ? 'Scored ' : 'Older version scored ') + shownScore + ' out of 100; ' + bar + ' needed.') + '">' +
             '<div class="qv-bar"><span class="qv-fill' + (score === null ? ' is-history' : '') + '" style="width:' + shownScore + '%"></span>' +
             '<span class="qv-mark" style="left:' + bar + '%" title="' + bar + ' needed"></span></div>' +
-            '<div class="qv-scale"><span>' + (score === null ? 'Older version' : 'Scored') + ' <b>' + shownScore + '</b></span><span><b>' + bar + '</b> needed</span></div></div>'
+            // The line above already says "scored 94 of the 85 needed".
+            (score !== null ? '' : '<div class="qv-scale"><span>' + (score === null ? 'Older version' : 'Scored') + ' <b>' + shownScore + '</b></span><span><b>' + bar + '</b> needed</span></div>') + '</div>'
           : '';
         const checkList = buildChecks(anatomy, evidence);
         const noneRun = checkList.every(function (c) { return c.status === 'not-run'; });
-        const checks = checkList.map(function (c) {
+        // What passed is one count, listed on tap. What failed, is missing or never ran stays in view.
+        const passed = checkList.filter(function (c) { return c.status === 'passed'; });
+        const open = checkList.filter(function (c) { return c.status !== 'passed'; });
+        const row = function (c) {
           return '<li class="qv-check" data-status="' + c.status + '">' + oxIcon(CHECK_ICON[c.status], 18) +
             '<span><b>' + escapeHtml(c.label) + '</b><span>' + escapeHtml(c.detail) + '</span></span>' +
             '<span class="qv-state">' + CHECK_WORD[c.status] + '</span></li>';
-        }).join('');
+        };
         return (
           '<section class="qv" data-quality-gauge data-quality-state="' + escapeAttribute(evidence.state) + '" aria-label="Quality check">' +
-          '<div class="qv-verdict">' + oxIcon(verdict.icon, 20) + '<div><p class="qv-title">' + escapeHtml(verdict.title) + '</p><p class="qv-detail">' + escapeHtml(verdict.detail) + '</p></div></div>' +
+          '<div class="qv-verdict">' + oxIcon(verdict.icon, 20) + '<div><p class="qv-title">' + escapeHtml(verdict.title) + '</p>' + (verdict.detail ? '<p class="qv-detail">' + escapeHtml(verdict.detail) + '</p>' : '') + '</div></div>' +
           meter +
           // Four rows that all say "Not run" are one fact: on a phone they share a line.
-          '<p class="qv-checks-label">' + (noneRun ? 'Nothing has been checked yet' : 'What was checked') + '</p><ul class="qv-checks' + (noneRun ? ' is-none' : '') + '">' + checks + '</ul>' +
-          renderQualityAnatomy(artifact, evidence, reviewContract, anatomy) +
+          (open.length ? '<p class="qv-checks-label">' + (noneRun ? 'Nothing has been checked yet' : 'Not passed yet') + '</p><ul class="qv-checks' + (noneRun ? ' is-none' : '') + '">' + open.map(row).join('') + '</ul>' : '') +
+          renderQualityAnatomy(artifact, evidence, reviewContract, anatomy, {
+            label: passed.length ? passed.length + ' of ' + checkList.length + ' checks passed' : '',
+            html: passed.length ? '<ul class="qv-checks">' + passed.map(row).join('') + '</ul>' : '',
+          }) +
           '</section>'
         );
       }
@@ -1390,7 +1397,7 @@
       // Scoring details, on demand: every criterion and check as a receipt row, how the score is
       // made, and where the bar comes from. Opens in place (.ox-collapse); nothing jumps.
       let anatomyOpen = new URLSearchParams(window.location.search).get('anatomy') === 'expanded';
-      function renderQualityAnatomy(artifact, evidence, reviewContract, built) {
+      function renderQualityAnatomy(artifact, evidence, reviewContract, built, passed) {
         const anatomy = built || buildQualityAnatomy(artifact, evidence, reviewContract);
         const bar = pct(evidence.threshold);
         const calc = anatomy.calculation === 'Recorded score · formula unavailable'
@@ -1402,8 +1409,9 @@
         const receipts = renderReceipts(artifact, evidence, reviewContract);
         return (
           '<div class="qv-more" data-quality-anatomy>' +
-          '<button type="button" class="qv-more__toggle" data-anatomy-toggle aria-expanded="' + anatomyOpen + '" aria-controls="qv-more-body">Scoring details' + (anatomy.evidenceIsCurrent ? '' : ' · context only') + oxIcon('expand', 16) + '</button>' +
+          '<button type="button" class="qv-more__toggle" data-anatomy-toggle aria-expanded="' + anatomyOpen + '" aria-controls="qv-more-body">' + escapeHtml((passed && passed.label) || 'Scoring details') + (anatomy.evidenceIsCurrent ? '' : ' · context only') + oxIcon('expand', 16) + '</button>' +
           '<div class="ox-collapse" id="qv-more-body"><div><div class="qv-more__body">' +
+          ((passed && passed.html) || '') +
           receipts +
           '<dl class="qv-facts">' +
           '<dt>How the score is made</dt><dd>' + escapeHtml(anatomy.hasScoredCriteria || anatomy.calculation.indexOf('Holistic') === 0 ? calc : (evidence.score === null ? 'Nothing has been scored yet.' : 'One overall score; no breakdown was saved.')) + '</dd>' +
@@ -1544,7 +1552,7 @@
             : '') +
           '<div class="composer" id="artifact-change-composer" data-composer hidden>' +
           '<label for="composer-input">What needs to change?</label>' +
-          '<textarea id="composer-input" data-composer-input maxlength="' + CHANGE_NOTE_MAX + '" aria-describedby="composer-count" placeholder="Say what should be different. The agent works from these words."></textarea>' +
+          '<textarea id="composer-input" data-composer-input maxlength="' + CHANGE_NOTE_MAX + '" aria-describedby="composer-count" placeholder="Say what should be different. OrgX saves this note with this version."></textarea>' +
           '<span class="composer__count" id="composer-count" data-composer-count hidden></span>' +
           '</div>' +
           '<div class="review-feedback" role="status" aria-live="polite" data-review-feedback></div>'
@@ -2049,7 +2057,7 @@
               : evidence.canReview === false
                 ? 'Your role can read this evidence; the ruling is recorded in OrgX.'
                 : !canReview ? 'You can’t sign this version from here. Open it in OrgX to see what is missing or decide.'
-                : 'Your decision applies to this version. If you request changes, OrgX saves your note with it.';
+                : '';
         // A blocker with no score skips the quality check entirely: there is nothing to grade.
         const showQuality = !(mode === 'resolve' && evidence.score === null) && !(mode === 'inspect' && evidence.state === 'not_scored');
         // When the verdict below explains a hold, a summary that only restates it ("Quality is below
@@ -2064,7 +2072,7 @@
           (restatesVerdict || !summaryText ? '' : '<p class="review-summary">' + escapeHtml(summaryText) + '</p>') +
           (evidence.rulingNote ? '<p class="ruling-note"><b>Reviewer note</b> · ' + escapeHtml(evidence.rulingNote) + '</p>' : '') +
           (showQuality ? renderQualityGauge(evidence, artifact, activeReviewContract) : '') +
-          '<p class="review-consequence">' + escapeHtml(consequence) + '</p>' +
+          (consequence ? '<p class="review-consequence">' + escapeHtml(consequence) + '</p>' : '') +
           '</div>'
         );
 
@@ -2084,7 +2092,7 @@
           '<div class="viewer-panel" id="artifact-preview-panel" role="tabpanel" data-view-panel="preview">' +
           '<div class="artifact-preview__body" data-preview-body>' + renderPreview(artifact) + '</div>' +
           '<div class="preview-toolbar">' +
-          '<span class="meta">' + escapeHtml(artifact.artifact_type.replace(/[_.-]+/g, ' ')) + ' · v' + escapeHtml(String(artifact.version)) + '</span>' +
+          '<span class="meta">' + escapeHtml(artifact.artifact_type.replace(/[_.-]+/g, ' ')) + '</span>' +
           '<button class="preview-toggle" type="button" data-preview-toggle aria-expanded="false">Show all</button>' +
           '</div></div>' +
           '<div class="viewer-panel viewer-panel--readout" id="artifact-evidence-panel" role="tabpanel" data-view-panel="evidence" hidden>' + renderEvidence(artifact, evidence) + '</div>' +
@@ -2197,6 +2205,9 @@
           reportSize();
         }
         if (previewToggle) previewToggle.addEventListener('click', togglePreview);
+        // Text that already fits has nothing more to show. Images can still grow, so they keep the button.
+        const previewBody = stage.querySelector('[data-preview-body]');
+        if (previewToggle && previewBody && previewBody.clientHeight > 0 && previewBody.scrollHeight <= previewBody.clientHeight + 1 && !previewBody.querySelector('img,iframe,video')) previewToggle.hidden = true;
         const viewTabs = Array.from(stage.querySelectorAll('[data-view-tab]'));
         const viewPanels = Array.from(stage.querySelectorAll('[data-view-panel]'));
         function selectView(name, focus) {
