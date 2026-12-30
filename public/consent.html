@@ -651,7 +651,7 @@
           margin: 0;
         }
         .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 18px; }
-        .button.cancel { display: none; }
+        .button.cancel { grid-column: 1 / -1; order: 3; margin: 0; }
         #review-button { grid-column: 1 / -1; }
         .button.primary { min-width: 0; }
       }
@@ -711,8 +711,8 @@
             </div>
             <h1><span id="client-name">Application</span> wants to connect to OrgX</h1>
             <p class="context-copy">
-              Choose from the access this client requested. You will review the
-              effective grant before authorizing.
+              You choose what it may do. Nothing is shared until you
+              authorize.
             </p>
           </div>
           <div class="trust-block">
@@ -791,8 +791,8 @@
           <section class="stage" id="review-stage" aria-labelledby="review-title" aria-hidden="true">
             <div class="stage-body">
               <h2 id="review-title">Review and connect</h2>
-              <p class="lede">Confirm the account and effective permissions before creating the grant.</p>
-              <p class="section-label">Grant target</p>
+              <p class="lede">Check the account and what it may do.</p>
+              <p class="section-label">Your account</p>
               <div class="review-target">
                 <div class="avatar" id="review-account-initial">•</div>
                 <div class="review-target-copy">
@@ -801,11 +801,11 @@
                 </div>
                 <span class="boundary-pill">Accessible workspaces</span>
               </div>
-              <p class="section-label" style="margin-top:20px">Effective access</p>
+              <p class="section-label" style="margin-top:20px">What it can do</p>
               <div class="review-permissions" id="review-permissions"></div>
               <div class="risk-note" id="risk-note" hidden></div>
-              <section id="first-request" aria-labelledby="first-request-title" hidden>
-                <h3 class="section-label" id="first-request-title">Try this in your client after connecting</h3>
+              <section id="first-request" style="margin-top:20px" aria-labelledby="first-request-title" hidden>
+                <h3 class="section-label" id="first-request-title">Your first request, ready to paste</h3>
                 <p class="lede" id="first-request-text" tabindex="-1"></p>
                 <p class="lede" id="first-request-note" hidden></p>
                 <button class="button" id="copy-first-request" type="button">Copy request</button>
@@ -824,7 +824,7 @@
           <div class="status-content">
             <div class="spinner" aria-hidden="true"></div>
             <h2>Authorizing connection</h2>
-            <p>Creating the scoped OrgX grant and returning you directly to <span id="status-client-name">your client</span>…</p>
+            <p>Connecting and taking you back to <span id="status-client-name">your client</span>…</p>
           </div>
         </section>
       </section>

@@ -414,8 +414,8 @@
         "openWorldHint": true
       },
       "justifications": {
-        "read_only_justification": "Queue an independent evaluator for a completed artifact. OrgX chooses the evaluator and persists the assessment. May incur model costs or use external providers; the producing agent cannot choose the score. This operation creates records or changes existing planning, work, evidence, or execution state.",
-        "open_world_justification": "Queue an independent evaluator for a completed artifact. OrgX chooses the evaluator and persists the assessment. May incur model costs or use external providers; the producing agent cannot choose the score. The declared operation can start or stop execution, use external providers, or affect connected services under OrgX policy.",
+        "read_only_justification": "Checks a draft against its source and returns the result without storing the draft, or queues an independent evaluator for a completed artifact, which OrgX chooses and whose assessment it keeps. Uses external model providers and may incur model costs; the producing agent cannot choose the score. This operation creates records or changes existing planning, work, evidence, or execution state.",
+        "open_world_justification": "Checks a draft against its source and returns the result without storing the draft, or queues an independent evaluator for a completed artifact, which OrgX chooses and whose assessment it keeps. Uses external model providers and may incur model costs; the producing agent cannot choose the score. The declared operation can start or stop execution, use external providers, or affect connected services under OrgX policy.",
         "destructive_justification": "Does not permanently delete records or perform a destructive transition. Producer claims and appended evidence do not establish human acceptance."
       }
     },

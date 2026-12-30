@@ -83,7 +83,6 @@ describe('OAuth consent request recovery', () => {
     const setup = await open({ hangApprove: true });
     try {
       await setup.page.locator('#panel:not([hidden])').waitFor();
-      await setup.page.getByRole('button', { name: 'Review access', exact: true }).click();
       const request = setup.page.waitForRequest(`${origin}/oauth/consent-callback`);
       await setup.page.evaluate(() => {
         const button = document.getElementById('authorize-button') as HTMLButtonElement;
@@ -133,7 +132,6 @@ describe('OAuth consent request recovery', () => {
     const setup = await open({ dnt: true });
     try {
       await setup.page.locator('#panel:not([hidden])').waitFor();
-      await setup.page.getByRole('button', { name: 'Review access', exact: true }).click();
       expect(await setup.page.getByRole('button', { name: 'Authorize ChatGPT' }).isVisible()).toBe(true);
       expect(setup.traces).toEqual([]);
     } finally { await setup.page.close(); }

@@ -319,13 +319,14 @@ function renderReview() {
   const scopes = buildScopeList();
   const readable = selected.find((resource) => resource.read && scopes.includes(resource.read));
   // A new workspace has nothing to read, so the request that works first is
-  // a plan. Planning creates work, which needs Operate access to initiatives.
+  // one about work the person already has: a draft and what it was made from.
+  // The check needs Operate access to initiatives.
   const canPlan = scopes.includes('initiatives:write');
   const canStartAgents = scopes.includes('agents:write');
   const couldPlan = !canPlan && state.requested.has('initiatives:write');
   document.getElementById('first-request').hidden = !readable && !canPlan;
   document.getElementById('first-request-text').textContent = canPlan
-    ? 'Use OrgX to plan [the work you want done] and show me the plan before anything starts.'
+    ? 'Use OrgX to check my draft against its source and show me the riskiest claim. Ask me for both.'
     : readable
       ? `Use OrgX to show me one recent item from ${readable.label.toLowerCase()} in my workspace and its source. If there are none, tell me what to provide first.`
       : '';
@@ -333,15 +334,15 @@ function renderReview() {
   firstRequestNote.hidden = !couldPlan;
   firstRequestNote.textContent = couldPlan
     ? canStartAgents
-      ? 'To let this client save a plan, choose Edit and set Initiatives to Operate.'
-      : 'With Read access this client can look at work but cannot plan or start it. To have it plan work for you, choose Edit and set Initiatives to Operate.'
+      ? 'To let this client check a draft, choose Edit and set Initiatives to Operate.'
+      : 'With Read access this client can look at work but cannot check, plan or start it. To have it check a draft for you, choose Edit and set Initiatives to Operate.'
     : '';
   document.getElementById('first-request-status').textContent = '';
   const writes = selected.filter((resource) => state.selected[resource.id] === 'write');
   const risk = document.getElementById('risk-note');
   risk.hidden = writes.length === 0;
   risk.innerHTML = writes.length
-    ? `<strong>Ongoing operate access:</strong> ${escapeHtml(state.client.name)} can change ${escapeHtml(writes.map((resource) => resource.label.toLowerCase()).join(', '))} while this grant remains active. ${canStartAgents ? `<strong>${AGENT_BUDGET_NOTICE}</strong>` : 'OrgX will continue to record durable state and proof boundaries.'}`
+    ? `${escapeHtml(state.client.name)} can change ${escapeHtml(writes.map((resource) => resource.label.toLowerCase()).join(', '))} until you disconnect it. ${canStartAgents ? `<strong>${AGENT_BUDGET_NOTICE}</strong>` : 'OrgX records each change.'}`
     : '';
 }
 function showStage(stage) {
@@ -371,7 +372,7 @@ async function submitConsent(action) {
   document.getElementById('context-panel').hidden = true;
   document.getElementById('panel').hidden = true;
   const status = document.getElementById('status-panel');
-  status.innerHTML = `<div class="status-content"><div class="spinner" aria-hidden="true"></div><h2>${action === 'approve' ? 'Authorizing connection' : 'Returning to your client'}</h2><p>${action === 'approve' ? 'Creating the scoped OrgX grant and returning you to' : 'Declining this OrgX request and returning you to'} <span id="status-client-name">${escapeHtml(state.client.name)}</span>…</p></div>`;
+  status.innerHTML = `<div class="status-content"><div class="spinner" aria-hidden="true"></div><h2>${action === 'approve' ? 'Authorizing connection' : 'Returning to your client'}</h2><p>${action === 'approve' ? 'Connecting and taking you back to' : 'Declining this OrgX request and returning you to'} <span id="status-client-name">${escapeHtml(state.client.name)}</span>…</p></div>`;
   status.classList.add('active');
   shell.classList.remove('loading');
 
@@ -426,7 +427,10 @@ function bindEvents() {
       status.textContent = 'Select and copy the request to use it in your client.';
     }
   });
-  document.getElementById('edit-button').addEventListener('click', () => showStage('configure'));
+  document.getElementById('edit-button').addEventListener('click', () => {
+    document.querySelector('.progress').hidden = false;
+    showStage('configure');
+  });
   document.getElementById('authorize-button').addEventListener('click', () => submitConsent('approve'));
   document.querySelectorAll('[data-action="deny"]').forEach((button) => {
     button.addEventListener('click', () => submitConsent('deny'));
@@ -496,6 +500,14 @@ async function initialize() {
   document.getElementById('panel').hidden = false;
   document.getElementById('status-panel').classList.remove('active');
   traceConsent('consent_viewed');
+  // One screen for most people: what will be granted, the first request and one
+  // button. Edit opens the choices. A list OrgX filled in itself still starts
+  // on the choices, where the notice about it is.
+  if (state.scopeResolution.source === 'client_request' && state.scopeResolution.status === 'ready'
+    && buildScopeList().some((scope) => scope !== 'offline_access')) {
+    showStage('review');
+    document.querySelector('.progress').hidden = true;
+  }
 }
 async function loadConsent() {
   if (state.loading) return;

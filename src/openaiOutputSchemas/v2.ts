@@ -145,6 +145,11 @@ const requestIndependentArtifactReview = makeOpenErrorCompatibleSchema({
   rubric_version: z.string(),
   rating_scale: z.string(),
   independent_of_producer: z.boolean(),
+  // A draft checked in this call (src/draftCheck.ts).
+  summary: z.string(),
+  findings: z.array(z.record(z.string(), jsonValueSchema)),
+  riskiest_claim: z.record(z.string(), jsonValueSchema).nullable(),
+  next_step: z.string(),
 });
 
 // query_org_memory (and recall_memory, which runs it) — the API tool executor

@@ -196,13 +196,16 @@ describe('OAuth consent presentation', () => {
       scope_resolution: { source: 'client_request', status: 'ready' },
     }, { width: 390, height: 844 });
     try {
+      // One screen: the review is already open, with no blank in the request.
+      expect(await page.locator('#review-stage').getAttribute('aria-hidden')).toBe('false');
+      expect(await page.getByRole('button', { name: 'Authorize' }).isVisible()).toBe(true);
       expect(await page.locator('[data-preset="operate"]').getAttribute('aria-pressed')).toBe('true');
-      await page.getByRole('button', { name: 'Review access' }).click();
       const prompt = page.locator('#first-request-text');
       const note = page.locator('#first-request-note');
       expect(await prompt.textContent()).toBe(
-        'Use OrgX to plan [the work you want done] and show me the plan before anything starts.'
+        'Use OrgX to check my draft against its source and show me the riskiest claim. Ask me for both.'
       );
+      expect(await prompt.textContent()).not.toMatch(/\[/);
       expect(await note.isHidden()).toBe(true);
 
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -265,6 +268,7 @@ describe('OAuth consent presentation', () => {
       const budgetNotice = page.locator('[data-resource="agents"] .budget-notice');
       const review = page.getByRole('button', { name: 'Review access' });
       const edit = page.getByRole('button', { name: 'Edit', exact: true });
+      await edit.click();
       for (const [preset, agentAccess, initiativeAccess] of [
         ['operate', 'write', 'write'],
         ['read', 'read', 'read'],
@@ -429,6 +433,7 @@ describe('OAuth consent presentation', () => {
       { width: 375, height: 812 }
     );
     try {
+      await page.getByRole('button', { name: 'Edit', exact: true }).press('Enter');
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth
@@ -475,6 +480,7 @@ describe('OAuth consent presentation', () => {
       { width: 375, height: 812 }
     );
     try {
+      await page.getByRole('button', { name: 'Edit', exact: true }).click();
       expect(
         await page.locator('.level-button[data-level="write"]').allTextContents()
       ).toEqual(['Operate', 'Operate', 'Operate']);
