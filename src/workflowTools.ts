@@ -399,7 +399,7 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       }, headers: retryHeaders(args) }),
     }),
   operation('orgx_read_plan', 'orgx_plan', 'Read OrgX Plan',
-    'Read a planning draft by session UUID or plan URI. If omitted, read the most recent active plan in the authenticated workspace.',
+    'Read a planning draft by session UUID or plan URI. If omitted, read the most recent active plan in the workspace, or in the default workspace when none is named. When no plan is active, data.status is "none" with the next step.',
     { session_id: planSessionId.optional(), workspace_id: workspaceId }, {
       annotations: readOnly, securitySchemes: SECURITY_SCHEMES.entityReadRequiresAuth,
       backendRequest: (args) => ({ method: 'GET', path: query('/api/v1/workflows/read-plan', args) }),
@@ -650,6 +650,14 @@ const planEnvelopeSchema = z.object({
   data: workflowPlanResultSchema.extend({ responsibility_preview: responsibilityPreviewSchema.optional() }),
   meta: workflowApiMetaSchema,
 }).strict();
+/** "Read my current plan" on an account that has none yet is an answer, not an error. */
+const noActivePlanSchema = z.object({
+  status: z.literal('none'), current_plan: z.null(), next_action: z.string(),
+}).strict();
+const readPlanEnvelopeSchema = z.object({
+  data: z.union([workflowPlanResultSchema, noActivePlanSchema]),
+  meta: workflowApiMetaSchema,
+}).strict();
 
 /**
  * Direct services return their own versioned envelope. Do not pretend they are
@@ -658,7 +666,7 @@ const planEnvelopeSchema = z.object({
  */
 export const WORKFLOW_OUTPUT_SCHEMAS: Readonly<Record<string, z.ZodObject>> = {
   orgx_start_plan: planEnvelopeSchema,
-  orgx_read_plan: planEnvelopeSchema,
+  orgx_read_plan: readPlanEnvelopeSchema,
   orgx_save_plan: planEnvelopeSchema,
   orgx_complete_plan: z.object({
     data: workflowPlanResultSchema.extend({

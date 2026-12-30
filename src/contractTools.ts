@@ -1530,6 +1530,27 @@ export function resolveContractToolInvocationSecuritySchemes(
   }
 }
 
+/**
+ * Linked context can span decisions, agent runs and memory, so it needs every
+ * read permission. On a connection without all of them the caller gets the
+ * record alone, with a note on what was left out, instead of a refusal. That
+ * holds when hydrate_context is true as well, since clients set it routinely.
+ * The record itself is still checked against the grant for its own type.
+ */
+export function inspectNeedsNarrowRead(
+  toolId: string,
+  args: Record<string, unknown>,
+  resolveGrantedScopes: () => readonly string[] | undefined
+): boolean {
+  if (toolId !== 'orgx_inspect' || args.hydrate_context === false) return false;
+  const grantedScopes = resolveGrantedScopes();
+  if (!grantedScopes) return false;
+  const granted = new Set(grantedScopes);
+  return !SECURITY_SCHEMES.allReadRequiresAuth.some((scheme) =>
+    scheme.scopes.every((scope) => granted.has(scope))
+  );
+}
+
 export function getKnownToolContracts(): KnownToolContract[] {
   const liftInputSchema = (
     inputSchema: unknown

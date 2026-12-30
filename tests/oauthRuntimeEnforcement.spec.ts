@@ -846,12 +846,52 @@ describe('OAuth scope enforcement through the live MCP registry', () => {
       });
       expect(baseDecision.isError).not.toBe(true);
 
-      const hydratedDecision = await harness.client.callTool({
+      // Not asking for linked context reads the record alone and says so.
+      const defaultDecision = await harness.client.callTool({
         name: 'orgx_inspect',
         arguments: { type: 'decision', id: 'decision-1' },
       });
-      expect(hydratedDecision.isError).toBe(true);
-      expect(errorCode(hydratedDecision)).toBe('insufficient_scope');
+      expect(defaultDecision.isError).not.toBe(true);
+      expect(defaultDecision.structuredContent).toMatchObject({ context_pack: null });
+      expect((defaultDecision.structuredContent as Record<string, unknown>).context_omitted).toContain('Reconnect OrgX');
+
+      const otherDomain = await harness.client.callTool({
+        name: 'orgx_inspect',
+        arguments: { type: 'initiative', id: 'initiative-1' },
+      });
+      expect(errorCode(otherDomain)).toBe('insufficient_scope');
+
+      const hydratedDecision = await harness.client.callTool({
+        name: 'orgx_inspect',
+        arguments: { type: 'decision', id: 'decision-1', hydrate_context: true },
+      });
+      expect(hydratedDecision.isError).not.toBe(true);
+      expect(hydratedDecision.structuredContent).toMatchObject({
+        context_pack: null,
+        context_omitted: expect.stringContaining('Reconnect OrgX'),
+      });
+    } finally {
+      await closeHarness(harness);
+    }
+  });
+
+  it('opens an initiative on a grant without memory, leaving linked context out', async () => {
+    const harness = await createHarness({
+      scope: 'decisions:read agents:read agents:write initiatives:read initiatives:write',
+    });
+    try {
+      for (const extra of [{}, { hydrate_context: true, relations: 1 }]) {
+        const result = await harness.client.callTool({
+          name: 'orgx_inspect',
+          arguments: { type: 'initiative', id: 'initiative-1', ...extra },
+        });
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toMatchObject({ context_pack: null });
+      }
+      const contextReads = apiMocks.callOrgxApiJson.mock.calls.filter(([, path]) =>
+        /context/i.test(String(path))
+      );
+      expect(contextReads).toEqual([]);
     } finally {
       await closeHarness(harness);
     }
