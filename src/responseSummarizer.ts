@@ -233,6 +233,26 @@ function formatGenericRow(
   return line;
 }
 
+/**
+ * A saved fact or rule is short and has no page to open, so the line carries
+ * all of it: some apps show the model only this text.
+ */
+function formatSavedMemoryRow(item: EntityRow, idx: number): string {
+  const title = str(item.title);
+  const text = str(item.summary);
+  const origin = [
+    str(item.saved_by) ? `saved by ${str(item.saved_by)}` : '',
+    item.status === 'unconfirmed' ? 'not confirmed by the person' : '',
+    item.check_again === true ? 'old, so ask if it still holds' : '',
+  ].filter(Boolean).join(', ');
+  const body = str(item.type) === 'rule'
+    ? `Saved rule: ${title}${text ? ` ${text}` : ''}`
+    : `Saved fact, **${title}**: ${text}`;
+  return `${idx}. ${body}${origin ? ` (${origin})` : ''}`;
+}
+
+const isSavedMemory = (item: EntityRow) => str(item.type) === 'fact' || str(item.type) === 'rule';
+
 const ROW_FORMATTERS: Record<
   string,
   (item: EntityRow, idx: number, opts: Required<FormatOptions>) => string
@@ -243,6 +263,8 @@ const ROW_FORMATTERS: Record<
   milestone: formatMilestoneRow,
   decision: formatDecisionRow,
   agent: formatAgentRow,
+  fact: formatSavedMemoryRow,
+  rule: formatSavedMemoryRow,
 };
 
 function formatEntityList(
@@ -463,7 +485,7 @@ function formatOrgxSearch(
   const count =
     typeof data.count === 'number' ? data.count : results.length;
   const partial = data.complete === false || firstRecord(data.retrieval)?.status === 'partial';
-  const coverage = partial ? str(data.message) || 'The OrgX search did not finish; more records may be on file.' : '';
+  const coverage = str(data.message) || (partial ? 'The OrgX search did not finish; more records may be on file.' : '');
   const resultLabel = type === 'all' ? 'mixed result' : type;
   const header = `OrgX ${partial ? 'partial search' : 'search'}: ${count} ${resultLabel}${count === 1 ? '' : 's'}${
     query ? ` for "${truncateField(query, 80)}"` : ''
@@ -471,7 +493,7 @@ function formatOrgxSearch(
 
   if (results.length === 0 && partial) return `${header}\n${coverage}\nRetry the search before concluding that nothing is on file.`;
   if (results.length === 0) {
-    return `${header}\nNext: adjust query/type or call orgx_bootstrap to confirm visible tools and workspace context.`;
+    return `${header}${coverage ? `\n${coverage}` : ''}\nNext: adjust query/type or call orgx_bootstrap to confirm visible tools and workspace context.`;
   }
 
   const nextCall = firstRecord(data.next_call);
@@ -482,7 +504,9 @@ function formatOrgxSearch(
     ? `Next page: call orgx_search with ${JSON.stringify(nextCall.args)}.` : '';
   const next = hasReview
     ? [page, 'For human review of a selected pending decision, use orgx_open_decision_review with its decision_id and workspace_id when present. Use orgx_inspect for details only.'].filter(Boolean).join('\n')
-    : page || 'Next: call orgx_inspect with the selected id for full context.';
+    : page || (results.every(isSavedMemory)
+      ? 'Saved facts and rules are complete as shown.'
+      : `Next: call orgx_inspect with the selected id for full context.${results.some(isSavedMemory) ? ' Saved facts and rules are complete as shown.' : ''}`);
   return `${header}${coverage ? `\n${coverage}` : ''}\n\n${formatEntityList(results, type, opts)}\n\n${next}`;
 }
 
