@@ -6,6 +6,7 @@ export type SessionToolContract = { profile: string; contract_version: string };
 
 export interface SessionAuthenticatedGrant {
   userId?: string;
+  claudeCodeWorkflows?: boolean;
   scope?: string;
   authSource?: string;
   runId?: string;
@@ -29,7 +30,12 @@ function canonicalGrant(grant: SessionAuthenticatedGrant): string {
 }
 
 /** Warm SDK instances retain their original props and registry; a new grant needs a new session. */
-export function assertMcpSessionGrant(previous: SessionAuthenticatedGrant, incoming: SessionAuthenticatedGrant): void {
+export function assertMcpSessionGrant(previous: SessionAuthenticatedGrant & { profile?: string }, incoming: SessionAuthenticatedGrant): void {
+  // A different catalog cannot reuse a warm tool registry even with identical scopes.
+  if (previous.profile === 'claude-code' &&
+      (previous.claudeCodeWorkflows === true) !== (incoming.claudeCodeWorkflows === true)) {
+    throw new McpSessionGrantConflictError();
+  }
   if (canonicalGrant(previous) !== canonicalGrant(incoming)) throw new McpSessionGrantConflictError();
 }
 

@@ -15,6 +15,7 @@ import { toolCatalogFingerprint } from './tool-catalog-fingerprint';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import { z } from 'zod';
 import { toListedJsonSchema } from '../src/listedToolJsonSchema';
+import { claudeCodeStartInput } from '../src/claudeCodeStart';
 
 // ---------------------------------------------------------------------------
 // Source imports
@@ -1416,7 +1417,18 @@ function main() {
   }
 
   for (const def of [...WORKFLOW_TOOL_ADAPTERS, ...EXTENDED_WORKFLOW_TOOL_ADAPTERS]) {
-    addTool(processToolDef(def, 'workflow_operation'), true);
+    const tool = processToolDef(def, 'workflow_operation');
+    addTool(tool, true);
+    if (def.id === 'orgx_start_agent_task') {
+      tool.profileContracts = {
+        ...tool.profileContracts,
+        'claude-code': {
+          title: tool.title, description: tool.description,
+          inputSchema: toListedJsonSchema(claudeCodeStartInput(def.inputSchema), 'input'),
+          annotations: tool.annotations, securitySchemes: tool.securitySchemes,
+        },
+      };
+    }
   }
   for (const def of RECEIPT_OPERATION_TOOLS) {
     addTool(processToolDef(def, 'receipt_operation'), true);

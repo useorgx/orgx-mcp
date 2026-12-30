@@ -9,6 +9,7 @@ const sources = [
   'src/contractTools.ts',
   'src/runBootstrap.ts',
   'src/claudeDirectoryTools.ts',
+  'src/claudeCodeStart.ts',
   'src/workflowTools.ts',
   'src/generated/scaffoldWorkflow.ts',
   'src/generated/entityVocabulary.ts',

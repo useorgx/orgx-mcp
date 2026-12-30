@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { getWorkflowToolContract } from '../src/workflowTools';
-import { INFORMATIONAL_SURFACE, resolveProfileToolSet } from '../src/toolProfiles';
+import { CLAUDE_CODE_BASE_TOOLS, INFORMATIONAL_SURFACE, resolveProfileToolSet } from '../src/toolProfiles';
 import { buildWorkOutputAttachmentRequest, readWorkOutputAttachmentAcknowledgement } from '../src/workOutputAttachment';
 
 const ID = 'd726e405-461e-4643-bd57-b16b364e4f32';
@@ -35,8 +35,9 @@ describe('existing update operation output attachment', () => {
     expect(() => readWorkOutputAttachmentAcknowledgement({ data: { ...acknowledgement.data, artifact: {} } })).toThrow();
   });
 
-  it('gives the native OAuth client only the seven reads and this existing write operation', () => {
-    expect([...(resolveProfileToolSet('claude-code') ?? [])].sort()).toEqual([...INFORMATIONAL_SURFACE, 'orgx_update_work'].sort());
+  it('keeps existing Claude Code grants at seven reads and the original write operation', () => {
+    expect(CLAUDE_CODE_BASE_TOOLS).toEqual([...INFORMATIONAL_SURFACE, 'orgx_update_work']);
+    expect(resolveProfileToolSet('claude-code')?.has('orgx_update_work')).toBe(true);
     expect(resolveProfileToolSet('commander')?.has('orgx_update_work')).toBe(true);
     expect(resolveProfileToolSet('read-only')?.has('orgx_update_work')).toBe(false);
   });

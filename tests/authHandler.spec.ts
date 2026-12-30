@@ -1074,6 +1074,7 @@ describe('authHandler OAuth consent flow', () => {
         ],
         props: {
           userId: 'user-1',
+          claudeCodeWorkflows: true,
           scope:
             'decisions:read memory:read initiatives:write offline_access',
           email: 'user@example.com',
