@@ -748,7 +748,7 @@
         topic: 'annual pricing',
         decisions: [
           { id: 'd-91', title: 'Ship annual pricing at launch', summary: 'Approved with a 15% annual discount; revisit after 30 days of churn data.', status: 'approved', decided_at: minutesAgo(60 * 24 * 12) },
-          { id: 'd-77', title: 'Hold annual plans until billing migration', summary: 'Rejected: the migration landed early, so the hold was no longer needed.', status: 'rejected', decided_at: minutesAgo(60 * 24 * 30) }
+          { id: 'd-77', title: 'Wait for the catalog migration before announcing annual plans', summary: 'Rejected: the migration landed early, so the hold was no longer needed.', status: 'rejected', decided_at: minutesAgo(60 * 24 * 30) }
         ]
       };
     }
@@ -757,7 +757,7 @@
         message: 'Two moves unblock the launch this week.',
         recommendations: [
           { label: 'Decide the launch-week discount', entityType: 'decision', summary: 'Pricing copy is waiting on the discount ruling before it can ship.', reason: 'Blocks the pricing page and two tasks.', score: 0.92, ready: true, url: 'https://useorgx.com/decisions/d-104' },
-          { label: 'Finish checkout proration', entityType: 'workstream', summary: 'One task left before annual plans can be bought.', score: 0.81, source: 'initiative_pulse', url: 'https://useorgx.com/live/INI-402?workstream=WS-7' }
+          { label: 'Finish the plan comparison', entityType: 'workstream', summary: 'One task remains before the team can publish the comparison.', score: 0.81, source: 'initiative_pulse', url: 'https://useorgx.com/live/INI-402?workstream=WS-7' }
         ]
       };
     }

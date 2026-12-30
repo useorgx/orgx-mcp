@@ -29,6 +29,14 @@ export const INLINE_DIR = 'inline';
 /** The extra shared files the worker inlines besides MCP_APPS_SHARED_COMPONENT_PATHS. */
 export const INTERACTION_KIT_PATHS = ['shared/interaction-kit.css', 'shared/interaction-kit.js'];
 
+/** Keep application code legible in the directory, including local names. */
+export function formatPageScript(source) {
+  return esbuild.transformSync(source, {
+    loader: 'js', target: 'es2020', charset: 'utf8', legalComments: 'none',
+    minify: false, lineLimit: 150,
+  }).code;
+}
+
 /**
  * Minify one shared file's source by its extension. Files that are already
  * minified (the vendored kit bundles, with their own CSS abbreviations) can

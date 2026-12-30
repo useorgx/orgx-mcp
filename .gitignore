@@ -40,3 +40,4 @@ artifacts/orgx-chatgpt-plugin-*.zip.sha256
 
 # Production MCP documents generated during widget:version.
 /public/widgets/inline/documents/
+/public/widgets/inline/pages/

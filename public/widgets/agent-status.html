@@ -1302,18 +1302,18 @@
               agent_name: 'Eli',
               role: 'Engineering',
               status: 'running',
-              current_task: 'Implement billing event pipeline and reconcile launch telemetry fields',
+              current_task: 'Align signup events across the app and analytics dashboard',
               progress: 74,
               eta: '~1 day remaining',
               tasks: [
-                { id: 'eli-1', title: 'Backfill usage event normalization for Stripe and product analytics', status: 'in_progress' },
+                { id: 'eli-1', title: 'Match historical signup events to the new analytics schema', status: 'in_progress' },
                 { id: 'eli-2', title: 'Patch MCP launch event audit trail for founder review', status: 'done' }
               ],
               artifacts: [
-                { id: 'eli-a', title: 'Billing event mapping', artifact_type: 'eng.spec', status: 'in_review', summary: 'Review needed before the instrumentation ships.' }
+                { id: 'eli-a', title: 'Signup event mapping', artifact_type: 'eng.spec', status: 'in_review', summary: 'Review needed before the instrumentation ships.' }
               ],
               streams: [
-                { id: 'eli-s1', name: 'Billing instrumentation', progress: 82 },
+                { id: 'eli-s1', name: 'Signup tracking', progress: 82 },
                 { id: 'eli-s2', name: 'Telemetry QA', progress: 61 }
               ]
             }

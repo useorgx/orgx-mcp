@@ -42,10 +42,12 @@ describe('widget payload budget', () => {
     for (const { uri } of pages) {
       const { widgetFile } = parseWidgetResourceUri(uri);
       const source = readFileSync(resolve(widgetsDir, widgetFile), 'utf8');
-      const html = buildClaudeWidgetHtml(source, base, WIDGET_BUILD_VERSION);
+      const html = buildClaudeWidgetHtml(source, base, WIDGET_BUILD_VERSION, widgetFile);
+      expect(Buffer.byteLength(html), widgetFile).toBeLessThan(16_384);
       total += Buffer.byteLength(html);
       const dom = new JSDOM(html);
       try {
+        expect(dom.window.document.querySelector('input[autocomplete^="cc-"]'), widgetFile).toBeNull();
         const links = dom.window.document.querySelectorAll('script[src], link[rel="stylesheet"]');
         expect(links.length, widgetFile).toBeGreaterThan(0);
         for (const link of links) {
@@ -59,7 +61,14 @@ describe('widget payload budget', () => {
       }
     }
     expect(assets.has('inline/' + SDK_PATH)).toBe(true);
-    for (const asset of assets) total += readFileSync(resolve(widgetsDir, asset)).byteLength;
+    for (const asset of assets) {
+      const contents = readFileSync(resolve(widgetsDir, asset));
+      if (asset.startsWith('inline/pages/') && asset.endsWith('.js')) {
+        expect(contents.toString().split('\n').length, asset).toBeGreaterThan(10);
+        expect(/\b(?:Stripe|PaymentRequest|requestCheckout)\b/i.test(contents.toString()), asset).toBe(false);
+      }
+      total += contents.byteLength;
+    }
     expect(total).toBeLessThan(2_000_000);
   });
 

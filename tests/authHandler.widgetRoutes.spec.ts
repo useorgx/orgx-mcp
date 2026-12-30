@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import serverManifest from '../server.json';
 import { authHandler } from '../src/authHandler';
 import {
   OUTPUT_TEMPLATE_URIS,
@@ -108,13 +109,24 @@ describe('authHandler widget compatibility routes', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('application/json');
-    const body = (await response.json()) as {
-      name?: string;
-      websiteUrl?: string;
-      resources?: Array<{ uri?: string }>;
-    };
+    const body = (await response.json()) as typeof serverManifest;
     expect(body.name).toBe('com.useorgx/orgx-mcp');
     expect(body.websiteUrl).toBe('https://useorgx.com');
+    expect(body.auth).toEqual(serverManifest.auth);
+    const resources = new Set(body.resources.map((resource) => resource.uri));
+    expect(body.tools.map((tool) => tool.name)).toEqual(
+      serverManifest.tools.map((tool) => tool.name)
+    );
+    for (const [index, tool] of body.tools.entries()) {
+      const original = serverManifest.tools[index]._meta;
+      for (const [uri, previous] of [
+        [tool._meta.ui.resourceUri, original.ui.resourceUri],
+        [tool._meta['openai/outputTemplate'], original['openai/outputTemplate']],
+      ]) {
+        expect(uri?.split('?')[0], tool.name).toBe(previous?.split('?')[0]);
+        if (uri) expect(resources, tool.name).toContain(uri);
+      }
+    }
     expect(
       body.resources?.some(
         (resource) => resource.uri === WIDGET_URIS.scaffoldedInitiative

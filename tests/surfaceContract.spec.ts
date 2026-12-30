@@ -840,7 +840,7 @@ describe('widget resources declare CSP and domain (A6)', () => {
     }
   });
 
-  it('uses compact Claude documents in production and shared files on a cache miss', async () => {
+  it('serves identical compact Claude pages for current, stale and unversioned links', async () => {
     const { client, worker } = await connectProfile('claude-directory', 'claude-ai');
     const binding = useProductionAssets(worker);
     try {
@@ -853,14 +853,32 @@ describe('widget resources declare CSP and domain (A6)', () => {
         expect(content.text, widgetFile).toContain(`${origin}/widgets/inline/shared/mcp-apps-sdk.umd.js?v=`);
         expect(content.text, widgetFile).not.toContain('data-inline-asset=');
         bytes += Buffer.byteLength(content.text);
+        const bare = uri.split('?')[0];
+        for (const alias of [bare, bare + '?v=old']) {
+          const read = await client.readResource({ uri: alias });
+          expect(read.contents[0].uri).toBe(alias);
+          expect(read.contents[0].mimeType).toBe('text/html;profile=mcp-app');
+          expect(read.contents[0].text === content.text, alias).toBe(true);
+        }
       }
       expect(bytes).toBeLessThan(2_000_000);
       expect(binding).toHaveBeenCalledTimes(14);
       expect(binding.mock.calls.every(([request]) => request.url.includes('/inline/documents/claude/'))).toBe(true);
-      const oldUri = WIDGET_RESOURCES[0].uri.replace(/\?v=.*/, '?v=old');
-      const fallback = await client.readResource({ uri: oldUri });
+      await expect(client.readResource({ uri: 'ui://widget/unknown.html' })).rejects.toThrow(/not found/i);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('uses shared Claude files on a prebuilt document miss', async () => {
+    const { client, worker } = await connectProfile('claude-directory', 'claude-ai');
+    const binding = useProductionAssets(worker);
+    binding.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    try {
+      const { uri } = WIDGET_RESOURCES[0];
+      const fallback = await client.readResource({ uri });
       expect(fallback.contents[0].text).toContain(`${origin}/widgets/inline/shared/mcp-apps-sdk.umd.js?v=`);
-      expect(binding).toHaveBeenCalledTimes(15);
+      expect(binding).toHaveBeenCalledTimes(2);
     } finally {
       await client.close();
     }
@@ -974,8 +992,6 @@ describe('every absolute URL a widget ships is inside its declared CSP (A6)', ()
     'https://json-schema.org',
     'https://developers.openai.com',
   ]);
-  // Standalone-preview fixtures, never rendered from a tool result.
-  const PREVIEW_FIXTURE_URLS = new Set(['https://checkout-git-2291.vercel.app/']);
   const LOADED = /\.(?:png|webp|jpe?g|gif|svg|ico|avif|woff2?|ttf|otf|mp4|webm|mov|css|js)(?:[?#]|$)|\/widgets\/shared\//i;
 
   /** The widget plus every shared file it pulls in (what the host inlines). */
@@ -1003,7 +1019,7 @@ describe('every absolute URL a widget ships is inside its declared CSP (A6)', ()
     for (const [file, text] of shippedSources(stem)) {
       for (const url of text.match(/https?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'`<>)\\]*)?/gi) ?? []) {
         const origin = new URL(url).origin;
-        if (NOT_REQUESTED.has(origin) || PREVIEW_FIXTURE_URLS.has(url)) continue;
+        if (NOT_REQUESTED.has(origin)) continue;
         // A bare origin is an allowlist entry (loads or links): either list.
         const bareOrigin = url.replace(/\/$/, '') === origin;
         const allowed = bareOrigin

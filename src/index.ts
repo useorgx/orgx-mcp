@@ -16,6 +16,7 @@ import {
   McpServer,
   ResourceTemplate,
 } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { UriTemplate } from '@modelcontextprotocol/sdk/shared/uriTemplate.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { installListedToolSchemas } from './listedToolJsonSchema';
 import { GetTaskPayloadRequestSchema, RELATED_TASK_META_KEY } from '@modelcontextprotocol/sdk/types.js';
@@ -703,6 +704,14 @@ interface WidgetDebugEvent {
   mimeType?: string;
   outputTemplate?: string;
   details?: Record<string, unknown>;
+}
+
+// The SDK matches {?v} only when a value is supplied. Claude may request
+// the same registered page with the optional version omitted.
+class ClaudeWidgetTemplate extends UriTemplate {
+  override match(uri: string) {
+    return uri === this.toString().split('{')[0] ? {} : super.match(uri);
+  }
 }
 
 export class OrgXMcp extends McpAgent<
@@ -15563,7 +15572,10 @@ export class OrgXMcp extends McpAgent<
       const widgetTemplateUri = toVersionTolerantWidgetResourceUri(widget.uri);
       this.server.registerResource(
         `${widget.name}-legacy-version`,
-        new ResourceTemplate(widgetTemplateUri, { list: undefined }),
+        new ResourceTemplate(
+          activeProfile === 'claude-directory' ? new ClaudeWidgetTemplate(widgetTemplateUri) : widgetTemplateUri,
+          { list: undefined }
+        ),
         {
           description: `${widget.title} (version-tolerant)`,
           mimeType: RESOURCE_MIME_TYPE,
@@ -15664,9 +15676,9 @@ export class OrgXMcp extends McpAgent<
         (profile === 'chatgpt' || this.isChatGptClient());
       const useAppDocument = mimeType === RESOURCE_MIME_TYPE ||
         (chatGptHost && mimeType === SKYBRIDGE_MIME_TYPE);
-      // ChatGPT can retain a previous version of either template URI. Both
-      // aliases use the current page, preserving the requested URI and MIME.
-      const documentQuery = chatGptHost ? `?v=${WIDGET_BUILD_VERSION}` : query;
+      // Hosts may retain an older page URI or drop the version. Serve the
+      // current build while echoing the requested URI and MIME type.
+      const documentQuery = chatGptHost || sharedAssets ? `?v=${WIDGET_BUILD_VERSION}` : query;
       const document = useAppDocument
         ? await assets.readDocument(widgetFile, documentQuery, sharedAssets ? 'claude' : 'inline')
         : null;

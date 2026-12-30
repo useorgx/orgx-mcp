@@ -593,7 +593,7 @@
         schema_version: 'agent-work-receipt/v0.1',
         idempotent: false,
         imported_at: new Date().toISOString(),
-        summary: 'Merged PR 2291: bounded retries cut checkout p95 from 1.4 s to 812 ms.',
+        summary: 'Merged PR 2291: bounded retries cut search p95 from 1.4 s to 812 ms.',
         verification_status: 'passed',
         proof: {
           receipt_type: 'proof',
@@ -601,12 +601,12 @@
           anchor: { entity_type: 'task', entity_id: '7f3c2a10-5b1e-4c3d-9a8f-2e6b4d1c0a99', artifact_id: null },
           artifact_type: 'pull_request',
           agent_type: 'engineering-agent',
-          business_outcome: 'Checkout completes in under a second for most customers.',
+          business_outcome: 'Most searches finish in under a second.',
           model_tier: 'standard',
           evidence: [
-            { kind: 'pr', label: 'PR 2291 · acme/checkout', url: 'https://github.com/acme/checkout/pull/2291', value: null },
-            { kind: 'test_run', label: 'Test run · github.com/runs/1182', url: 'https://github.com/acme/checkout/actions/runs/1182', value: null },
-            { kind: 'deploy', label: 'Deploy · checkout-git-2291.vercel.app', url: 'https://checkout-git-2291.vercel.app/', value: null },
+            { kind: 'pr', label: 'PR 2291 · acme/search', url: 'https://github.com/acme/search/pull/2291', value: null },
+            { kind: 'test_run', label: 'Test run · github.com/runs/1182', url: 'https://github.com/acme/search/actions/runs/1182', value: null },
+            { kind: 'deploy', label: 'Deploy · acme/search', url: 'https://github.com/acme/search/deployments', value: null },
             { kind: 'metric', label: 'p95 latency', url: null, value: '812 ms' }
           ],
           evidence_total: 4
@@ -622,7 +622,7 @@
     };
     var many = withProof({}, {
       evidence: Array.from({ length: EVIDENCE_LIMIT }, function (_, i) {
-        return { kind: 'pr', label: 'PR ' + (2280 + i) + ' · acme/checkout', url: 'https://github.com/acme/checkout/pull/' + (2280 + i), value: null };
+        return { kind: 'pr', label: 'PR ' + (2280 + i) + ' · acme/search', url: 'https://github.com/acme/search/pull/' + (2280 + i), value: null };
       }),
       evidence_total: 19
     });

@@ -35,7 +35,7 @@ describe('production widget document delivery', () => {
         expect(Buffer.byteLength(doc!.text), file).toBeLessThanOrEqual(Buffer.byteLength(expected));
         expect(fetch).toHaveBeenCalledTimes(1);
         const compact = await packed.readDocument(file, query, 'claude');
-        expect(compact?.text === buildClaudeWidgetHtml(html, base, WIDGET_BUILD_VERSION), file).toBe(true);
+        expect(compact?.text === buildClaudeWidgetHtml(html, base, WIDGET_BUILD_VERSION, file), file).toBe(true);
         expect(compact?.text).not.toContain('data-inline-asset=');
         expect(fetch).toHaveBeenCalledTimes(2);
       } finally {

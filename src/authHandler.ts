@@ -716,21 +716,25 @@ function getUpstreamHealthUrls(env: AuthHandlerEnv): string[] {
   return urls;
 }
 
+// The checked-in tool descriptors can still reference an earlier widget build.
+function publishedWidgetUri(uri: string): string {
+  return PUBLISHED_WIDGET_URI_OVERRIDES.get(uri.replace(/\?v=[^&]*$/, '')) ?? uri;
+}
+
 function buildPublishedManifest(manifest: typeof serverManifest) {
   return {
     ...manifest,
-    resources: (manifest.resources ?? []).map((resource) => {
-      if (!('uri' in resource) || typeof resource.uri !== 'string') {
-        return resource;
+    resources: manifest.resources.map((resource) =>
+      resource.uri ? { ...resource, uri: publishedWidgetUri(resource.uri) } : resource
+    ),
+    tools: manifest.tools.map((tool) => {
+      const meta = { ...tool._meta };
+      if (meta.ui?.resourceUri) {
+        meta.ui = { ...meta.ui, resourceUri: publishedWidgetUri(meta.ui.resourceUri) };
       }
-
-      const versionedUri = PUBLISHED_WIDGET_URI_OVERRIDES.get(resource.uri);
-      if (!versionedUri) return resource;
-
-      return {
-        ...resource,
-        uri: versionedUri,
-      };
+      const alias = meta['openai/outputTemplate'];
+      if (alias) meta['openai/outputTemplate'] = publishedWidgetUri(alias);
+      return { ...tool, _meta: meta };
     }),
   };
 }
