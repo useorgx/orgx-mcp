@@ -1,4 +1,5 @@
 import { InitiativePlanSchema as INITIATIVE_PLAN_SCHEMA, ScaffoldSourceEvidenceSchema as sourceEvidenceSchema } from './generated/scaffoldWorkflow';
+import { PLAIN_TITLE } from './plainWriting';
 import { z } from 'zod';
 import { modalityProofInputSchema } from './modalityProofInput';
 import { isDispatchTarget, readinessTargetInput } from './readinessCheck';
@@ -253,7 +254,7 @@ const hierarchyInput = {
   source_evidence: sourceEvidenceSchema.optional(),
 };
 const commonCreateFields = ['title', 'summary', 'description', 'workspace_id', 'goal_ids', 'priority', 'metadata', 'idempotency_key', 'session_id'] as const;
-const createTitle = z.string().trim().min(1).max(240).describe('Display title for the new work record.');
+const createTitle = z.string().trim().min(1).max(240).describe(`Display title for the new work record. ${PLAIN_TITLE}`);
 const createOverrides = { title: createTitle, metadata: contentMetadataSchema.optional() };
 const spawnShape = canonical('orgx_spawn').inputSchema!;
 const dispatchFields = Object.keys(spawnShape).filter((field) => field !== 'action' && field !== 'title' && field !== 'autonomous');
