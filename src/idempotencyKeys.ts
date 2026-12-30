@@ -13,6 +13,7 @@
  * remedy. If the SDK's validation hook ever changes, the required zod field
  * still rejects the call, with the same explanation in the message.
  */
+import { nameUnionProblem } from './unionInputError';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
@@ -104,8 +105,15 @@ export function installIdempotencyKeyGuard(mcpServer: unknown, options: Idempote
     return originalRegister(name, config, guardedHandler);
   };
 
-  const originalValidate = server.validateToolInput?.bind(server);
-  if (!originalValidate) return;
+  const sdkValidate = server.validateToolInput?.bind(server);
+  if (!sdkValidate) return;
+  const originalValidate = async (tool: RegisteredTool, args: unknown, toolName: string) => {
+    try {
+      return await sdkValidate(tool, args, toolName);
+    } catch (error) {
+      throw nameUnionProblem(error, tool.inputSchema, args, toolName);
+    }
+  };
   server.validateToolInput = async (tool, args, toolName) => {
     if (!keyedTools.has(toolName) || !isMissingIdempotencyKey(args) || !args || typeof args !== 'object' || Array.isArray(args)) {
       return originalValidate(tool, args, toolName);

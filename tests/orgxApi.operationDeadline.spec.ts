@@ -40,6 +40,24 @@ describe('per-operation API deadline', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('waits longer for a slow operation, and only for that one', async () => {
+    vi.useFakeTimers();
+    const fetch = stalledFetch();
+    vi.stubGlobal('fetch', fetch);
+    const settled: string[] = [];
+    const post = (name: string, slowOperationMs?: number) =>
+      expect(callOrgxApiJson(env, `/api/${name}`, { method: 'POST', body: '{}' }, { allowFallback: false, slowOperationMs }))
+        .rejects.toThrow('took too long').finally(() => { settled.push(name); });
+    const both = Promise.all([post('usual'), post('checked', 55_000)]);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(settled).toEqual(['usual']);
+    await vi.advanceTimersByTimeAsync(24_999);
+    expect(settled).toEqual(['usual']);
+    await vi.advanceTimersByTimeAsync(1);
+    await both;
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('still recovers a stalled primary using the remaining operation budget', async () => {
     vi.useFakeTimers();
     const stalled = stalledFetch();

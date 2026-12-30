@@ -70,6 +70,7 @@ import { isWidgetOnlyTool } from './widgetToolContract';
 import { WORKFLOW_TOOL_ADAPTERS, EXTENDED_WORKFLOW_TOOL_ADAPTERS, getWorkflowToolContract, resolveWorkflowInvocationSecuritySchemes, type WorkflowToolAdapter } from './workflowTools';
 import { claudeCodeStartInput } from './claudeCodeStart';
 import { RECEIPT_OPERATION_TOOLS, executeReceiptOperation } from './receiptOperationTools';
+import { redirectPlainHttp } from './httpsOnly';
 import { SUBMITTED_INFORMATIONAL_TOOL_EXECUTIONS } from './submittedInformationalTools';
 import { WIDGET_OPERATION_TOOLS } from './widgetOperations';
 import { getPublicOperationContract, getPublicOperationContracts } from './publicOperationContracts';
@@ -8412,7 +8413,7 @@ export class OrgXMcp extends McpAgent<
     }, () => this.isDirectoryReviewProfile() ? Promise.resolve(null) : buildSearchDiagnosticsContext(this.env), this.isDirectoryReviewProfile(), this.props?.profile, this.usesLegacyDirectoryContracts());
   }
 
-  private async requestPublicOperation(path: string, init: RequestInit = {}, options: { allowFallback?: boolean; timeoutMs?: number; forwardReadScopes?: boolean } = {}): Promise<Record<string, unknown>> {
+  private async requestPublicOperation(path: string, init: RequestInit = {}, options: { allowFallback?: boolean; timeoutMs?: number; slowOperationMs?: number; forwardReadScopes?: boolean } = {}): Promise<Record<string, unknown>> {
     const userId = this.resolveUserId();
     const { forwardReadScopes, ...callOptions } = options;
     const delegation = this.delegationClaims();
@@ -8515,7 +8516,8 @@ export class OrgXMcp extends McpAgent<
             method: 'POST', body: JSON.stringify(request.body), headers: { 'Idempotency-Key': request.idempotencyKey },
           // Keyed proof writes can commit before the short primary deadline.
           // Keep their response and retries on the same canonical data plane.
-          }, { allowFallback: false });
+          // OrgX reads the work against its checks first, for up to 40 seconds.
+          }, { allowFallback: false, ...(canonicalArgs.check ? { slowOperationMs: 55_000 } : {}) });
           const read = (path: string) => this.requestPublicOperation(path);
           return directResult(await withApproval(await withNumberStep(withNextTask(reported), read), read));
         }, tool.id, effective);
@@ -16442,6 +16444,8 @@ const worker = {
     env: Env,
     ctx: ExecutionContext
   ): Promise<Response> {
+    const httpsRedirect = redirectPlainHttp(request);
+    if (httpsRedirect) return withSecurityHeaders(httpsRedirect);
     const widgetTelemetryResponse = await handleWidgetTelemetry(request, env, (report) => forwardWidgetTelemetry(env, ctx, report));
     if (widgetTelemetryResponse) return withSecurityHeaders(widgetTelemetryResponse);
     const diagnosticResponse = await handleSearchWidgetDiagnostics(request, env, (event) => {
