@@ -82,7 +82,7 @@ Key features:
 
 Try asking:
 "Take our onboarding redesign from goal to done in OrgX. Plan it, agree the finish line with me, then price the work."
-"Run my day in OrgX: what finished, what's stuck, what needs me, and which three tasks agents could start next."
+"Run my day in OrgX: what finished, what's stuck, what needs me, and which tasks agents could start next."
 "Pick up the launch work in OrgX where the last agent stopped. Do the next task and save the proof."
 "Check this week's finished work in OrgX against what we agreed. Turn my corrections into rules."
 
@@ -101,7 +101,7 @@ Popular listings with pictures, such as Canva and Amplitude, pair each one with 
 | Picture | Prompt | What it should show |
 | --- | --- | --- |
 | 1. The whole job | Take our onboarding redesign from goal to done in OrgX. Plan it, agree the finish line with me, then price the work. | A short plan, what done means for each task, and an estimated cost |
-| 2. The day | Run my day in OrgX: what finished, what's stuck, what needs me, and which three tasks agents could start next. | Finished work, one blocker, one decision and three suggested tasks |
+| 2. The day | Run my day in OrgX: what finished, what's stuck, what needs me, and which tasks agents could start next. | Finished work, one blocker, one decision and suggested tasks |
 | 3. The pick-up | Pick up the launch work in OrgX where the last agent stopped. Do the next task and save the proof. | The work another tool started, its decision, and the next task finished with proof |
 | 4. The check | Check this week's finished work in OrgX against what we agreed. Turn my corrections into rules. | Finished work beside its agreed requirements, with one not met |
 
