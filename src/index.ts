@@ -5909,7 +5909,7 @@ export class OrgXMcp extends McpAgent<
     allowedTools?: Set<string> | null
   ): Promise<CallToolResult> {
     args = applyToolArgumentAliases(toolId, args);
-    const contextOmitted = inspectNeedsNarrowRead(toolId, args, this.resolveGrantedOAuthScopes());
+    const contextOmitted = inspectNeedsNarrowRead(toolId, args, () => this.resolveGrantedOAuthScopes());
     if (contextOmitted) args = { ...args, hydrate_context: false };
     const resolvedUserId = this.resolveUserId();
     const invocationSecuritySchemes =
@@ -8451,7 +8451,7 @@ export class OrgXMcp extends McpAgent<
         annotations: tool.annotations, _meta: { ...tool._meta, 'mcp/securitySchemes': tool.securitySchemes },
       }, async (args: Record<string, unknown>, extra: unknown) => withTypedRemedy(await (async (): Promise<CallToolResult> => {
         // executeContractTool narrows the read itself and reports what it left out.
-        const narrowed = inspectNeedsNarrowRead(tool.canonicalToolId, args, this.resolveGrantedOAuthScopes());
+        const narrowed = inspectNeedsNarrowRead(tool.canonicalToolId, args, () => this.resolveGrantedOAuthScopes());
         const schemes = resolveWorkflowInvocationSecuritySchemes(tool.id, narrowed ? { ...args, hydrate_context: false } : args);
         const blocked = auth(tool.id, schemes);
         if (blocked) return blocked;

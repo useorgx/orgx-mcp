@@ -1540,9 +1540,11 @@ export function resolveContractToolInvocationSecuritySchemes(
 export function inspectNeedsNarrowRead(
   toolId: string,
   args: Record<string, unknown>,
-  grantedScopes: readonly string[] | undefined
+  resolveGrantedScopes: () => readonly string[] | undefined
 ): boolean {
-  if (toolId !== 'orgx_inspect' || args.hydrate_context === false || !grantedScopes) return false;
+  if (toolId !== 'orgx_inspect' || args.hydrate_context === false) return false;
+  const grantedScopes = resolveGrantedScopes();
+  if (!grantedScopes) return false;
   const granted = new Set(grantedScopes);
   return !SECURITY_SCHEMES.allReadRequiresAuth.some((scheme) =>
     scheme.scopes.every((scope) => granted.has(scope))
