@@ -5924,6 +5924,12 @@ export class OrgXMcp extends McpAgent<
     });
     if (authResponse) return authResponse;
 
+    // Keep directory responses stable. Only point to a chat review when
+    // the session has both the read operation and the human-only callback.
+    const decisionReviewAvailable = (toolId === 'orgx_inspect' || toolId === 'orgx_search') &&
+      allowedTools?.has('orgx_open_decision_review') === true &&
+      allowedTools.has('orgx_widget_decide') && !this.isDirectoryReviewProfile();
+
     return this.withOrgx(async () => {
       switch (toolId) {
         case 'orgx_bootstrap': {
@@ -6222,11 +6228,12 @@ export class OrgXMcp extends McpAgent<
               id: String(args.id),
               entity,
               contextPack: context_pack,
+              decisionReviewAvailable,
               webUrl: this.env.ORGX_WEB_URL,
             }),
           };
           return {
-            content: [{ type: 'text', text: formatForLLM('orgx_inspect', payload) }],
+            content: [{ type: 'text', text: formatForLLM('orgx_inspect', payload, { decisionReviewAvailable }) }],
             structuredContent: payload,
           };
         }
@@ -6404,7 +6411,7 @@ export class OrgXMcp extends McpAgent<
               ...coverage,
             };
             return {
-              content: [{ type: 'text', text: formatForLLM('orgx_search', payload) }],
+              content: [{ type: 'text', text: formatForLLM('orgx_search', payload, { decisionReviewAvailable }) }],
               structuredContent: payload,
             };
           }
@@ -6460,7 +6467,7 @@ export class OrgXMcp extends McpAgent<
             next_call: nextCall,
           };
           return {
-            content: [{ type: 'text', text: formatForLLM('orgx_search', payload) }],
+            content: [{ type: 'text', text: formatForLLM('orgx_search', payload, { decisionReviewAvailable }) }],
             structuredContent: payload,
           };
         }
