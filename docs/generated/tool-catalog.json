@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T00:05:53.651Z",
-  "sourceHash": "4a2c353b95e5d307",
+  "generatedAt": "2026-12-30T01:06:56.957Z",
+  "sourceHash": "450060006855509d",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -15769,7 +15769,7 @@
     {
       "id": "orgx_create_initiative_hierarchy",
       "title": "Create OrgX Initiative Hierarchy",
-      "description": "Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained. Pass number when the person said what it should change.",
+      "description": "Create a private initiative and its workstreams, milestones and tasks without starting agents. OrgX saves the optional metric separately, even on retries. It can overwrite the goal or latest reading. Setting number.replace to true clears previous readings.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -16096,7 +16096,7 @@
       ],
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "openWorldHint": false
       },
       "readOnly": false,

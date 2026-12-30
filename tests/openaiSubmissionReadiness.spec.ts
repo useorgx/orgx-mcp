@@ -93,7 +93,7 @@ const expectedCriticalHints = {
   orgx_get_initiative_progress: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
   orgx_read_plan: { readOnlyHint: true, openWorldHint: false, destructiveHint: false },
   orgx_save_plan: { readOnlyHint: false, openWorldHint: false, destructiveHint: true },
-  orgx_create_initiative_hierarchy: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
+  orgx_create_initiative_hierarchy: { readOnlyHint: false, openWorldHint: false, destructiveHint: true },
   orgx_start_agent_task: { readOnlyHint: false, openWorldHint: true, destructiveHint: true },
   orgx_handoff_task: { readOnlyHint: false, openWorldHint: true, destructiveHint: true },
   orgx_launch_initiative: { readOnlyHint: false, openWorldHint: true, destructiveHint: true },
@@ -160,6 +160,21 @@ describe('OpenAI ChatGPT app submission readiness', () => {
     }
     expect(submission.tools.orgx_submit_work_receipt?.justifications.read_only_justification).toContain('producer claims');
     expect(submission.tools.orgx_widget_approve_artifact?.justifications.read_only_justification).toContain('hidden widget metadata');
+  });
+
+  it('discloses metric replacement on hierarchy creation while keeping plan validation read-only', () => {
+    const id = 'orgx_create_initiative_hierarchy';
+    const contract = getPublicOperationContract(id)!;
+    const listed = serverToolsByName.get(id);
+    expect(contract.description).toContain('number.replace');
+    expect(listed).toMatchObject({
+      description: contract.description,
+      inputSchema: { properties: { number: { properties: { replace: { const: true } } } } },
+    });
+    expect(submission.tools[id].justifications.destructive_justification).toContain('previous readings');
+    expect(getPublicOperationContract('orgx_validate_initiative_plan')?.annotations).toMatchObject({
+      readOnlyHint: true, destructiveHint: false, openWorldHint: false,
+    });
   });
 
   it('documents the exact read-only and metered informational hint boundary', () => {

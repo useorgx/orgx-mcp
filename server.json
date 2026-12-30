@@ -1512,7 +1512,7 @@
     {
       "name": "orgx_create_initiative_hierarchy",
       "title": "Create OrgX Initiative Hierarchy",
-      "description": "Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained.",
+      "description": "Create a private initiative and its workstreams, milestones and tasks without starting agents. OrgX saves the optional metric separately, even on retries. It can overwrite the goal or latest reading. Setting number.replace to true clears previous readings.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1619,21 +1619,6 @@
                       },
                       "maxItems": 20
                     },
-                    "expected_tokens": {
-                      "type": "integer",
-                      "exclusiveMinimum": 0,
-                      "maximum": 1000000
-                    },
-                    "expected_duration_hours": {
-                      "type": "number",
-                      "exclusiveMinimum": 0,
-                      "maximum": 300
-                    },
-                    "expected_budget_usd": {
-                      "type": "number",
-                      "exclusiveMinimum": 0,
-                      "maximum": 1000000
-                    },
                     "milestones": {
                       "type": "array",
                       "items": {
@@ -1685,6 +1670,11 @@
                                     "implement"
                                   ]
                                 },
+                                "agent_id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
                                 "depends_on": {
                                   "type": "array",
                                   "items": {
@@ -1692,12 +1682,7 @@
                                     "minLength": 1,
                                     "maxLength": 240
                                   },
-                                  "maxItems": 15
-                                },
-                                "agent_id": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 120
+                                  "maxItems": 20
                                 },
                                 "expected_tokens": {
                                   "type": "integer",
@@ -1729,6 +1714,21 @@
                         "additionalProperties": false
                       },
                       "maxItems": 10
+                    },
+                    "expected_tokens": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 1000000
+                    },
+                    "expected_duration_hours": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 300
+                    },
+                    "expected_budget_usd": {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 1000000
                     }
                   },
                   "required": [
@@ -1750,10 +1750,6 @@
           "source_evidence": {
             "type": "object",
             "properties": {
-              "target_url": {
-                "type": "string",
-                "format": "uri"
-              },
               "verification_state": {
                 "type": "string",
                 "enum": [
@@ -1762,22 +1758,73 @@
                   "unverified"
                 ]
               },
+              "target_url": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2000
+              },
               "evidence_urls": {
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "format": "uri"
-                }
+                  "format": "uri",
+                  "maxLength": 2000
+                },
+                "maxItems": 20
+              },
+              "source_url": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2000
+              },
+              "verified_by": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
               },
               "notes": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 4000
               }
             },
             "required": [
-              "target_url",
-              "verification_state",
-              "evidence_urls"
+              "verification_state"
             ],
+            "additionalProperties": false
+          },
+          "number": {
+            "type": "object",
+            "properties": {
+              "measure": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 160,
+                "description": "What should change, in the person's words."
+              },
+              "read_from": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 240,
+                "description": "Where it can be read again."
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "goal": {
+                "type": "number"
+              },
+              "reading": {
+                "type": "number",
+                "description": "What it says today, never an estimate. The first is kept as the starting point."
+              },
+              "replace": {
+                "type": "boolean",
+                "const": true,
+                "description": "Drop the old number and its readings."
+              }
+            },
             "additionalProperties": false
           },
           "plan_digest": {
@@ -1800,7 +1847,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "openWorldHint": false
       },
       "securitySchemes": [
@@ -1812,11 +1859,11 @@
         }
       ],
       "_meta": {
-        "openai/outputTemplate": "ui://widget/scaffolded-initiative.skybridge.html?v=9022624fc0ce",
+        "openai/outputTemplate": "ui://widget/scaffolded-initiative.skybridge.html?v=183c253d1a92",
         "openai/toolInvocation/invoking": "Create OrgX Initiative Hierarchy...",
         "openai/toolInvocation/invoked": "Create OrgX Initiative Hierarchy finished",
         "ui": {
-          "resourceUri": "ui://widget/scaffolded-initiative.html?v=9022624fc0ce",
+          "resourceUri": "ui://widget/scaffolded-initiative.html?v=183c253d1a92",
           "visibility": [
             "model",
             "app"
