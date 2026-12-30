@@ -94,6 +94,7 @@
     if (/vscode|visual studio code|copilot/.test(s)) return 'vscode';
     if (/codex/.test(s)) return 'codex';
     if (/gemini/.test(s)) return 'gemini';
+    if (/grok/.test(s)) return 'grok';
     if (/goose/.test(s)) return 'goose';
     return 'unknown';
   }

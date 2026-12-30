@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T02:39:18.553Z",
-  "sourceHash": "e9a377e3dd979c09",
+  "generatedAt": "2026-12-30T03:41:39.286Z",
+  "sourceHash": "07e29387df74983d",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -17213,7 +17213,7 @@
     {
       "id": "orgx_get_workspace_context",
       "title": "Read OrgX Workspace Context",
-      "description": "Read the authorized workspace, optional initiative context, typed references, open goals with the initiatives serving them, capture health, the responsibilities handed to OrgX (each as a readable operating agreement with the clauses still missing, and for active ones on a cadence whether the current cycle is due), a capability report (per connector and runner: supported, connected, authorized, working now, unattended, verifiable, each with a reason) and the quality bars in use. Start setup here. Settings are read here too, with settings: all: approvals, models, spending limits, which areas (such as sales or marketing) do daily recurring work, the daily brief email, what agents may do in each connected tool, and passing scores. Does not select a workspace or create a session.",
+      "description": "Read the authorized workspace, its memory (the facts and rules saved from any connected app, such as Claude, ChatGPT, Gemini or Grok, each with who saved it, when, and whether a person confirmed it), optional initiative context, typed references, open goals with the initiatives serving them, capture health, the responsibilities handed to OrgX (each as a readable operating agreement with the clauses still missing, and for active ones on a cadence whether the current cycle is due), a capability report (per connector and runner: supported, connected, authorized, working now, unattended, verifiable, each with a reason) and the quality bars in use. Start setup here. Settings are read here too, with settings: all: approvals, models, spending limits, which areas (such as sales or marketing) do daily recurring work, the daily brief email, what agents may do in each connected tool, and passing scores. Does not select a workspace or create a session.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -17233,7 +17233,7 @@
               "onboarding",
               "full"
             ],
-            "description": "Use onboarding with workspace_id alone for a small first read with links, runner readiness and next actions. Omit for full context."
+            "description": "Use onboarding with workspace_id alone for a small first read with memory, links, runner readiness and next actions. Omit for full context."
           },
           "bars": {
             "type": "string",
@@ -19621,7 +19621,7 @@
     {
       "id": "orgx_update_work",
       "title": "Update OrgX Work Content",
-      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. type setting changes one OrgX setting: id is its key from orgx_get_workspace_context with settings: all, and fields is value plus why. What an agent may not change itself is kept as a suggestion with your why, and a person decides at the returned review_path. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.",
+      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every connected app should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, never replaces a fact a person confirmed, and is read back by every other app. Send remove: true with a key to forget one. To bring over what another app remembers, have the person paste it, show them the facts you would keep, then save those with source naming that app. Never save passwords, keys or tokens. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. type setting changes one OrgX setting: id is its key from orgx_get_workspace_context with settings: all, and fields is value plus why. What an agent may not change itself is kept as a suggestion with your why, and a person decides at the returned review_path. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -20017,11 +20017,14 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 120
+                        },
+                        "remove": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [
-                        "key",
-                        "text"
+                        "key"
                       ],
                       "additionalProperties": false
                     },

@@ -94,7 +94,7 @@ const enumProperties: Record<string, readonly string[]> = {
   provider_used: ['openai', 'anthropic', 'google', 'azure', 'bedrock', 'local'],
   // The OrgX panel's UX events (src/widgetTelemetry.ts): every label is one of these.
   widget: ['orgx-panel'],
-  host: ['chatgpt', 'claude', 'cursor', 'vscode', 'codex', 'gemini', 'goose', 'unknown', 'other'],
+  host: ['chatgpt', 'claude', 'cursor', 'vscode', 'codex', 'gemini', 'grok', 'goose', 'unknown', 'other'],
   platform: ['web', 'mobile', 'desktop', 'other'],
   display_mode: ['inline', 'fullscreen', 'pip', 'other'],
   safe_source: ['host', 'floor', 'none', 'other'],

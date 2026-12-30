@@ -33,5 +33,5 @@ export const OAUTH_JOURNEY_REASONS: readonly OAuthJourneyReason[] = [...CONSENT_
 
 /** The app being connected, as a closed kind; a registered name never travels. */
 export const OAUTH_CONNECTING_CLIENTS = ['chatgpt', 'codex', 'claude', 'cursor', 'vscode', 'github_copilot',
-  'windsurf', 'zed', 'cline', 'roo_code', 'continue', 'raycast', 'gemini', 'goose', 'openclaw', 'opencode',
+  'windsurf', 'zed', 'cline', 'roo_code', 'continue', 'raycast', 'gemini', 'grok', 'goose', 'openclaw', 'opencode',
   'local', 'unverified'] as const;
