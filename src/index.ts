@@ -71,6 +71,7 @@ import { isWidgetOnlyTool } from './widgetToolContract';
 import { WORKFLOW_TOOL_ADAPTERS, EXTENDED_WORKFLOW_TOOL_ADAPTERS, getWorkflowToolContract, resolveWorkflowInvocationSecuritySchemes, type WorkflowToolAdapter } from './workflowTools';
 import { claudeCodeStartInput } from './claudeCodeStart';
 import { RECEIPT_OPERATION_TOOLS, executeReceiptOperation } from './receiptOperationTools';
+import { redirectPlainHttp } from './httpsOnly';
 import { SUBMITTED_INFORMATIONAL_TOOL_EXECUTIONS } from './submittedInformationalTools';
 import { WIDGET_OPERATION_TOOLS } from './widgetOperations';
 import { getPublicOperationContract, getPublicOperationContracts } from './publicOperationContracts';
@@ -115,6 +116,9 @@ import {
   type McpOriginValidationEnv,
 } from './mcpOriginValidation';
 import { installToolResultGuidanceWrapper } from './toolResultRegistration';
+import { sessionTripFor, withFewerSessionTrips, type SessionTrip } from './mcpSessionRoundTrips';
+import type { SessionContractLookup } from './requestSessionToolContract';
+import { clientShowsCards, leanToolResult } from './leanAnswers';
 import { withWorkerRequestTiming } from './workerRequestTiming';
 import {
   CLAUDE_DIRECTORY_TOOL_ADAPTERS,
@@ -784,7 +788,7 @@ export class OrgXMcp extends McpAgent<
     }
   }
   /** Trusted transport lookup; clients cannot choose another session's identity or profile. */
-  async getSessionToolContract(authenticatedGrant: SessionAuthenticatedGrant): Promise<SessionToolContract | null> {
+  async getSessionToolContract(authenticatedGrant: SessionAuthenticatedGrant): Promise<SessionContractLookup | null> {
     const { initialized, previous, stored } = await this.loadSessionBindingState();
     // Native SSE never persists the SDK initializeRequest. Its existing actor
     // props still bind the session before any message can reach its warm registry.
@@ -792,10 +796,13 @@ export class OrgXMcp extends McpAgent<
     if (!previous?.userId) throw new McpSessionProfileConflictError();
     assertMcpSessionIdentity(previous.userId, authenticatedGrant.userId);
     assertMcpSessionGrant(previous, authenticatedGrant);
-    return selectSessionToolContract({
-      stored, initialized: true,
-      internalRun: previous.authSource === 'run_token',
-    });
+    return {
+      ...selectSessionToolContract({
+        stored, initialized: true,
+        internalRun: previous.authSource === 'run_token',
+      }),
+      transport_initialized: Boolean(initialized),
+    };
   }
   // Initialized in init() on each DO wake cycle (MCP SDK 1.26+ prevents
   // reconnecting an already-connected server instance).
@@ -8435,10 +8442,12 @@ export class OrgXMcp extends McpAgent<
           extra: { ...observation.telemetry },
         });
       }
-    }, () => this.isDirectoryReviewProfile() ? Promise.resolve(null) : buildSearchDiagnosticsContext(this.env), this.isDirectoryReviewProfile(), this.props?.profile, this.usesLegacyDirectoryContracts());
+    }, () => this.isDirectoryReviewProfile() ? Promise.resolve(null) : buildSearchDiagnosticsContext(this.env), this.isDirectoryReviewProfile(), this.props?.profile, this.usesLegacyDirectoryContracts(),
+    (toolId, args, result) => leanToolResult(toolId, args, result,
+      clientShowsCards(this.readHandshakeClientInfo()?.name ?? this.sessionContext.clientName)));
   }
 
-  private async requestPublicOperation(path: string, init: RequestInit = {}, options: { allowFallback?: boolean; timeoutMs?: number; forwardReadScopes?: boolean } = {}): Promise<Record<string, unknown>> {
+  private async requestPublicOperation(path: string, init: RequestInit = {}, options: { allowFallback?: boolean; timeoutMs?: number; slowOperationMs?: number; forwardReadScopes?: boolean } = {}): Promise<Record<string, unknown>> {
     const userId = this.resolveUserId();
     const { forwardReadScopes, ...callOptions } = options;
     const delegation = this.delegationClaims();
@@ -8541,7 +8550,8 @@ export class OrgXMcp extends McpAgent<
             method: 'POST', body: JSON.stringify(request.body), headers: { 'Idempotency-Key': request.idempotencyKey },
           // Keyed proof writes can commit before the short primary deadline.
           // Keep their response and retries on the same canonical data plane.
-          }, { allowFallback: false });
+          // OrgX reads the work against its checks first, for up to 40 seconds.
+          }, { allowFallback: false, ...(canonicalArgs.check ? { slowOperationMs: 55_000 } : {}) });
           const read = (path: string) => this.requestPublicOperation(path);
           return directResult(await withApproval(await withNumberStep(withNextTask(reported), read), read));
         }, tool.id, effective);
@@ -16148,7 +16158,7 @@ const httpHandler = OrgXMcp.serve('/mcp');
 
 // Prefer Eastern North America for new sessions, near the Ashburn origin.
 // Cloudflare treats this as a hint on first use. Existing IDs stay in place.
-function withMcpPlacementHint(env: Env): Env {
+function withMcpPlacementHint(env: Env, trip: SessionTrip = 'unknown'): Env {
   const ns = (env as Env & { MCP_OBJECT?: DurableObjectNamespace })?.MCP_OBJECT;
   if (!ns || typeof ns !== 'object') return env;
   const hinted = new Proxy(ns, {
@@ -16157,7 +16167,7 @@ function withMcpPlacementHint(env: Env): Env {
         return (
           id: DurableObjectId,
           options?: DurableObjectNamespaceGetDurableObjectOptions
-        ) => target.get(id, { locationHint: 'enam', ...options });
+        ) => withFewerSessionTrips(target.get(id, { locationHint: 'enam', ...options }), trip);
       }
       const value = Reflect.get(target, prop, receiver);
       return typeof value === 'function' ? value.bind(target) : value;
@@ -16193,7 +16203,7 @@ const rateLimitedHttpHandler = {
       return buildRateLimitedResponse(rateLimit, env.ORGX_WEB_URL, request);
     }
 
-    const hintedEnv = withMcpPlacementHint(env);
+    const hintedEnv = withMcpPlacementHint(env, sessionTripFor(request, ctx));
     try {
       const response = await httpHandler.fetch(request, hintedEnv, ctx);
       return withCorsAndHeaders(response, rateLimit.headers, request);
@@ -16468,6 +16478,8 @@ const worker = {
     env: Env,
     ctx: ExecutionContext
   ): Promise<Response> {
+    const httpsRedirect = redirectPlainHttp(request);
+    if (httpsRedirect) return withSecurityHeaders(httpsRedirect);
     const widgetTelemetryResponse = await handleWidgetTelemetry(request, env, (report) => forwardWidgetTelemetry(env, ctx, report));
     if (widgetTelemetryResponse) return withSecurityHeaders(widgetTelemetryResponse);
     const diagnosticResponse = await handleSearchWidgetDiagnostics(request, env, (event) => {

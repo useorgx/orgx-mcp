@@ -4,8 +4,10 @@ compatibility_date = "2025-11-08"
 compatibility_flags = ["nodejs_compat"]
 account_id = "5e0f62b0acf89dd1493ff769187814c4"
 
+# Run beside the API (Ashburn) and the session objects (Eastern North America).
+# Smart placement kept the Worker near the caller, so every trip crossed the country.
 [placement]
-mode = "smart"
+region = "aws:us-east-1"
 
 # Static assets for landing page and widgets
 # html_handling = "none" prevents the assets handler from mapping / to index.html,
@@ -97,7 +99,7 @@ routes = [
 ]
 
 [env.production.placement]
-mode = "smart"
+region = "aws:us-east-1"
 
 [env.production.durable_objects]
 bindings = [
@@ -141,7 +143,7 @@ routes = [
 ]
 
 [env.preview.placement]
-mode = "smart"
+region = "aws:us-east-1"
 
 [env.preview.durable_objects]
 bindings = [

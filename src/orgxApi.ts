@@ -405,6 +405,8 @@ export async function callOrgxApiRaw(
     scopes?: readonly string[] | null;
     /** Cap the shared headers/body/fallback budget for this operation. */
     timeoutMs?: number;
+    /** Raise the budget for an operation the API is known to take longer over. */
+    slowOperationMs?: number;
     /**
      * Retry a configured secondary API origin when the primary is unavailable.
      * Disable this for non-idempotent operations that must fail closed rather
@@ -508,7 +510,8 @@ async function callOrgxApiRawImplementation(
   let lastRetryableFailure: string | null = null;
   let lastRetryableStatus: number | undefined;
   // One budget covers headers, body and fallback rather than restarting at each phase.
-  const configuredTimeoutMs = parseTimeoutMs(env.ORGX_API_TIMEOUT_MS, DEFAULT_ORGX_API_TIMEOUT_MS);
+  const configuredTimeoutMs = Math.max(
+    parseTimeoutMs(env.ORGX_API_TIMEOUT_MS, DEFAULT_ORGX_API_TIMEOUT_MS), opts?.slowOperationMs ?? 0);
   const timeoutMs = typeof opts?.timeoutMs === 'number' && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0
     ? Math.min(configuredTimeoutMs, Math.max(1, Math.floor(opts.timeoutMs)))
     : configuredTimeoutMs;
@@ -524,7 +527,9 @@ async function callOrgxApiRawImplementation(
     let timedOut = false;
     const attemptStarted = performance.now();
     const requestTimeoutMs = Math.min(
-      getRequestTimeoutMs(env, hasFallbackRemaining, url, (init.method ?? 'GET').toUpperCase()),
+      hasFallbackRemaining
+        ? getRequestTimeoutMs(env, true, url, (init.method ?? 'GET').toUpperCase())
+        : configuredTimeoutMs,
       deadline - attemptStarted
     );
     if (requestTimeoutMs <= 0) {
@@ -775,6 +780,7 @@ export async function callOrgxApiJson(
     orgxUserId?: string | null;
     allowFallback?: boolean;
     timeoutMs?: number;
+    slowOperationMs?: number;
   } & GatewayDelegationClaims
 ) {
   return callObservedOrgxApi(env, path, init, {
@@ -787,6 +793,7 @@ export async function callOrgxApiJson(
     scopes: opts?.scopes,
     allowFallback: opts?.allowFallback,
     timeoutMs: opts?.timeoutMs,
+    slowOperationMs: opts?.slowOperationMs,
   }, true);
 }
 

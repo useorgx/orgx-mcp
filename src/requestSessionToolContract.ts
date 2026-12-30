@@ -4,8 +4,10 @@ import {
 } from './sessionToolContract';
 
 export type SessionContractStub = {
-  getSessionToolContract(grant: SessionAuthenticatedGrant): Promise<SessionToolContract | null>;
+  getSessionToolContract(grant: SessionAuthenticatedGrant): Promise<SessionContractLookup | null>;
 };
+/** transport_initialized: the object holds the SDK handshake, so the transport need not ask again. */
+export type SessionContractLookup = SessionToolContract & { transport_initialized?: boolean };
 type StubResolver = (namespace: unknown, name: string) => Promise<SessionContractStub>;
 
 /** Lookup occurs after authentication, before aliases or telemetry infer a contract. */
@@ -22,7 +24,8 @@ export async function resolveRequestSessionToolContract(
     // Leave naming, props persistence, and transport initialization to the SDK.
     const objects = namespace as Pick<DurableObjectNamespace, 'idFromName' | 'get'>;
     return objects.get(objects.idFromName(name)) as unknown as SessionContractStub;
-  }
+  },
+  onInitialized?: (sessionId: string) => void
 ): Promise<SessionToolContract | null> {
   const url = new URL(request.url);
   const sessionId = request.headers.get('mcp-session-id')?.trim() || url.searchParams.get('sessionId')?.trim();
@@ -42,5 +45,6 @@ export async function resolveRequestSessionToolContract(
   if (props.toolProfileExplicit && props.profile !== binding.profile) {
     throw new McpSessionProfileConflictError();
   }
+  if (kind === 'streamable-http' && stored.transport_initialized === true) onInitialized?.(sessionId);
   return binding;
 }
