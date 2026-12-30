@@ -4,6 +4,14 @@ For people whose work spans chats, coding clients, and teammates, OrgX MCP conne
 
 [![smithery badge](https://smithery.ai/badge/useorgx/orgx-mcp)](https://smithery.ai/servers/useorgx/orgx-mcp)
 
+## Using Claude?
+
+Connect `https://mcp.useorgx.com/claude`, sign in to OrgX and choose **Read**. In a workspace with recent work, try this in Claude.
+
+> Find the latest work receipt in OrgX. What did the agent say it finished? Link the evidence, point out what it leaves untested, and tell me whether anyone accepted the work. Keep this in chat.
+
+[Set up OrgX in Claude, Claude Code or the Messages API](./docs/claude-quickstart.md) · [See a handoff example](./docs/claude-quickstart.md#from-a-receipt-to-a-handoff)
+
 ## UI preview
 
 ![OrgX MCP widget gallery showing the agent-status widget with synthetic Product and Engineering work, tasks, progress, artifacts and blockers](docs/images/widget-gallery-demo.png)
@@ -234,18 +242,18 @@ The pieces that make the continuity claim portable and testable:
 
 ## Resources & widgets
 
-Every state/action tool ships a matching widget via MCP Apps (Claude) and
-Skybridge (ChatGPT). Resources: `ui://widget/decisions.html`,
+Several tools share interactive pages. The Claude directory connector
+has 14 MCP Apps pages. Examples include `ui://widget/decisions.html`,
 `ui://widget/initiative-pulse.html`, `ui://widget/agent-status.html`,
 `ui://widget/scaffolded-initiative.html`, `ui://widget/task-spawned.html`,
-`ui://widget/morning-brief.html`, plus their skybridge variants.
+`ui://widget/morning-brief.html`. ChatGPT also supports Skybridge variants.
 
 ### Widget payload size
 
-MCP Apps hosts (Claude, Cursor) get each widget as one self-contained
-document: the server inlines every shared module the widget references
-(`MCP_APPS_SHARED_COMPONENT_PATHS` in `src/widgetConfig.ts`). So every byte a
-widget loads is paid on every render.
+Claude directory pages load versioned scripts and styles from
+`mcp.useorgx.com`. Other MCP Apps profiles use self-contained documents
+with shared modules inlined from `MCP_APPS_SHARED_COMPONENT_PATHS` in
+`src/widgetConfig.ts`.
 
 - **Design kit.** `pnpm kit:sync` vendors `@useorgx/orgx-ui-kit` into
   `public/widgets/shared/kit/`: `ox-elements.js` (all six elements) and the
@@ -886,12 +894,11 @@ pnpm test:anthropic-review
 pnpm directory:preflight
 ```
 
-Directory review endpoint:
-`https://mcp.useorgx.com/mcp?profile=claude-directory` exposes 28 model-visible
-operations plus one human widget action. Reads and writes have separate tools
-for planning, work records, delegation, decisions, artifacts, and proof.
-An OAuth Read grant excludes write operations; Operate grants permit the full
-workflow. Decision approval remains in the human OrgX review session.
+The [Claude directory connector](./docs/claude-quickstart.md) uses
+`https://mcp.useorgx.com/claude`. The full profile includes 41 tools for
+Claude and seven callbacks for interactive pages. A **Read** grant excludes
+work mutations. **Operate** can enable changes and paid agent delegation.
+Protected approvals require a human decision.
 
 Operational reviewer check:
 
