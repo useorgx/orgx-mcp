@@ -1,3 +1,4 @@
+import { QUEUED_DELEGATION_CONTRACT } from './generated/durableDelegation';
 import { CANONICAL_OUTPUT_SCHEMAS } from './openaiOutputSchemas/canonical';
 
 /**
@@ -19,6 +20,12 @@ export function conformSpawnPayload(payload: Record<string, unknown>): Record<st
   for (const [key, value] of Object.entries(payload)) {
     if (!SPAWN_KEYS.has(key) || value === null || value === undefined) continue;
     out[key] = key === 'dispatch_receipt' ? conformReceipt(value) : value;
+  }
+  // A queued start is told by `status` and `message`. Its contract name and
+  // queue receipt are for this worker, and the published schema has neither.
+  if (out.delegation_contract === QUEUED_DELEGATION_CONTRACT) {
+    delete out.delegation_contract;
+    delete out.dispatch_receipt;
   }
   if (out.dispatch_receipt === undefined) delete out.dispatch_receipt;
   // A field the app shapes differently from the schema (e.g. a null inside

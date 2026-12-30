@@ -175,6 +175,27 @@ describe('named spawn timeout recovery', () => {
     expect(new Headers(updates[0]![1].headers).get('Idempotency-Key')).toBe(REQUEST_KEY);
   });
 
+  it('asks for a queued answer and passes it on as queued, never as running', async () => {
+    upstreamFetch.mockImplementation(async (url: string) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/api/billing/usage') return Response.json({ plan: 'pro' });
+      if (path !== '/api/tools/execute') return Response.json({ ok: true });
+      return Response.json({ ok: true, data: {
+        task_id: TASK_ID, run_id: 'run-queued', job_id: 'job-queued', status: 'queued',
+        message: 'Eli has the task. The work is queued and has not started yet.',
+        delegation_contract: 'durable_delegation_queued_v1',
+        dispatch_receipt: { dispatch: 'cloud_enqueued', jobStatus: 'queued', eventIds: ['run_abc'], capture: { state: 'captured' } },
+      } });
+    });
+    const result = await client.callTool({ name: 'orgx_start_agent_task', arguments: input });
+    expect(result.isError, JSON.stringify(result)).not.toBe(true);
+    expect(JSON.parse(String(dispatches()[0]![1].body))).toMatchObject({ accepts_queued_delegation: true });
+    expect(result.structuredContent).toMatchObject({ run_id: 'run-queued', status: 'queued' });
+    const serialized = JSON.stringify(result);
+    expect(serialized).toContain('has not started yet');
+    expect(serialized).not.toMatch(/"running"|cloud_enqueued|durable_delegation/);
+  });
+
   it('retains the missing-key refusal before dispatch', async () => {
     const { idempotency_key: _omitted, ...withoutKey } = input;
     const result = await client.callTool({ name: 'orgx_start_agent_task', arguments: withoutKey });
