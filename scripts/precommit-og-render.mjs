@@ -6,16 +6,16 @@ import { fileURLToPath } from 'node:url';
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const triggerMatchers = [
-  /^public\/widgets\//,
   /^public\/og-preview\.html$/,
+  // The card draws the home page's wave, marks and font.
+  /^public\/home\/(thread\.js|.*\.svg|.*\.woff2)$/,
+  /^public\/orgx-logo\.png$/,
   /^scripts\/render-social-preview\.mjs$/,
 ];
 
 const generatedAssets = [
   'public/screenshots/orgx-mcp-og.png',
-  'public/screenshots/social-preview/search-card.png',
-  'public/screenshots/social-preview/scaffold-card.png',
-  'public/screenshots/social-preview/decision-card.png',
+  'public/screenshots/orgx-mcp-share.jpg',
 ];
 
 function run(command, args, options = {}) {
@@ -48,9 +48,9 @@ if (relevantChanges.length === 0) {
 
 process.stdout.write(
   [
-    'Detected staged widget changes that affect social preview assets:',
+    'Detected staged changes that affect the share card:',
     ...relevantChanges.map((file) => `- ${file}`),
-    'Regenerating OG preview assets...',
+    'Regenerating it...',
   ].join('\n') + '\n'
 );
 

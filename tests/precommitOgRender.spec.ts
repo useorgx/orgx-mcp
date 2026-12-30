@@ -32,10 +32,11 @@ describe('pre-commit og render wiring', () => {
     );
   });
 
-  it('regenerates and stages social preview assets when widgets change', () => {
-    expect(precommitScript).toContain('/^public\\/widgets\\//');
+  it('regenerates and stages social preview assets when its sources change', () => {
+    expect(precommitScript).toContain('/^public\\/og-preview\\.html$/');
+    expect(precommitScript).toContain('/^public\\/home\\/(thread');
     expect(precommitScript).toContain("pnpm', ['og:render']");
     expect(precommitScript).toContain("public/screenshots/orgx-mcp-og.png");
-    expect(precommitScript).toContain("public/screenshots/social-preview/scaffold-card.png");
+    expect(precommitScript).toContain("public/screenshots/orgx-mcp-share.jpg");
   });
 });

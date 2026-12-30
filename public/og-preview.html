@@ -1,301 +1,62 @@
-<!DOCTYPE html>
-<html lang="en" class="dark">
+<!doctype html>
+<!-- The 1200x630 share card for mcp.useorgx.com. `pnpm og:render` photographs
+     this page into /screenshots/orgx-mcp-og.png. The wave is the home page's
+     own (home/thread.js), so the link looks like the page it opens. Keep every
+     word at 20px or more: chat apps show the card about 400px wide. -->
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OrgX MCP Social Preview</title>
+    <meta name="robots" content="noindex" />
+    <title>OrgX MCP share card</title>
     <style>
-      :root {
-        color-scheme: dark;
-        font-family: Geist, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      body {
-        margin: 0;
-        width: 1200px;
-        height: 630px;
-        overflow: hidden;
-        background:
-          radial-gradient(circle at top left, rgba(191, 255, 0, 0.14), transparent 30%),
-          radial-gradient(circle at 82% 16%, rgba(20, 184, 166, 0.18), transparent 26%),
-          radial-gradient(circle at bottom right, rgba(99, 102, 241, 0.18), transparent 34%),
-          linear-gradient(135deg, #04070d 0%, #070b13 54%, #03050a 100%);
-        color: #f8fafc;
-      }
-
-      .frame {
-        position: relative;
-        width: 1200px;
-        height: 630px;
-        padding: 34px 38px;
-      }
-
-      .frame::before {
-        content: "";
-        position: absolute;
-        inset: 18px;
-        border-radius: 28px;
-        border: 1px solid rgba(255, 255, 255, 0.06);
-      }
-
-      .frame::after {
-        content: "";
-        position: absolute;
-        inset: 18px;
-        border-radius: 28px;
-        background-image:
-          linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-        background-size: 84px 84px;
-        opacity: 0.14;
-        pointer-events: none;
-      }
-
-      .topbar {
-        position: relative;
-        z-index: 2;
-        display: flex;
-        align-items: center;
-        justify-content: flex-start;
-        margin-bottom: 8px;
-      }
-
-      .brand-lockup {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-
-      .brand-mark {
-        display: grid;
-        place-items: center;
-        width: 48px;
-        height: 48px;
-        border-radius: 16px;
-        overflow: hidden;
-        background: rgba(255, 255, 255, 0.03);
-        box-shadow:
-          0 14px 38px rgba(0, 0, 0, 0.34),
-          inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      }
-
-      .brand-mark img {
-        display: block;
-        width: 82%;
-        height: 82%;
-        object-fit: contain;
-      }
-
-      .brand-copy {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-
-      .brand-name {
-        font-size: 17px;
-        font-weight: 700;
-        letter-spacing: -0.02em;
-      }
-
-      .brand-url {
-        font-size: 12px;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: rgba(255, 255, 255, 0.52);
-      }
-
-      .content {
-        position: relative;
-        z-index: 2;
-        display: grid;
-        grid-template-columns: 0.75fr 1.25fr;
-        gap: 10px;
-        height: calc(100% - 86px);
-      }
-
-      .copy {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        gap: 18px;
-        padding-left: 4px;
-        padding-right: 2px;
-      }
-
-      .headline {
-        max-width: 410px;
-        font-size: 50px;
-        line-height: 0.96;
-        letter-spacing: -0.055em;
-        font-weight: 800;
-      }
-
-      .subheadline {
-        max-width: 400px;
-        font-size: 19px;
-        line-height: 1.32;
-        color: rgba(255, 255, 255, 0.7);
-      }
-
-      .proof-list {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        font-size: 14px;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-        color: rgba(255, 255, 255, 0.44);
-      }
-
-      .widget-stage {
-        position: relative;
-        height: 100%;
-      }
-
-      .widget-stage::before {
-        content: "";
-        position: absolute;
-        inset: 10px 0 10px 8px;
-        border-radius: 40px;
-        background: radial-gradient(circle at top, rgba(191, 255, 0, 0.14), transparent 62%);
-        filter: blur(32px);
-        opacity: 0.9;
-      }
-
-      .widget-frame {
-        position: absolute;
-        border: 0;
-        background: transparent;
-        border-radius: 24px;
-        overflow: hidden;
-      }
-
-      .widget-frame--search {
-        left: 22px;
-        top: 88px;
-        width: 434px;
-        height: 252px;
-        opacity: 0.99;
-        transform: rotate(-0.9deg);
-        box-shadow:
-          0 30px 72px rgba(0, 0, 0, 0.32),
-          0 0 0 1px rgba(255, 255, 255, 0.03);
-      }
-
-      .widget-frame--scaffold {
-        right: 12px;
-        top: 10px;
-        width: 394px;
-        height: 444px;
-        box-shadow:
-          0 38px 88px rgba(0, 0, 0, 0.36),
-          0 0 0 1px rgba(255, 255, 255, 0.03);
-      }
-
-      .widget-frame--decision {
-        left: 116px;
-        bottom: 38px;
-        width: 430px;
-        height: 194px;
-        z-index: 3;
-        box-shadow:
-          0 44px 100px rgba(0, 0, 0, 0.44),
-          0 0 0 1px rgba(255, 255, 255, 0.03);
-      }
-
-      iframe {
-        width: 100%;
-        height: 100%;
-        border: 0;
-        background: transparent;
-      }
-
-      .widget-image {
-        display: block;
-        width: 100%;
-        height: 100%;
-        background: transparent;
-        object-fit: cover;
-        object-position: top center;
-      }
-
-      .widget-frame--decision .widget-image {
-        object-fit: contain;
-      }
-
-      .footer {
-        position: absolute;
-        left: 42px;
-        right: 42px;
-        bottom: 28px;
-        z-index: 2;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        color: rgba(255, 255, 255, 0.58);
-        font-size: 16px;
-      }
-
-      .footer-dot {
-        display: inline-block;
-        width: 10px;
-        height: 10px;
-        border-radius: 999px;
-        margin-right: 12px;
-        background: #bfff00;
-        box-shadow: 0 0 18px rgba(191, 255, 0, 0.6);
-      }
+      @font-face { font-family: Geist; src: url('/home/geist-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900 }
+      * { box-sizing: border-box; margin: 0 }
+      body { width: 1200px; height: 630px; overflow: hidden; position: relative; color: #f5f7f3; font-family: Geist, sans-serif; background: radial-gradient(ellipse 620px 430px at 868px 215px, #11282a, transparent), #02040a }
+      .words { position: absolute; left: 64px; top: 56px; bottom: 54px; width: 500px; display: flex; flex-direction: column }
+      .brand { display: flex; align-items: center; font-size: 34px; font-weight: 670; letter-spacing: -.05em }
+      .brand img { width: 46px; height: 46px; margin: 0 8px 0 -7px }
+      .brand sup { font-size: .62em; line-height: 0; position: relative; top: -.42em; vertical-align: baseline }
+      .brand i { width: 1.5px; height: 27px; background: #5b626b; transform: rotate(18deg); margin: 0 17px }
+      .brand b { font-size: 25px; font-weight: 500; color: #c3cad2; letter-spacing: -.01em }
+      h1 { margin-top: auto; font-size: 86px; line-height: .99; font-weight: 640; letter-spacing: -.055em }
+      h1 span { display: block; color: #beff00 }
+      p { margin-top: 28px; font-size: 27px; line-height: 1.36; letter-spacing: -.018em; color: #c0c7d0 }
+      .flow { position: absolute; left: 560px; right: 0; top: 0; height: 372px }
+      .flow canvas { position: absolute; left: -217px; top: -12px; width: 1050px; mask-image: linear-gradient(to right, transparent 20%, black 34%, black 78%, transparent 82%) }
+      .node { position: absolute; top: 186px; transform: translate(-50%, -50%); display: grid; place-items: center; width: 96px; height: 96px; border-radius: 27px; background: linear-gradient(145deg, #242a32, #0c1016 70%); border: 1.5px solid #ffffff4a; box-shadow: inset 0 1px #ffffff38, 0 0 0 8px #070a0fb0, 0 18px 30px #0009 }
+      .node img { width: 52px; height: 52px }
+      .hub { width: 132px; height: 132px; border-radius: 37px; background: linear-gradient(145deg, #2c3d33, #0b1616 62%); border-color: #bcffd88a; box-shadow: inset 0 1px #efffff66, 0 0 0 8px #12251fc0, 0 0 80px #63ffc760, 0 22px 34px #0008 }
+      .hub img { width: 78px; height: 78px }
+      .record { position: absolute; left: 604px; right: 56px; top: 340px; padding: 24px 28px 25px; border-radius: 24px; border: 1.5px solid #d5eaff38; background: linear-gradient(130deg, #171d25, #0b0e14 85%); box-shadow: inset 0 1px #ffffff1f, 0 26px 60px #000b }
+      .head { display: flex; justify-content: space-between; align-items: center; font-size: 21px; color: #a9b2bd }
+      .head strong { color: #beff00; font-weight: 600 }
+      .rule { margin: 13px 0 20px; font-size: 31px; line-height: 1.2; font-weight: 600; letter-spacing: -.032em }
+      .move { display: flex; align-items: center; gap: 10px; padding-top: 18px; border-top: 1.5px solid #ffffff1c; font-size: 22px; white-space: nowrap; color: #dfe4e9; letter-spacing: -.012em }
+      .move img { width: 27px; height: 27px }
+      .move svg { width: 25px; margin: 0 5px; color: #beff00 }
     </style>
   </head>
   <body>
-    <main class="frame">
-      <div class="topbar">
-        <div class="brand-lockup">
-          <div class="brand-mark">
-            <img src="/orgx-logo.png" alt="OrgX" />
-          </div>
-          <div class="brand-copy">
-            <div class="brand-name">OrgX MCP</div>
-            <div class="brand-url">mcp.useorgx.com</div>
-          </div>
-        </div>
-      </div>
-
-      <section class="content">
-        <div class="copy">
-          <div class="headline">The continuity layer between your AI tools.</div>
-          <div class="subheadline">
-            Surface founder-critical decisions, query connected memory, and scaffold cross-domain execution from ChatGPT, Claude, or Cursor.
-          </div>
-          <div class="proof-list">
-            <div>Search the right memory</div>
-            <div>Scaffold the next workstream</div>
-            <div>Approve the decisions that unblock launch</div>
-          </div>
-        </div>
-
-        <div class="widget-stage">
-          <div class="widget-frame widget-frame--search">
-            <img class="widget-image" src="/screenshots/social-preview/search-card.png" alt="Search widget" />
-          </div>
-          <div class="widget-frame widget-frame--scaffold">
-            <img class="widget-image" src="/screenshots/social-preview/scaffold-card.png" alt="Scaffold widget" />
-          </div>
-          <div class="widget-frame widget-frame--decision">
-            <img class="widget-image" src="/screenshots/social-preview/decision-card.png" alt="Decision widget" />
-          </div>
-        </div>
-      </section>
-
-      <div class="footer">
-        <div><span class="footer-dot"></span>Founder continuity across ChatGPT, Claude, Cursor, and the rest of the stack</div>
-        <div>useorgx.com</div>
-      </div>
+    <div class="flow">
+      <canvas width="1800" height="680" aria-hidden="true"></canvas>
+      <div class="node" style="left: 98px"><img src="/home/claude.svg" alt="" /></div>
+      <div class="node hub" style="left: 308px"><img src="/orgx-logo.png" alt="" /></div>
+      <div class="node" style="left: 518px"><img src="/home/codex.svg" alt="" /></div>
+    </div>
+    <main class="words">
+      <div class="brand"><img src="/orgx-logo.png" alt="" /><span>Org<sup>x</sup></span><i></i><b>MCP</b></div>
+      <h1>Switch agents. <span>Keep the thread.</span></h1>
+      <p>One shared record for Claude, Codex, ChatGPT and Cursor.</p>
     </main>
+    <section class="record">
+      <div class="head"><strong>Decision kept</strong><span>Example</span></div>
+      <div class="rule">Keep guest checkout staff-only until we rule out double charges.</div>
+      <div class="move">
+        <img src="/home/claude.svg" alt="" />Decided in Claude
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+        <img src="/home/codex.svg" alt="" />Followed in Codex
+      </div>
+    </section>
+    <script src="/home/thread.js"></script>
   </body>
 </html>

@@ -43,7 +43,7 @@ portal.
 |---------|-----|
 | Transparent mark (640 × 640) | <https://useorgx.com/orgx-logo%20Medium.png> |
 | Favicon (multi-res .ico) | <https://mcp.useorgx.com/favicon.ico> |
-| Open Graph preview | <https://mcp.useorgx.com/screenshots/orgx-mcp-og.png> |
+| Open Graph preview | <https://mcp.useorgx.com/screenshots/orgx-mcp-share.jpg> |
 
 Response screenshots are **pending authenticated post-deploy capture**. Upload
 3–5 PNG files that are at least 1000 px wide, cropped to the Claude app
