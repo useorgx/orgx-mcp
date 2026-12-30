@@ -122,10 +122,10 @@ exports[`listed tool surfaces > profile "claude-directory" lists byte-identical 
   "orgx_update_work": "cd6e5ab887def6cb",
   "orgx_validate_initiative_plan": "c97eba51566711a3",
   "orgx_validate_work_receipt": "9251320d038804f5",
-  "orgx_widget_approve_artifact": "ee5af8ea54d78fe2",
-  "orgx_widget_decide": "4918782d1494bbbb",
+  "orgx_widget_approve_artifact": "96c45331068060b6",
+  "orgx_widget_decide": "a6d3c5e2b205917c",
   "orgx_widget_receipt_call": "dec89b9af37ebe17",
-  "orgx_widget_request_artifact_changes": "13d806d8ea72e2ae",
+  "orgx_widget_request_artifact_changes": "4961777dfb0b05fe",
   "orgx_widget_select_workspace": "cdcf020beca44fee",
   "resume_agent_run": "39a9509b90602841",
 }
