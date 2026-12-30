@@ -59,8 +59,15 @@ export function directoryInputSchema(name: string, shape: unknown): unknown {
   return shape;
 }
 
+// Both review widgets use the same draft approval and rework lifecycles.
+const approvalEffect = 'Approving a draft can complete the linked task and start the next eligible agent task.';
+const reworkEffect = 'Requesting changes can reopen the task and dispatch an agent to rework the draft.';
+
 // Current workflow contracts can share IDs with legacy adapters.
 const currentDescriptions: Readonly<Record<string, string>> = {
+  orgx_widget_approve_artifact: `Record approval only after a person clicks Approve in the widget. Requires a private token for the displayed artifact version. ${approvalEffect} ${runEffects}`,
+  orgx_widget_request_artifact_changes: `Record feedback after a person clicks Request changes in the widget. Requires a note and a private token for the displayed artifact version. ${reworkEffect} ${runEffects}`,
+  orgx_widget_decide: `Settle one pending item after a person clicks in the widget. A private token binds the choice to that item. The choice can apply a proposed objective edit, approve or deny a pending action, authorize the reviewed command once, resume an agent run or link a session to an initiative. Answers and feedback can propose rules or quality criteria. ${approvalEffect} ${reworkEffect} ${runEffects}`,
   orgx_search: 'Search authorized OrgX records by text, type, status, workspace, initiative or creation date. Typed searches support pagination. Mixed relevance searches cover a bounded memory window and record metered MCP allowance usage without changing work records.',
   orgx_inspect: CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS.orgx_inspect,
   orgx_update_work: 'Update fields or attach one artifact using a stable retry key. Updates can replace unsigned task acceptance criteria or overwrite an initiative metric. Setting fields.number.replace to true deletes previous readings. Owners can edit workspace details and add, replace or delete workspace rules and unconfirmed facts, which every app connected to the workspace can read. Confirmed facts are preserved. Settings can lower spending limits or restrict tool access. Higher limits or broader access require human review. Quality bar edits stay in draft. Artifact evaluation can incur model costs. This does not approve or complete work.',

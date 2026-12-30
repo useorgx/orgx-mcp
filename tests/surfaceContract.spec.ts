@@ -623,6 +623,38 @@ describe('one public contract per profile', () => {
     }
   }, 30000);
 
+  it('claude-directory: discloses work triggered by human review without changing ChatGPT callbacks', async () => {
+    const claude = new Map((await listProfile('claude-directory')).map(tool => [tool.name, tool]));
+    const chatgpt = new Map((await listProfile('chatgpt')).map(tool => [tool.name, tool]));
+    for (const name of ['orgx_widget_approve_artifact', 'orgx_widget_request_artifact_changes', 'orgx_widget_decide']) {
+      const listed = claude.get(name)!;
+      const shared = chatgpt.get(name)!;
+      expect(isModelVisibleToolMeta(listed._meta), name).toBe(false);
+      expect(shared.description, name).toBe(getPublicOperationContract(name)?.description);
+      // Claude already omits the optional ChatGPT client context.
+      const { _context, ...properties } = shared.inputSchema?.properties ?? {};
+      expect(listed.inputSchema, name).toEqual({ ...shared.inputSchema, properties });
+      expect(listed._meta?.['mcp/securitySchemes'], name).toEqual(shared._meta?.['mcp/securitySchemes']);
+      const text = listed.description;
+      expect.soft(text, name).toMatch(/person.*click/i);
+      expect.soft(text, name).toMatch(/model costs/i);
+      expect.soft(text, name).toMatch(/documents.*pull requests/i);
+      expect.soft(text, name).toMatch(/human approval.*send email.*merge code.*publish packages/i);
+      if (name !== 'orgx_widget_request_artifact_changes') {
+        expect.soft(text, name).toMatch(/complete the linked task.*start the next/i);
+      }
+      if (name !== 'orgx_widget_approve_artifact') {
+        expect.soft(text, name).toMatch(/reopen the task.*rework/i);
+      }
+      if (name === 'orgx_widget_decide') {
+        expect.soft(text).toMatch(/apply a proposed objective edit/i);
+        expect.soft(text).toMatch(/approve or deny a pending action/i);
+        expect.soft(text).toMatch(/resume an agent run/i);
+        expect.soft(text).toMatch(/command once/i);
+      }
+    }
+  }, 30000);
+
   it('claude-directory: keeps all 14 MCP Apps pages and 48 tools without ChatGPT Skybridge aliases', async () => {
     const { client } = await connectProfile('claude-directory', 'claude-ai');
     try {
