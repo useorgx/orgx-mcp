@@ -81,10 +81,10 @@ Key features:
 • Answer what needs you - Open decisions come with their context. Claude can't approve them for you.
 
 Try asking:
-"Pick up the launch work in OrgX. What did the last agent decide, and what's still open?"
-"What did my agents finish this week, where's the proof, and what needs me?"
-"Remember this in OrgX: never quote a price without linking the pricing page."
-"Plan our onboarding redesign in OrgX. Show me before you save it."
+"Take our onboarding redesign from goal to done in OrgX. Plan it, agree the finish line with me, then price the work."
+"Run my day in OrgX: what finished, what's stuck, what needs me, and which three tasks agents could start next."
+"Pick up the launch work in OrgX where the last agent stopped. Do the next task and save the proof."
+"Check this week's finished work in OrgX against what we agreed. Turn my corrections into rules."
 
 Free for one active project, no card. Having OrgX run agents needs a paid plan and uses your OrgX budget.
 
@@ -100,12 +100,12 @@ Popular listings with pictures, such as Canva and Amplitude, pair each one with 
 
 | Picture | Prompt | What it should show |
 | --- | --- | --- |
-| 1. The pick-up | Pick up the duplicate email fix in OrgX. What did the last agent decide, and what’s still open? | The work another tool started, its decision and the open question |
-| 2. The proof | Did the agent really finish the duplicate email fix? Show me the proof. | The receipt, with one requirement not marked |
-| 3. The call | What needs my decision in OrgX? | One decision, its recommendation and what happens next |
-| 4. The brief | What did my agents finish this week, and what's stuck? | Finished work, blockers and the next step |
+| 1. The whole job | Take our onboarding redesign from goal to done in OrgX. Plan it, agree the finish line with me, then price the work. | A short plan, what done means for each task, and an estimated cost |
+| 2. The day | Run my day in OrgX: what finished, what's stuck, what needs me, and which three tasks agents could start next. | Finished work, one blocker, one decision and three suggested tasks |
+| 3. The pick-up | Pick up the launch work in OrgX where the last agent stopped. Do the next task and save the proof. | The work another tool started, its decision, and the next task finished with proof |
+| 4. The check | Check this week's finished work in OrgX against what we agreed. Turn my corrections into rules. | Finished work beside its agreed requirements, with one not met |
 
-All four need matching sample records in the workspace. For picture 1, record the first half of the work from another tool, such as Codex, so the answer shows a real change of agent. All four use Read.
+Each prompt uses several parts of OrgX in one request, so people see what it can do beyond a lookup. All four need matching sample records in the workspace. For picture 3, record the first half of the work from another tool, such as Codex, so the answer shows a real change of agent. Prompts 1, 3 and 4 need Operate to save anything. Prompt 2 uses Read. Start no agents while capturing.
 
 ## OAuth callback support
 
