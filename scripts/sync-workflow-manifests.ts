@@ -19,6 +19,13 @@ const submission = JSON.parse(readFileSync(submissionPath, 'utf8'));
 
 const metered = new Set(['orgx_search', 'orgx_get_next_actions', 'orgx_get_agent_status', 'orgx_get_initiative_progress']);
 function justification(id: string, description: string, hints: Record<string, boolean>) {
+  if (id === 'orgx_create_initiative_hierarchy') {
+    return {
+      read_only_justification: 'Creates a private initiative and its work records, then saves an optional metric separately.',
+      open_world_justification: 'Writes only to OrgX. It does not launch agents or publish the plan.',
+      destructive_justification: 'Even when the initiative already exists on retry, the metric write can overwrite its goal or latest reading. Setting number.replace to true clears previous readings.',
+    };
+  }
   const human = isWidgetOnlyTool(id) && id !== 'orgx_panel_snapshot';
   return {
     read_only_justification: metered.has(id)

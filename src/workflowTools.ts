@@ -427,9 +427,9 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
     hierarchyInput, { executionKind: 'scaffold', annotations: readOnly, securitySchemes: SECURITY_SCHEMES.entityReadRequiresAuth,
       backendRequest: (args) => ({ method: 'POST', path: '/api/v1/workflows/validate-initiative-plan', body: bodyArgs(args) }) }),
   operation('orgx_create_initiative_hierarchy', 'scaffold_initiative', 'Create OrgX Initiative Hierarchy',
-    'Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained. Pass number when the person said what it should change.',
+    'Create a private initiative and its workstreams, milestones and tasks without starting agents. OrgX saves the optional metric separately, even on retries. It can overwrite the goal or latest reading. Setting number.replace to true clears previous readings.',
     { ...hierarchyInput, number: outcomeNumberInputSchema.optional(), plan_digest: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(), idempotency_key: retryKey }, {
-      fixedArgs: { visibility: 'private' }, executionKind: 'scaffold', annotations: appendOnly,
+      fixedArgs: { visibility: 'private' }, executionKind: 'scaffold', annotations: modifiesRecords,
       backendRequest: (args) => ({ method: 'POST', path: '/api/v1/workflows/scaffold-initiative', body: hierarchyBody(args), headers: retryHeaders(args) }),
     }),
   operation('orgx_create_initiative', 'orgx_write', 'Create OrgX Initiative',

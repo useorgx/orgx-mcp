@@ -182,13 +182,13 @@
     "orgx_create_initiative_hierarchy": {
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "openWorldHint": false
       },
       "justifications": {
-        "read_only_justification": "Atomically commit a deterministic initiative hierarchy in OrgX using a stable retry key. Creates work records without launching agents. Visibility defaults to private; source evidence is retained. This operation creates records or changes existing planning, work, evidence, or execution state.",
-        "open_world_justification": "Operates on OrgX records or deterministic document validation. It does not publish content or start work in connected services.",
-        "destructive_justification": "Does not permanently delete records or perform a destructive transition. Producer claims and appended evidence do not establish human acceptance."
+        "read_only_justification": "Creates a private initiative and its work records, then saves an optional metric separately.",
+        "open_world_justification": "Writes only to OrgX. It does not launch agents or publish the plan.",
+        "destructive_justification": "Even when the initiative already exists on retry, the metric write can overwrite its goal or latest reading. Setting number.replace to true clears previous readings."
       }
     },
     "orgx_create_initiative": {
