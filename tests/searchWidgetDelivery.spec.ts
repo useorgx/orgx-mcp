@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const html = readFileSync('public/widgets/search-results.html', 'utf8');
 const runtime = readFileSync('public/widgets/shared/widget-runtime.js', 'utf8');
 // The widget also loads the shared icon set for its result rows.
-const icons = readFileSync('public/widgets/shared/orgx-icons.js', 'utf8') + '\n;' + readFileSync('public/widgets/shared/disclosure.js', 'utf8');
+const icons = readFileSync('public/widgets/shared/orgx-icons.js', 'utf8') + '\n;' + readFileSync('public/widgets/shared/disclosure.js', 'utf8') + '\n;' + readFileSync('public/widgets/shared/saved-memory.js', 'utf8');
 const payload = { query: 'launch', results: [{ id: 'i-1', title: 'Launch plan', type: 'initiative' }] };
 let dom: JSDOM;
 function boot(toolOutput: unknown, metadata?: unknown, callTool = vi.fn()) {

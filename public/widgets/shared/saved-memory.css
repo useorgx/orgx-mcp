@@ -1,0 +1,18 @@
+/* What a person told their AI apps (shared/saved-memory.js). The sentence leads; the app it came from sits beside it. */
+.sm-list { margin: 0; padding: 0; list-style: none; }
+.sm-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; row-gap: 3px; align-items: baseline;
+  padding: 13px 0; border-top: 1px solid var(--ox-border);
+}
+.sm-list > .sm-row:first-child { border-top: 0; }
+.sm-says { font-size: 15px; font-weight: 600; line-height: 1.4; letter-spacing: -0.005em; color: var(--ox-text); overflow-wrap: anywhere; }
+.sm-from { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; line-height: 1.4; color: var(--ox-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sm-from b { font-weight: 600; color: var(--ox-text-2); }
+.sm-from b + span::before { content: '· '; }
+.sm-under { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.45; color: var(--ox-text-muted); overflow-wrap: anywhere; }
+.sm-rest .ox-more__btn { margin-left: -4px; }
+/* On a phone the app sits under the sentence, where the eye already is. */
+@media (max-width: 520px) {
+  .sm-row { grid-template-columns: minmax(0, 1fr); }
+  .sm-from { white-space: normal; }
+}

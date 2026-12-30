@@ -143,6 +143,14 @@ describe('through the real search handler', () => {
     expect(structured).not.toHaveProperty('saved_memory');
     expect(structured.message).toContain('Shipping day: Tuesday');
     expect(text).toContain('Shipping day: Tuesday');
+    // The card gets the list itself, on the copy only the card reads.
+    expect(result._meta).toMatchObject({ 'orgx/searchPayload': { results: [], also_saved: { total: 1, shown: ['Shipping day: Tuesday (saved by ChatGPT)'] } } });
+    expect(JSON.stringify(structured)).not.toContain('also_saved');
+  });
+
+  it('gives the card no such list when a fact did match', async () => {
+    const { result } = await search({ results: [FACT] });
+    expect(JSON.stringify(result._meta)).not.toContain('also_saved');
   });
 
   it('keeps the warning that a search did not finish beside what is saved', async () => {

@@ -3103,7 +3103,7 @@ export class OrgXMcp extends McpAgent<
     userId: string | null;
     dateRange?: SearchDateRange;
     workspaceId?: string | null;
-  }): Promise<{ records: Array<Record<string, unknown>>; coverage: ReturnType<typeof memorySearchCoverage>; savedNote: string | null }> {
+  }): Promise<{ records: Array<Record<string, unknown>>; coverage: ReturnType<typeof memorySearchCoverage>; savedNote: string | null; alsoSaved: Record<string, unknown> | null }> {
     const response = await callOrgxApiJson(
       this.env,
       '/api/tools/execute',
@@ -3159,7 +3159,11 @@ export class OrgXMcp extends McpAgent<
           Boolean(record && typeof record === 'object' && !Array.isArray(record))
       )
     ));
-    return { records, coverage: memorySearchCoverage(searchData), savedNote: savedMemoryNote(searchData) };
+    const savedNote = savedMemoryNote(searchData);
+    return {
+      records, coverage: memorySearchCoverage(searchData), savedNote,
+      alsoSaved: savedNote ? (searchData.saved_memory as Record<string, unknown>) : null,
+    };
   }
 
   private async findExistingEntityByIdempotencyKey(params: {
@@ -6424,7 +6428,7 @@ export class OrgXMcp extends McpAgent<
                 }
               );
             }
-            const { records, coverage, savedNote } = await this.fetchBroadOrgxSearch({
+            const { records, coverage, savedNote, alsoSaved } = await this.fetchBroadOrgxSearch({
               dateRange,
               query: query!,
               limit,
@@ -6451,6 +6455,8 @@ export class OrgXMcp extends McpAgent<
             return {
               content: [{ type: 'text', text: formatForLLM('orgx_search', payload, { decisionReviewAvailable }) }],
               structuredContent: payload,
+              // The app reads these as a sentence in message; the card draws them as rows.
+              ...(alsoSaved ? { _meta: { 'orgx/searchPayload': { also_saved: alsoSaved } } } : {}),
             };
           }
 

@@ -8,12 +8,14 @@
   <link rel="stylesheet" href="shared/kit/ox-tokens.css" />
   <link rel="stylesheet" href="shared/widget-foundation.css" />
   <link rel="stylesheet" href="shared/disclosure.css" />
+  <link rel="stylesheet" href="shared/saved-memory.css" />
   <script src="shared/kit/ox-elements-core.js"></script>
   <script src="shared/kit/ox-elements-footer.js"></script>
   <script src="shared/mcp-apps-sdk.umd.js"></script>
   <script src="shared/widget-runtime.js"></script>
   <script src="shared/orgx-icons.js"></script>
   <script src="shared/disclosure.js"></script>
+  <script src="shared/saved-memory.js"></script>
   <script>
     (function() {
       const params = new URLSearchParams(window.location.search);
@@ -30,6 +32,8 @@
      * grouped by attention (S5-B): what needs your decision first, then the
      * rest of the work. Each row is a glyph for the kind of thing, its title,
      * and one line in OrgX words: "Decision · needs you · 2d".
+     * A fact or rule the person saved is the answer itself, so it leads in
+     * their words with the app they told, and the work records fold under it.
      */
     :root { --ox-primary-rgb: 0, 201, 167; }
 
@@ -202,6 +206,16 @@
     }
 
     .sr-bd ox-attention-line { --ox-attention-padding: 0 10px; }
+
+    /* What the person saved, on the same left edge as the heading. */
+    .sr-saved { padding: 0 10px; }
+    .sr-saved .sm-list:first-child > .sm-row:first-child { padding-top: 6px; }
+    .sr-near { margin: 8px 0 2px; font-size: 13px; line-height: 1.5; color: var(--ox-text-2); }
+    .sr-fold { margin: 0 10px; padding-top: 4px; border-top: 1px solid var(--ox-border); }
+    .sr-fold .sr-toolbar, .sr-fold .sr-filter-panel { margin-left: 0; margin-right: 0; }
+    .sr-fold .result-card, .sr-fold .sr-lbl { padding-left: 0; padding-right: 0; }
+    .sr-fold .ox-more__in { gap: 4px; }
+    .sr-fold[data-need] .ox-more__hint { color: var(--ox-warning); font-weight: 600; }
 
     .sr-lbl {
       margin: 0;
@@ -828,10 +842,14 @@
     // "Search unavailable — results did not arrive in this card".
     // search_guidance rides only on the widget metadata copy, while the rows come
     // from structuredContent: merge it into an empty page so the hint and Browse show.
+    // The panel's own copy of an answer also says what to try next when nothing
+    // was found, and what the person has saved that uses other words.
     var withGuidance = function(payload, copy) {
-      if (!payload || !Array.isArray(payload.results) || payload.results.length || payload.search_guidance) return payload;
-      var guidance = copy && typeof copy === 'object' && copy.search_guidance;
-      return guidance ? Object.assign({}, payload, { search_guidance: guidance }) : payload;
+      if (!payload || !Array.isArray(payload.results) || !copy || typeof copy !== 'object') return payload;
+      var added = {};
+      if (!payload.results.length && !payload.search_guidance && copy.search_guidance) added.search_guidance = copy.search_guidance;
+      if (!payload.also_saved && copy.also_saved) added.also_saved = copy.also_saved;
+      return Object.keys(added).length ? Object.assign({}, payload, added) : payload;
     };
     var hostSearchCopy = function() {
       var meta = window.openai && window.openai.toolResponseMetadata;
@@ -1285,18 +1303,22 @@
         return;
       }
 
-      var normalizedResults = Array.isArray(data.results) ? data.results.map(item => normalizeResult(item, data.type)) : [];
       if (!Array.isArray(data.results)) {
         injectHtml(unavailable('OrgX returned an incomplete search response. Retry the search.'));
         return;
       }
+      var Saved = window.OrgXSavedMemory;
+      var saved = data.results.filter(Saved.isSaved).map(Saved.fromSearch).filter((r) => r.says);
+      var alsoSaved = saved.length ? [] : Saved.fromOtherWords(data.also_saved);
+      var normalizedResults = data.results.filter((item) => !Saved.isSaved(item)).map(item => normalizeResult(item, data.type));
+      var hasSaved = saved.length > 0 || alsoSaved.length > 0;
       window.OrgXWidgetRuntime.reportSearchWidgetEvent('rendered');
-      if (!normalizedResults.length && (data.complete === false || (data.retrieval && data.retrieval.status === 'partial'))) {
+      if (!normalizedResults.length && !hasSaved && (data.complete === false || (data.retrieval && data.retrieval.status === 'partial'))) {
         injectHtml('<div id="search-availability" role="status">' + stateCard('Search', 'Search incomplete', data.message || 'The OrgX search did not finish. Retry before concluding that nothing is on file.', 'amber', '',
           '<span class="sr-state-actions"><button class="sr-btn" type="button" onclick="retrySearch()"' + (retrying ? ' disabled' : '') + '>Retry search</button></span>') + '</div>');
         return;
       }
-      if (!normalizedResults.length) {
+      if (!normalizedResults.length && !hasSaved) {
         var hasFilters = !!(filters.type || (filters.range && filters.range !== 'any'));
         var emptyCard = stateCard('Search', 'No results on this page', data.search_guidance ? data.search_guidance.message + ' ' + data.search_guidance.hint : data.query ? 'Nothing in OrgX matches “' + data.query + '” closely. Try fewer or broader words' + (hasFilters ? ', or clear the filters.' : '.') : 'Try fewer or broader words, or a different scope.', 'mute', '',
           data.search_guidance && data.search_guidance.next_call ? '<span class="sr-state-actions"><button class="sr-btn" type="button" onclick="browseSearchScope()"' + (retrying ? ' disabled' : '') + '>Browse same filters</button></span>' : hasFilters ? '<span class="sr-state-actions"><button class="sr-btn" type="button" onclick="clearSearchFilters()">Clear filters</button></span>' : '');
@@ -1351,7 +1373,42 @@
           ? `<ox-footer variant="reads" state="failed" heading="Couldn’t load more" detail="your results are kept" action-label="Load more results"></ox-footer>`
           : hasMore
             ? `<ox-footer variant="reads" state="fresh" heading="${normalizedResults.length} loaded" detail="more in OrgX"><button type="button" slot="action" class="sr-more" onclick="loadMoreResults()">Load more results</button></ox-footer>`
-            : '';
+            : hasSaved && (saved.length || !visibleResults.length)
+              ? '<ox-footer variant="reads" state="fresh" heading="Shared with every connected app" detail="tell any of them to change it" action-label=""></ox-footer>'
+              : '';
+
+      var toolsHtml = searchTools(normalizedResults);
+      var workHtml = `
+            ${visibleResults.length || hasSaved ? '' : '<p class="sr-sub" role="status">No loaded results match these filters. Clear the filters or load another page.</p>'}
+            ${groupsHtml}
+            ${loadMoreError ? `<p class="sr-sub sr-alert" role="alert">${escapeHtml(loadMoreError)}</p>` : ''}
+            ${totalPages > 1 ? `
+              <div class="pagination">
+                <span class="page-range">${ordered.length < visibleResults.length ? `Page ${currentPage} of ${totalPages}` : `${startIdx + 1}–${Math.min(startIdx + paginatedResults.length, ordered.length)} of ${ordered.length}${hasMore ? '+' : ''}`}</span>
+                <button type="button" class="page-btn" onclick="changePage(-1)" ${currentPage === 1 ? 'disabled' : ''}>Previous</button>
+                <button type="button" class="page-btn" onclick="changePage(1)" ${currentPage === totalPages ? 'disabled' : ''}>Next</button>
+              </div>` : ''}`;
+
+      // What the person saved answers the question; the records around it wait
+      // one tap down, and still say when one of them needs a decision.
+      if (saved.length || (alsoSaved.length && !visibleResults.length)) {
+        injectHtml(cardHtml({
+          kind: 'Search',
+          source: data.query ? quoted(data.query) : '<b>What you saved</b>',
+          help: true,
+          count: saved.length ? saved.length + ' saved' : '',
+          body: `<div class="sr-bd"><div class="sr-saved">${saved.length
+              ? Saved.listHtml(saved)
+              : '<p class="sr-near" role="status">Nothing uses these words. This is what you have saved:</p>' + Saved.listHtml(alsoSaved, { id: 'other-words', limit: 5 })}</div>
+            ${visibleResults.length ? `<div class="sr-fold"${waiting.length ? ' data-need' : ''}>${window.OrgXDisclosure.more({
+              id: 'work', body: toolsHtml + workHtml,
+              label: visibleResults.length + (hasMore ? '+' : '') + (visibleResults.length === 1 ? ' work record also matches' : ' work records also match'),
+              hint: waiting.length ? waiting.length + (waiting.length === 1 ? ' needs your decision' : ' need your decision') : ''
+            })}</div>` : ''}</div>`,
+          footer: footer
+        }));
+        return;
+      }
 
       injectHtml(cardHtml({
         kind: 'Search',
@@ -1362,16 +1419,10 @@
         // One count everywhere: "20+ results" when OrgX has more pages, the
         // range below reads "1–3 of 20+", and the footer says how many loaded.
         count: normalizedResults.length + (hasMore ? '+' : '') + (normalizedResults.length === 1 && !hasMore ? ' result' : ' results'),
-        body: `${searchTools(normalizedResults)}<div class="sr-bd">
-            ${visibleResults.length ? '' : '<p class="sr-sub" role="status">No loaded results match these filters. Clear the filters or load another page.</p>'}
-            ${groupsHtml}
-            ${loadMoreError ? `<p class="sr-sub sr-alert" role="alert">${escapeHtml(loadMoreError)}</p>` : ''}
-            ${totalPages > 1 ? `
-              <div class="pagination">
-                <span class="page-range">${ordered.length < visibleResults.length ? `Page ${currentPage} of ${totalPages}` : `${startIdx + 1}–${Math.min(startIdx + paginatedResults.length, ordered.length)} of ${ordered.length}${hasMore ? '+' : ''}`}</span>
-                <button type="button" class="page-btn" onclick="changePage(-1)" ${currentPage === 1 ? 'disabled' : ''}>Previous</button>
-                <button type="button" class="page-btn" onclick="changePage(1)" ${currentPage === totalPages ? 'disabled' : ''}>Next</button>
-              </div>` : ''}
+        body: `${toolsHtml}<div class="sr-bd">${workHtml}
+            ${alsoSaved.length ? `<div class="sr-fold">${window.OrgXDisclosure.more({
+              id: 'other-words', label: 'What you have saved', hint: 'none of it uses these words', body: Saved.listHtml(alsoSaved)
+            })}</div>` : ''}
           </div>`,
         footer: footer
       }));
