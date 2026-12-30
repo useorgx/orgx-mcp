@@ -1,3 +1,4 @@
+import { findProjectElsewhere } from './projectElsewhere';
 import { projectOnboardingContext } from './onboardingContext';
 import { projectChronicleOverview } from './reportOverview';
 import { checkReadinessTarget } from './readinessCheck';
@@ -3069,6 +3070,25 @@ export class OrgXMcp extends McpAgent<
       content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 1).slice(0, 60_000) }],
       structuredContent: payload,
     };
+  }
+
+  /** Only for a search that left the workspace open; a run stays in the one it was given. */
+  private async projectElsewhere(
+    args: Record<string, unknown>, query: string, found: Array<Record<string, unknown>>, userId: string | null
+  ): Promise<string | null> {
+    // ChatGPT often opens with no workspace selected; then every one is worth a look.
+    const currentWorkspaceId = this.sessionContext?.workspaceId ?? null;
+    if (args.workspace_id || args.initiative_id || args.created_from || args.created_to) return null;
+    if (!userId || this.delegationClaims().runId) return null;
+    const list = async (type: string, workspaceId: string | null, signal: AbortSignal) =>
+      (await this.fetchEntityCollectionPage({
+        type, userId, workspaceId, limit: 50, fields: ['id', 'title', 'name'], signal,
+      })).records;
+    return findProjectElsewhere({
+      query, currentWorkspaceId, found,
+      listWorkspaces: (signal) => list('workspace', null, signal),
+      listInitiatives: (workspaceId, signal) => list('initiative', workspaceId, signal),
+    }).catch(() => null);
   }
 
   private async fetchBroadOrgxSearch(params: {
@@ -6404,6 +6424,8 @@ export class OrgXMcp extends McpAgent<
               userId: resolvedUserId,
               workspaceId: typeof args.workspace_id === 'string' ? args.workspace_id : this.sessionContext?.workspaceId,
             });
+            const elsewhere = await this.projectElsewhere(args, query!, records, resolvedUserId);
+            const message = [coverage.message, elsewhere, savedNote].filter(Boolean).join('\n');
             const payload = {
               _v2_tool: 'orgx_search',
               type: 'all',
@@ -6417,7 +6439,7 @@ export class OrgXMcp extends McpAgent<
               ),
               next_call: null,
               ...coverage,
-              ...(savedNote ? { message: [coverage.message, savedNote].filter(Boolean).join('\n') } : {}),
+              ...(message ? { message } : {}),
             };
             return {
               content: [{ type: 'text', text: formatForLLM('orgx_search', payload, { decisionReviewAvailable }) }],
@@ -6461,6 +6483,9 @@ export class OrgXMcp extends McpAgent<
             query: query ?? undefined,
             limit,
           };
+          const elsewhere = explicitType === 'initiative' && query && !cursor && offset === 0 && !args.status
+            ? await this.projectElsewhere(args, query, statusFilter.records.map((row) => ({ ...row, type: 'initiative' })), resolvedUserId)
+            : null;
           const nextCall = buildOrgxSearchNextCall(
             normalizedArgs,
             page.pagination
@@ -6474,6 +6499,7 @@ export class OrgXMcp extends McpAgent<
             results: statusFilter.records,
             pagination: page.pagination,
             next_call: nextCall,
+            ...(elsewhere ? { message: elsewhere } : {}),
           };
           return {
             content: [{ type: 'text', text: formatForLLM('orgx_search', payload, { decisionReviewAvailable }) }],
