@@ -865,8 +865,11 @@ describe('OAuth scope enforcement through the live MCP registry', () => {
         name: 'orgx_inspect',
         arguments: { type: 'decision', id: 'decision-1', hydrate_context: true },
       });
-      expect(hydratedDecision.isError).toBe(true);
-      expect(errorCode(hydratedDecision)).toBe('insufficient_scope');
+      expect(hydratedDecision.isError).not.toBe(true);
+      expect(hydratedDecision.structuredContent).toMatchObject({
+        context_pack: null,
+        context_omitted: expect.stringContaining('Reconnect OrgX'),
+      });
     } finally {
       await closeHarness(harness);
     }
@@ -877,16 +880,14 @@ describe('OAuth scope enforcement through the live MCP registry', () => {
       scope: 'decisions:read agents:read agents:write initiatives:read initiatives:write',
     });
     try {
-      const result = await harness.client.callTool({
-        name: 'orgx_inspect',
-        arguments: { type: 'initiative', id: 'initiative-1' },
-      });
-      expect(errorCode(result)).not.toBe('insufficient_scope');
-      const hydrated = await harness.client.callTool({
-        name: 'orgx_inspect',
-        arguments: { type: 'initiative', id: 'initiative-1', hydrate_context: true },
-      });
-      expect(errorCode(hydrated)).toBe('insufficient_scope');
+      for (const extra of [{}, { hydrate_context: true, relations: 1 }]) {
+        const result = await harness.client.callTool({
+          name: 'orgx_inspect',
+          arguments: { type: 'initiative', id: 'initiative-1', ...extra },
+        });
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toMatchObject({ context_pack: null });
+      }
       const contextReads = apiMocks.callOrgxApiJson.mock.calls.filter(([, path]) =>
         /context/i.test(String(path))
       );
