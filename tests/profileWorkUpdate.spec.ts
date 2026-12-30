@@ -45,6 +45,18 @@ describe('quality bar drafts and workspace profile through update work', () => {
       expect(() => validateProfileWorkUpdate({ type: 'workspace', id: ID, fields: bad })).toThrow();
   });
 
+  it('says which app is saving, can forget a fact, and reports a full memory', async () => {
+    const facts = { written: [], skipped_confirmed: [], removed: ['old_plan'], not_saved_full: ['one_more'] };
+    const request = vi.fn().mockResolvedValue({ data: { workspace: { id: ID, name: 'OrgX', description: null }, facts, ...retry, idempotent_replay: false } });
+    const input = args({ type: 'workspace', id: ID, fields: { facts: [{ key: 'old_plan', remove: true }, { key: 'one_more', text: 'New' }] } });
+    const result = await executeProfileWorkUpdate(input, request, 'Grok\nBot');
+    expect(request.mock.calls[0]?.[1].headers).toEqual({ 'Idempotency-Key': 'profile:update:v1', 'X-OrgX-Client-Name': 'GrokBot' });
+    expect(JSON.parse(request.mock.calls[0]?.[1].body)).not.toHaveProperty('client');
+    expect(result.message).toBe('Forgotten: old_plan. Not saved, memory is full: one_more. Ask the person which facts to drop, then send remove: true for those.');
+    expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(result).success).toBe(true);
+    expect(() => args({ type: 'workspace', id: ID, fields: { facts: [{ key: 'no_text' }] } })).toThrow();
+  });
+
   it('saves a correction as something OrgX checks from now on', async () => {
     const rules = [{ statement: 'Never mention ad spend', about: 'Northbeam' }];
     const saved = { saved: [{ key: 'said_1', ...rules[0] }], removed: [], not_found: [] };
