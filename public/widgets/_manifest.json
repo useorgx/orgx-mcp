@@ -74,8 +74,8 @@
   "widgets": {
     "agent-status": {
       "file": "public/widgets/agent-status.html",
-      "bytes": 80126,
-      "hash": "8ded0c507575",
+      "bytes": 80096,
+      "hash": "ae34fb1d2e19",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -156,8 +156,8 @@
     },
     "decisions": {
       "file": "public/widgets/decisions.html",
-      "bytes": 177618,
-      "hash": "0c9d2b292a9d",
+      "bytes": 177644,
+      "hash": "354577e578e3",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -196,8 +196,8 @@
     },
     "entity-card": {
       "file": "public/widgets/entity-card.html",
-      "bytes": 41639,
-      "hash": "758f09854a48",
+      "bytes": 41616,
+      "hash": "753c02ae1ff3",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -420,8 +420,8 @@
     },
     "proof-receipt": {
       "file": "public/widgets/proof-receipt.html",
-      "bytes": 35405,
-      "hash": "9b74869dcc8a",
+      "bytes": 35364,
+      "hash": "b2575d45d444",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -511,8 +511,8 @@
     },
     "search-results": {
       "file": "public/widgets/search-results.html",
-      "bytes": 75994,
-      "hash": "853c9783068a",
+      "bytes": 76027,
+      "hash": "ab00ab76d555",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/disclosure.css",
@@ -578,8 +578,8 @@
     },
     "work-ledger": {
       "file": "public/widgets/work-ledger.html",
-      "bytes": 51864,
-      "hash": "70b7b2ad65d6",
+      "bytes": 51866,
+      "hash": "a76f98948000",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/disclosure.css",

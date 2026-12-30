@@ -562,9 +562,9 @@
       },
       'access-request': {
         id: 'c3', urgency: 'high', agent_name: 'OrgX System', type: 'decision_queue',
-        summary: 'Mara Lin asks for edit access to the Billing hardening initiative.',
+        summary: 'Mara Lin asks for edit access to the Export reliability initiative.',
         created_at: new Date(demoNow - 25 * 60 * 1000).toISOString(),
-        context: 'Mara owns the invoice export fix that is blocked on this initiative.',
+        context: 'Mara owns the report export fix that is blocked on this initiative.',
         widget_actions: demoActions({ labels: { approve: 'Grant access', reject: 'Deny' }, reject_requires_reason: false }),
       },
       'gateway-action': {
@@ -586,7 +586,7 @@
       },
       'decide-reason': {
         id: 'c6', urgency: 'high', agent_name: 'Eli - Engineering', type: 'decision_queue',
-        summary: 'Connect the production Stripe key for the billing agent.',
+        summary: 'Connect the release agent to the production repository in OrgX.',
         created_at: new Date(demoNow - 3 * 60 * 60 * 1000).toISOString(),
         widget_actionable: false, widget_actions: null, decide_in_orgx_reason: 'credential_required',
       },
@@ -616,9 +616,9 @@
         created_at: new Date(demoNow - 20 * 60 * 1000).toISOString(),
         widget_actions: demoActions({ labels: { approve: 'Approve', reject: 'Send back' }, reject_requires_reason: true }),
         expectations: { status: 'drafted', decision_id: 'x1', checks: [
-          ck('engineering-agent', 'Plans on the page match the billing catalog', 'learned', 'artifact', { new_since_last: true, source_label: 'your call on #3211' }),
+          ck('engineering-agent', 'Each plan lists the features in the approved launch brief', 'learned', 'artifact', { new_since_last: true, source_label: 'your call on #3211' }),
           ck('engineering-agent', 'Every PR is reviewed by a person', 'rule', 'manual'),
-          ck('engineering-agent', 'The checkout e2e suite passes ten runs in a row', 'artifact_type', 'command'),
+          ck('engineering-agent', 'The signup flow passes ten end-to-end tests in a row', 'artifact_type', 'command'),
           ck('engineering-agent', 'Lighthouse performance is 90 or higher', 'suggested', 'http'),
           ck('marketing-agent', 'Ends with one clear call to action', 'learned', 'manual', { source_label: 'your call on the launch post' }),
           ck('marketing-agent', 'No claim without a source', 'artifact_type', 'artifact'),

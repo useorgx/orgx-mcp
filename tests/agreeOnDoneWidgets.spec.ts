@@ -300,7 +300,7 @@ describe('decisions widget: an Agree on done decision', () => {
     try {
       await page.locator('.dq-bar').waitFor();
       expect(await page.locator('.dq-bar .xp-gh .xp-gn').allTextContents()).toEqual(['Eli', 'Mark', 'Across the initiative']);
-      expect(await page.locator('.dq-bar .xp-look[data-xp-view=""] .xp-rt').allTextContents()).toEqual(['Plans on the page match the billing catalog (new)', 'Lighthouse performance is 90 or higher']);
+      expect(await page.locator('.dq-bar .xp-look[data-xp-view=""] .xp-rt').allTextContents()).toEqual(['Each plan lists the features in the approved launch brief (new)', 'Lighthouse performance is 90 or higher']);
       const ft = page.locator('ox-footer[data-decision-id="x1"]');
       expect(await ft.getAttribute('primary-label')).toBe('Agree · start work');
       expect(await ft.getAttribute('heading')).toBe('Agree on done');

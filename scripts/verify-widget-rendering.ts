@@ -456,7 +456,7 @@ async function main() {
     const { widgetFile } = parseWidgetResourceUri(resource.uri);
     resourceBodies.set(`widgets/${widgetFile}`, resourceHtml(widgetFile));
     claudeBodies.set(`widgets/${widgetFile}`, buildClaudeWidgetHtml(
-      readFileSync(resolve(widgetDir, widgetFile), "utf8"), `${testOrigin}/widgets/`, WIDGET_BUILD_VERSION,
+      readFileSync(resolve(widgetDir, widgetFile), "utf8"), `${testOrigin}/widgets/`, WIDGET_BUILD_VERSION, widgetFile,
     ));
     return { widget: resource.name, widgetFile };
   }).filter(
