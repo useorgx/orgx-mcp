@@ -3083,18 +3083,17 @@ export class OrgXMcp extends McpAgent<
   private async projectElsewhere(
     args: Record<string, unknown>, query: string, found: Array<Record<string, unknown>>, userId: string | null
   ): Promise<string | null> {
-    // ChatGPT often opens with no workspace selected; then every one is worth a look.
-    const currentWorkspaceId = this.sessionContext?.workspaceId ?? null;
     if (args.workspace_id || args.initiative_id || args.created_from || args.created_to) return null;
     if (!userId || this.delegationClaims().runId) return null;
-    const list = async (type: string, workspaceId: string | null, signal: AbortSignal) =>
+    // No workspace on these reads: the API then answers with the projects this person owns, wherever they are.
+    const list = async (type: string, words: string | null, signal: AbortSignal) =>
       (await this.fetchEntityCollectionPage({
-        type, userId, workspaceId, limit: 50, fields: ['id', 'title', 'name'], signal,
+        type, userId, query: words, limit: 50, fields: ['id', 'title', 'name', 'workspace_id'], signal,
       })).records;
     return findProjectElsewhere({
-      query, currentWorkspaceId, found,
+      query, found,
       listWorkspaces: (signal) => list('workspace', null, signal),
-      listInitiatives: (workspaceId, signal) => list('initiative', workspaceId, signal),
+      listInitiatives: (words, signal) => list('initiative', words, signal),
     }).catch(() => null);
   }
 

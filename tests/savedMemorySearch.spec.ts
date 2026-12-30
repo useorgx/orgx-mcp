@@ -157,7 +157,7 @@ describe('through the real search handler', () => {
     const other = '66666666-6666-4666-8666-666666666666';
     callOrgxApiJson.mockReset().mockImplementation(async (_env: unknown, path: string) => {
       if (path.includes('type=workspace')) return Response.json({ data: [{ id: other, name: 'Events' }] });
-      if (path.includes(other)) return Response.json({ data: [{ id: 'init-1', title: 'Juniper Hall supper club' }] });
+      if (path.startsWith('/api/entities') && !path.includes('workspace_id=')) return Response.json({ data: [{ id: 'init-1', title: 'Juniper Hall supper club', workspace_id: other }] });
       if (path.startsWith('/api/entities')) return Response.json({ data: [] });
       return Response.json({ ok: true, data: { results: [] } });
     });
