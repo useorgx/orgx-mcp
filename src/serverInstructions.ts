@@ -7,7 +7,7 @@
  * before the tool profile is known, so no sentence may depend on one profile.
  */
 export const ORGX_SERVER_INSTRUCTIONS = [
-  'When a conversation about the person\'s work starts, call orgx_get_workspace_context with projection onboarding, where this connection offers it: its memory holds the facts and rules saved from their other AI apps, so do not ask for what is already there.',
+  'When a conversation about the person\'s work starts, or they ask even a short question about their own business, such as when they ship, call orgx_get_workspace_context with projection onboarding, where this connection offers it: its memory holds the facts and rules saved from their other AI apps, so do not ask for what is already there.',
   'Before acting on an initiative, call orgx_inspect on it: the result carries the brief (goal, decisions in effect, constraints, blockers) that other agents and clients already gathered.',
   'When the person comes back to a project by name or asks where they left off, call orgx_search for the name, then orgx_inspect on the initiative it finds, and answer from its saved notes before reading anything else; when they stop or switch apps, save where things stand in its fields.metadata.notes with orgx_update_work.',
   'When the person says something about their work that should still hold next time, offer once to save it with orgx_update_work type workspace (fields.facts or fields.rules, with stops when a rule forbids something a coding tool could do), and save only what they agree to.',
