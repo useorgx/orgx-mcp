@@ -489,6 +489,12 @@ function logicalResultFromRecord(value: unknown): McpLogicalResult {
     Object.keys(structuredError).length > 0;
   const meta = asRecord(structured.meta);
   const isJsonRpcError = Object.keys(jsonRpcError).length > 0;
+  // orgx_validate_work_receipt answers `valid: false` for a receipt that needs
+  // changes. That is the answer asked for, not a failed call.
+  const isValidationAnswer =
+    structured.valid === false && !hasStructuredError && !isJsonRpcError &&
+    result.isError !== true && result.is_error !== true;
+  if (isValidationAnswer) return { isError: false };
   const isError =
     isJsonRpcError ||
     result.isError === true ||

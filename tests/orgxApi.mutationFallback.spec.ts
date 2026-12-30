@@ -49,4 +49,20 @@ describe('OrgX API fallback for writes', () => {
     await callOrgxApiJson(env, '/api/decisions', { method: 'POST', body: '{}', headers: { 'Idempotency-Key': 'k1' } });
     expect(hosts(fetchMock)).toEqual(['primary.example.test', 'fallback.example.test', 'primary.example.test', 'fallback.example.test']);
   });
+
+  const heldAnswer = () => Response.json({ error: 'Independent review queue is paused', code: 'artifact_eval_queue_paused' }, { status: 503 });
+  const keyed = { method: 'POST', body: '{}', headers: { 'Idempotency-Key': 'k1' } };
+
+  it('keeps the primary\'s coded refusal when the fallback is down too', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(heldAnswer()).mockResolvedValueOnce(new Response('bad gateway', { status: 502 })));
+    await expect(callOrgxApiJson(env, '/api/v1/artifacts/a/independent-review', keyed)).rejects.toMatchObject({
+      message: 'Independent review queue is paused', backendCode: 'artifact_eval_queue_paused', statusCode: 503,
+    });
+  });
+
+  it('still uses a fallback that answers', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(heldAnswer()).mockResolvedValueOnce(Response.json({ ok: true })));
+    const response = await callOrgxApiJson(env, '/api/v1/artifacts/a/independent-review', keyed);
+    await expect(response.json()).resolves.toEqual({ ok: true });
+  });
 });
