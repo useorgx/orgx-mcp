@@ -655,8 +655,15 @@ describe('one public contract per profile', () => {
         expect.soft(text).toMatch(/approve or deny a pending action/i);
         expect.soft(text).toMatch(/resume an agent run/i);
         expect.soft(text).toMatch(/command once/i);
+        expect.soft(text).toMatch(/approving a pending action lets it run.*send email.*merge code.*deploy/i);
+        expect.soft(listed.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, openWorldHint: true });
+        expect.soft(shared.annotations).toMatchObject({ destructiveHint: false, openWorldHint: false });
       }
     }
+    const resume = claude.get('resume_agent_run')!.description;
+    expect.soft(resume).toMatch(/restart.*agent run.*model costs.*send email.*deploy/i);
+    expect.soft(claude.get('orgx_cancel_work')!.description).toMatch(/stops active agent runs.*cannot be resumed/i);
+    expect.soft(claude.get('orgx_save_plan')!.description).toMatch(/overwrite/i);
   }, 30000);
 
   it('claude-directory: keeps all 14 MCP Apps pages and 48 tools without ChatGPT Skybridge aliases', async () => {
