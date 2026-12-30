@@ -10,7 +10,7 @@ Keep the submitted profile aligned with `src/toolProfiles.ts`, the operation reg
 |-------|-------|
 | Server name | OrgX |
 | Fallback name | OrgX Agent Work (use only if review declines `OrgX`; an earlier review flagged `OrgX MCP`) |
-| Tagline | Stop checking everything your AI agents hand you. OrgX checks agent work against what your team accepts and brings you the calls that need you. |
+| Tagline | Stop checking everything your AI agents hand you. OrgX gives Claude, ChatGPT, Codex and Cursor the same goals, decisions and standards, so your organization carries on from one to the next. |
 | Server URL | `https://mcp.useorgx.com/claude` |
 | Transport | Streamable HTTP (primary) · SSE (fallback) |
 | Auth | OAuth 2.0 + PKCE · Dynamic Client Registration |
@@ -67,26 +67,28 @@ the live form wording is authoritative.
 
 ## Description (long-form)
 
-Agents say "done". Then you read all of it, find what's missing, and explain the same thing again next week. OrgX learns what your team accepts, checks agent work against it, and brings you the calls that need you.
+Agents say "done". Then you read all of it, find what's missing, and explain it again to the next one. Claude knows one part of your company, ChatGPT another, Codex a third. The only thing connecting them is you.
+
+OrgX is the organization they share. Your goals, decisions, standards and proof live in one place, so work can move between people, agents, models and tools and still be the same work. Change the AI. Keep the organization.
 
 Key features:
-• Turn a goal into a plan - Claude drafts the workstreams, milestones and tasks with you and saves them. Planning doesn't start any agents.
-• Say what "done" means first - Agree what finished work must show before anyone starts.
-• Put agents on it - See the estimated cost, set a spending limit, then start.
-• Correct it once - Save a correction as a rule, and OrgX checks later agent work against it.
+• One organization, many AIs - Connect Claude, ChatGPT, Claude Code, Codex, Cursor and OpenClaw to one workspace.
+• Pick up where another agent stopped - Start from the goal, what was decided, and what's still open.
+• Teach it once - Save a correction as a rule, and OrgX checks later agent work against it, whichever model did it.
+• Plan and set the finish line - Turn a goal into tasks and agree what "done" means before anyone starts.
+• Choose who does the work - OrgX can run agents on Claude, GPT or lower-cost models, inside a spending limit you set.
 • See the proof, not only the claim - What was delivered, what was checked, and what's missing.
-• Answer only what needs you - Open decisions come with their context. Claude can't approve them for you.
-• Keep one record across tools - Work recorded from Claude, ChatGPT, Claude Code and Codex lands in the same place.
+• Answer what needs you - Open decisions come with their context. Claude can't approve them for you.
 
 Try asking:
-"Plan our onboarding redesign in OrgX. Show me the plan before you save it."
+"Pick up the launch work in OrgX. What did the last agent decide, and what's still open?"
 "What did my agents finish this week, where's the proof, and what needs me?"
 "Remember this in OrgX: never quote a price without linking the pricing page."
-"What would it cost to have an agent do the next task? Don't start it."
+"Plan our onboarding redesign in OrgX. Show me before you save it."
 
-Free for one active project, no card. Your own Claude can work on tasks on any plan. Having OrgX run agents for you needs a paid plan and uses your OrgX budget.
+Free for one active project, no card. Having OrgX run agents needs a paid plan and uses your OrgX budget.
 
-Choose Read to look things up, or Operate to save work and start agents. Only the workspace owner can save rules. Some lookups count toward your usage. OrgX shows work that was recorded there.
+Choose Read to look things up, or Operate to save work and start agents. Some lookups count toward usage. OrgX knows what was recorded there. How much each tool records still differs, and picking up work across some pairs of tools is in beta.
 
 ### Permissions summary
 
@@ -98,12 +100,12 @@ Popular listings with pictures, such as Canva and Amplitude, pair each one with 
 
 | Picture | Prompt | What it should show |
 | --- | --- | --- |
-| 1. The plan | Plan a customer onboarding redesign in OrgX. Show me the plan before you save it. | The plan with its workstreams and tasks |
+| 1. The pick-up | Pick up the duplicate email fix in OrgX. What did the last agent decide, and what’s still open? | The work another tool started, its decision and the open question |
 | 2. The proof | Did the agent really finish the duplicate email fix? Show me the proof. | The receipt, with one requirement not marked |
 | 3. The call | What needs my decision in OrgX? | One decision, its recommendation and what happens next |
 | 4. The brief | What did my agents finish this week, and what's stuck? | Finished work, blockers and the next step |
 
-Pictures 2, 3 and 4 need matching sample records in the workspace. Picture 1 needs Operate; stop before saving. The rest use Read.
+All four need matching sample records in the workspace. For picture 1, record the first half of the work from another tool, such as Codex, so the answer shows a real change of agent. All four use Read.
 
 ## OAuth callback support
 
