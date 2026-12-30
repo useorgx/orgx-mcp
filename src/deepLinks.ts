@@ -216,6 +216,18 @@ export function buildLiveUrl(
 }
 
 /**
+ * The full link for a page path the app itself returned, such as the decision
+ * a person signs. `baseUrl` is ORGX_WEB_URL, so staging links stay on staging.
+ */
+export function buildAppUrl(path: string, baseUrl?: string | null): string {
+  try {
+    return new URL(path, baseUrl || ORGX_APP_BASE_URL).toString();
+  } catch {
+    return new URL(path, ORGX_APP_BASE_URL).toString();
+  }
+}
+
+/**
  * Build a deep link for any OrgX entity
  *
  * @example

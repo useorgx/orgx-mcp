@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T08:00:45.453Z",
-  "sourceHash": "78f1f928092f7667",
+  "generatedAt": "2026-12-30T10:44:08.388Z",
+  "sourceHash": "68a0c9c2994c4ca3",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -19814,7 +19814,7 @@
     {
       "id": "orgx_update_work",
       "title": "Update OrgX Work Content",
-      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every connected app should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, never replaces a fact a person confirmed, and is read back by every other app. Send remove: true with a key to forget one. To bring over what another app remembers, have the person paste it, show them the facts you would keep, then save those with source naming that app. Never save passwords, keys or tokens. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. type setting changes one OrgX setting: id is its key from orgx_get_workspace_context with settings: all, and fields is value plus why. What an agent may not change itself is kept as a suggestion with your why, and a person decides at the returned review_path. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.",
+      "description": "Edit an existing work record OR attach one reviewable output to it. Supply exactly one of fields or artifact with a stable retry key. An attached artifact may be evaluated by model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). fields.rules takes a rule the person gives, or a correction that should hold next time, in their own words, with about for one client or subject; OrgX checks later work against it. A rule with stops blocks nothing until the person signs it at the returned link. fields.facts takes what every connected app should know (keys offer, buyer, proof, voice, or your own); saved as derived, it never replaces a fact the person confirmed. remove: true deletes a rule or fact. To import what another app remembers, have the person paste it, agree what to keep, and name that app in source. Never save passwords, keys or tokens. type quality_bar takes the kind of work as id, listed in orgx_get_workspace_context; edits save an open draft, and a person publishes from the returned review_path. type setting takes its key from orgx_get_workspace_context with settings: all as id, and value plus why as fields; what an agent may not change is kept as a suggestion, and a person decides at the returned review_path. type initiative can take fields.number alone, to name the one number the work should move or add what it reads now, from the person or the named source, never an estimate.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -19903,7 +19903,7 @@
                         },
                         "minItems": 1,
                         "maxItems": 8,
-                        "description": "type task only. The whole list of what finished work must show, as the person confirmed it; it replaces the current list. Refused once the owner has signed the list."
+                        "description": "type task only. What finished work must show, as the person confirmed it. Replaces the whole list; refused once the owner has signed it."
                       }
                     },
                     "additionalProperties": false
@@ -19917,247 +19917,25 @@
                   "patches": {
                     "type": "array",
                     "items": {
-                      "anyOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "part": {
-                              "type": "string",
-                              "const": "criteria"
-                            },
-                            "decide": {
-                              "type": "boolean"
-                            },
-                            "items": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "key": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 120
-                                  },
-                                  "name": {
-                                    "type": "string",
-                                    "maxLength": 120
-                                  },
-                                  "weight": {
-                                    "type": "number",
-                                    "minimum": 0,
-                                    "maximum": 1
-                                  },
-                                  "question": {
-                                    "type": "string",
-                                    "maxLength": 600
-                                  },
-                                  "source": {
-                                    "type": "object",
-                                    "properties": {
-                                      "kind": {
-                                        "type": "string",
-                                        "maxLength": 40
-                                      },
-                                      "label": {
-                                        "type": "string",
-                                        "maxLength": 400
-                                      }
-                                    },
-                                    "required": [
-                                      "kind",
-                                      "label"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "required": [
-                                  "key",
-                                  "name",
-                                  "weight",
-                                  "question",
-                                  "source"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "maxItems": 12
-                            },
-                            "checks": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "properties": {
-                                  "id": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 120
-                                  },
-                                  "label": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 160
-                                  },
-                                  "description": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 600
-                                  },
-                                  "blocking": {
-                                    "type": "boolean"
-                                  },
-                                  "checkerId": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 160
-                                  },
-                                  "checkerVersion": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 40
-                                  },
-                                  "added": {
-                                    "type": "boolean"
-                                  },
-                                  "source": {
-                                    "$ref": "#/properties/fields/anyOf/1/properties/patches/items/anyOf/0/properties/items/items/properties/source"
-                                  }
-                                },
-                                "required": [
-                                  "id",
-                                  "label",
-                                  "description",
-                                  "blocking",
-                                  "checkerId",
-                                  "checkerVersion",
-                                  "added",
-                                  "source"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "maxItems": 20
-                            }
-                          },
-                          "required": [
-                            "part"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "part": {
-                              "type": "string",
-                              "const": "line"
-                            },
-                            "value": {
-                              "type": "number",
-                              "minimum": 30,
-                              "maximum": 100
-                            },
-                            "decide": {
-                              "type": "boolean"
-                            }
-                          },
-                          "required": [
-                            "part"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "part": {
-                              "type": "string",
-                              "const": "references"
-                            },
-                            "pinned": {
-                              "type": "object",
-                              "additionalProperties": {
-                                "type": "boolean"
-                              },
-                              "propertyNames": {
-                                "format": "uuid"
-                              }
-                            },
-                            "decide": {
-                              "type": "boolean"
-                            }
-                          },
-                          "required": [
-                            "part"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "part": {
-                              "type": "string",
-                              "const": "calibration"
-                            },
-                            "choice": {
-                              "type": "string",
-                              "enum": [
-                                "after_publish",
-                                "not_now"
-                              ]
-                            },
-                            "decide": {
-                              "type": "boolean"
-                            }
-                          },
-                          "required": [
-                            "part"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "part": {
-                              "type": "string",
-                              "const": "shipRule"
-                            },
-                            "choice": {
-                              "type": "string",
-                              "enum": [
-                                "approve_every",
-                                "clear_when_trusted"
-                              ]
-                            },
-                            "decide": {
-                              "type": "boolean"
-                            }
-                          },
-                          "required": [
-                            "part"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "part": {
-                              "type": "string",
-                              "const": "reopen"
-                            },
-                            "target": {
-                              "type": "string",
-                              "enum": [
-                                "criteria",
-                                "line",
-                                "references",
-                                "calibration",
-                                "shipRule"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "part",
-                            "target"
-                          ],
-                          "additionalProperties": false
+                      "type": "object",
+                      "properties": {
+                        "part": {
+                          "type": "string",
+                          "enum": [
+                            "criteria",
+                            "line",
+                            "references",
+                            "calibration",
+                            "shipRule",
+                            "reopen"
+                          ]
                         }
-                      ]
+                      },
+                      "required": [
+                        "part"
+                      ],
+                      "additionalProperties": true,
+                      "description": "criteria: items [{key, name, weight 0 to 1, question, source}] and checks [{id, label, description, blocking, checkerId, checkerVersion, added, source}], each source {kind, label}. line: value 30 to 100. references: pinned {id: true}. calibration: choice after_publish or not_now. shipRule: choice approve_every or clear_when_trusted. reopen: target, one of the other parts. decide: true settles a part."
                     },
                     "minItems": 1,
                     "maxItems": 8
@@ -20242,6 +20020,25 @@
                         "remove": {
                           "type": "boolean",
                           "const": true
+                        },
+                        "stops": {
+                          "type": "object",
+                          "properties": {
+                            "files": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "commands": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "additionalProperties": false,
+                          "description": "Only for a rule a coding tool could break. files: repository paths (pricing.json, migrations/**). commands: text they contain, two words or more. Ask which, never guess. Not with about or remove."
                         }
                       },
                       "required": [
@@ -20397,70 +20194,14 @@
                 "properties": {
                   "answer": {
                     "type": "string",
-                    "minLength": 1,
                     "maxLength": 2000
-                  },
-                  "decisions": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "decisionId": {
-                          "type": "string",
-                          "format": "uuid"
-                        },
-                        "question": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 240
-                        },
-                        "recommendation": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 500
-                        },
-                        "impact": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 500
-                        }
-                      },
-                      "required": [
-                        "decisionId",
-                        "question",
-                        "recommendation",
-                        "impact"
-                      ],
-                      "additionalProperties": false
-                    },
-                    "maxItems": 3,
-                    "default": []
-                  },
-                  "checked": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 500
-                    },
-                    "maxItems": 8,
-                    "default": []
-                  },
-                  "notChecked": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 500
-                    },
-                    "maxItems": 8,
-                    "default": []
                   }
                 },
                 "required": [
                   "answer"
                 ],
-                "additionalProperties": false
+                "additionalProperties": true,
+                "description": "What the person reads first: answer, up to 3 decisions [{decisionId, question, recommendation, impact}], and short lists of what was checked and what was not (checked, notChecked)."
               }
             },
             "required": [
@@ -20479,7 +20220,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Required idempotency key for this write. Generate one stable value per intended change (for example \"<client>:<operation>:<uuid>\") and resend the same key with identical input when retrying after a timeout or unknown outcome; OrgX applies the write at most once and replays the original result. Use a new key for a different change; reusing a key with different input is rejected."
+            "description": "One stable key per intended change, such as \"<client>:<operation>:<uuid>\". To retry, resend it with identical input: OrgX applies the write once and replays the result. The same key with different input is rejected."
           },
           "session_id": {
             "type": "string",

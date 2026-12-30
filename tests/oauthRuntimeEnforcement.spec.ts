@@ -1202,4 +1202,21 @@ describe('OAuth scope enforcement through the live MCP registry', () => {
       await closeHarness(harness);
     }
   });
+
+  it('keeps the tool that saves facts and rules no larger than ChatGPT is known to call', async () => {
+    const harness = await createHarness({
+      scope: AUTHORIZATION_PRESETS.operate.scopes.join(' '),
+      profile: 'chatgpt',
+    });
+    try {
+      const tool = (await harness.client.listTools()).tools.find((listed) => listed.name === 'orgx_update_work');
+      // The largest size ChatGPT is known to have called it at. It had grown to
+      // 14,057, near the 14.9 KB at which the hierarchy tool above was dropped.
+      // Describe a new field in fewer words, or see shapeInWords, before raising this.
+      expect(Buffer.byteLength(JSON.stringify(tool), 'utf8')).toBeLessThanOrEqual(11_131);
+      expect(JSON.stringify(tool?.inputSchema)).toMatch(/"facts".*"rules".*"stops"/);
+    } finally {
+      await closeHarness(harness);
+    }
+  });
 });

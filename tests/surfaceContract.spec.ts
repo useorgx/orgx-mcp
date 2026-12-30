@@ -599,6 +599,7 @@ describe('one public contract per profile', () => {
     expect.soft(update).toMatch(/delet\w* (?:prior|previous) readings/i);
     expect.soft(update).toMatch(/delet\w* workspace rules/i);
     expect.soft(update).toMatch(/replace or delete workspace rules and unconfirmed facts.*every app connected/i);
+    expect.soft(update).toMatch(/propose a block on files or commands in connected coding tools.*only after the owner signs.*deleting the rule does not lift it/i);
     expect.soft(update).toMatch(/replace unsigned task acceptance criteria/i);
     expect.soft(update).toMatch(/spending limits.*tool (permissions|access)/i);
     expect.soft(update).toMatch(/evaluation.*cost/i);
@@ -1446,6 +1447,33 @@ describe('explicit operations through the live MCP registry', () => {
       expect(JSON.parse(String(init?.body))).toEqual({ kind_key: 'marketing.content_pack', patches: [{ part: 'line', value: 85 }], workspace_id: WORKSPACE_ID, retry_contract: 'profile_work_update_v1', idempotency_key: 'quality:edit:v1' });
       expect(init?.headers).toEqual({ 'Idempotency-Key': 'quality:edit:v1' });
       expect(actor).toMatchObject({ userId: 'surface-contract-user', allowFallback: false });
+    } finally { apiMocks.callOrgxApiJson.mockReset(); apiMocks.callOrgxApiJson.mockImplementation(original!); await Promise.allSettled([client.close(), worker.server.close()]); }
+  }, 30000);
+
+  it.each(['chatgpt', 'claude-directory'])('on %s a rule that forbids something comes back with one full link to sign, and a list that is too broad with the reason', async (profile) => {
+    const { client, worker } = await connectProfile(profile);
+    const original = apiMocks.callOrgxApiJson.getMockImplementation();
+    const rule = { statement: 'Never drop the customers table.', stops: { commands: ['drop table customers'] } };
+    const save = (stops: unknown) => client.callTool({ name: 'orgx_update_work', arguments: { type: 'workspace', id: WORKSPACE_ID, fields: { rules: [{ ...rule, stops }] }, idempotency_key: 'workspace:rule:v1' } });
+    apiMocks.callOrgxApiJson.mockReset();
+    apiMocks.callOrgxApiJson.mockResolvedValue(Response.json({ data: { workspace: { id: WORKSPACE_ID, name: 'Surface contract workspace', description: null },
+      rules: { saved: [{ key: 'said_1', statement: rule.statement, about: null, block: { status: 'needs_you', stops: rule.stops, approve_path: `/decisions/${INITIATIVE_ID}` } }], removed: [], not_found: [] },
+      retry_contract: 'profile_work_update_v1', idempotency_key: 'workspace:rule:v1', idempotent_replay: false } }));
+    try {
+      const refused = await save({ commands: ['git'] });
+      expect(refused.isError).toBe(true);
+      expect(JSON.stringify(refused.content)).toContain('Too broad. Use at least two words of the command, such as drop table customers. at fields.rules[0].stops.commands[0]');
+      expect(apiMocks.callOrgxApiJson).not.toHaveBeenCalled();
+
+      const result = await save(rule.stops);
+      expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+      const [, path, init] = apiMocks.callOrgxApiJson.mock.calls[0]!;
+      expect(path).toBe('/api/v1/workspaces/profile');
+      expect(JSON.parse(String(init?.body))).toMatchObject({ rules: [rule], workspace_id: WORKSPACE_ID });
+      const { message } = result.structuredContent as { message: string };
+      expect(message).toContain('nothing is stopped until they sign it');
+      expect(message.endsWith(` https://useorgx.test/decisions/${INITIATIVE_ID}`), message).toBe(true);
+      expect(JSON.stringify(result.content)).toContain(`https://useorgx.test/decisions/${INITIATIVE_ID}`);
     } finally { apiMocks.callOrgxApiJson.mockReset(); apiMocks.callOrgxApiJson.mockImplementation(original!); await Promise.allSettled([client.close(), worker.server.close()]); }
   }, 30000);
 

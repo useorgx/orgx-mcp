@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { idempotencyKeySchema } from './idempotencyKeySchema';
+import { shapeInWords } from './shapeInWords';
 
 /** Mirrors the app's canonical ArtifactOutputFrontDoorInputSchema, never its trusted sources. */
 export const outputFrontDoorInputSchema = z.object({
@@ -25,6 +26,12 @@ export const workOutputArtifactSchema = z.object({
   preview_markdown: z.string().max(25_000).optional(),
   output_front_door: outputFrontDoorInputSchema.optional(),
 }).strict();
+
+/** What a client lists. Building the request reads workOutputArtifactSchema, which also tidies and fills in defaults. */
+export const listedWorkOutputArtifactSchema = workOutputArtifactSchema.extend({
+  output_front_door: shapeInWords(outputFrontDoorInputSchema, { answer: z.string().max(2000) },
+    'What the person reads first: answer, up to 3 decisions [{decisionId, question, recommendation, impact}], and short lists of what was checked and what was not (checked, notChecked).').optional(),
+});
 
 /** Compound edits are separate keyed calls so an attachment cannot hide a partial patch. */
 export function validateWorkUpdateSelection(args: Record<string, unknown>): void {

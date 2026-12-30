@@ -15,7 +15,7 @@ import { jsonValueSchema } from './openaiOutputSchemas/shared';
 import { nextTaskSchema } from './nextTask';
 import { initiativeNumberFields, isNumberUpdate, numberStepSchema, outcomeNumberInputSchema, validateNumberUpdate } from './outcomeNumber';
 import { idempotencyKeySchema } from './idempotencyKeySchema';
-import { validateWorkUpdateSelection, workOutputArtifactSchema } from './workOutputAttachment';
+import { validateWorkUpdateSelection, listedWorkOutputArtifactSchema } from './workOutputAttachment';
 import { isProfileWorkType, qualityBarPatchFields, settingFields, workspaceProfileFields, validateProfileWorkUpdate } from './profileWorkUpdate';
 
 /** A public operation is bound to one implementation, never a caller-selected verb. */
@@ -54,6 +54,8 @@ const id = z.string().trim().min(1);
 const workspaceId = z.string().guid().optional().describe('Workspace UUID. Defaults to the authenticated session workspace when unambiguous.');
 /** Every mutating operation requires one; see src/idempotencyKeys.ts. */
 const retryKey = idempotencyKeySchema;
+/** The same key, described in fewer words: ChatGPT once dropped a 14.9 KB tool, and orgx_update_work is the largest one left. */
+const updateRetryKey = idempotencyKeySchema.describe('One stable key per intended change, such as "<client>:<operation>:<uuid>". To retry, resend it with identical input: OrgX applies the write once and replays the result. The same key with different input is rejected.');
 const workType = z.enum(['initiative', 'workstream', 'milestone', 'task']);
 const planSessionId = z.string().trim().regex(/^(?:orgx:\/\/plan_session\/)?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/)
   .describe('Plan session UUID or orgx://plan_session/<uuid> URI.');
@@ -205,7 +207,7 @@ const contentMetadataSchema = z.object({
 /** The task's finish line. The app holds each run and its checks to this list. */
 const updateMetadataSchema = contentMetadataSchema.extend({
   acceptance_criteria: z.array(z.string().trim().min(8).max(240)).min(1).max(8).optional()
-    .describe('type task only. The whole list of what finished work must show, as the person confirmed it; it replaces the current list. Refused once the owner has signed the list.'),
+    .describe('type task only. What finished work must show, as the person confirmed it. Replaces the whole list; refused once the owner has signed it.'),
 });
 
 export const WORK_CONTENT_PATCH_SCHEMA = z.object({
@@ -218,6 +220,22 @@ export const WORK_CONTENT_PATCH_SCHEMA = z.object({
   goal_ids: z.array(z.string().guid()).optional(),
   metadata: updateMetadataSchema.optional(),
 }).strict().refine((value) => Object.values(value).some((field) => field !== undefined), 'A nonempty content patch is required.');
+
+/**
+ * On its own a union refuses with "Invalid input", or blames a key that another
+ * kind of fields lacks. A key a kind does not have rules that kind out, so the
+ * reason comes from the kind the caller meant.
+ */
+const isUnknownKey = (issue: { code?: string; path?: PropertyKey[] }) => issue.code === 'unrecognized_keys' && !issue.path?.length;
+const kindOfFields = <T extends z.ZodType>(kind: T) => kind.check(({ issues }) => {
+  for (const issue of issues) if (isUnknownKey(issue)) Object.assign(issue, { continue: false });
+});
+const updateFieldsSchema = z.union([WORK_CONTENT_PATCH_SCHEMA, qualityBarPatchFields, workspaceProfileFields, initiativeNumberFields, settingFields].map(kindOfFields), {
+  error: ({ errors }) => {
+    const meant = (errors as z.core.$ZodIssue[][]).filter((found) => !found.some(isUnknownKey));
+    return meant.length === 1 ? meant[0]!.map((one) => `${one.message} (${z.core.toDotPath(one.path)})`).join('\n') : undefined;
+  },
+});
 
 const proofArtifactFields = {
   name: z.string().trim().min(1).max(500).optional(),
@@ -453,8 +471,8 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       fixedArgs: { operation: 'create', type: 'task' }, annotations: appendOnly, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
     }),
   operation('orgx_update_work', 'orgx_write', 'Update OrgX Work Content',
-    'Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every connected app should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, never replaces a fact a person confirmed, and is read back by every other app. Send remove: true with a key to forget one. To bring over what another app remembers, have the person paste it, show them the facts you would keep, then save those with source naming that app. Never save passwords, keys or tokens. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. type setting changes one OrgX setting: id is its key from orgx_get_workspace_context with settings: all, and fields is value plus why. What an agent may not change itself is kept as a suggestion with your why, and a person decides at the returned review_path. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.',
-    { type: z.enum([...workType.options, 'workspace', 'quality_bar', 'setting']), id, fields: z.union([WORK_CONTENT_PATCH_SCHEMA, qualityBarPatchFields, workspaceProfileFields, initiativeNumberFields, settingFields]).optional(), artifact: workOutputArtifactSchema.optional(), workspace_id: workspaceId, idempotency_key: retryKey, session_id: id.describe('Optional OrgX conversation-session context.').optional() }, {
+    'Edit an existing work record OR attach one reviewable output to it. Supply exactly one of fields or artifact with a stable retry key. An attached artifact may be evaluated by model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). fields.rules takes a rule the person gives, or a correction that should hold next time, in their own words, with about for one client or subject; OrgX checks later work against it. A rule with stops blocks nothing until the person signs it at the returned link. fields.facts takes what every connected app should know (keys offer, buyer, proof, voice, or your own); saved as derived, it never replaces a fact the person confirmed. remove: true deletes a rule or fact. To import what another app remembers, have the person paste it, agree what to keep, and name that app in source. Never save passwords, keys or tokens. type quality_bar takes the kind of work as id, listed in orgx_get_workspace_context; edits save an open draft, and a person publishes from the returned review_path. type setting takes its key from orgx_get_workspace_context with settings: all as id, and value plus why as fields; what an agent may not change is kept as a suggestion, and a person decides at the returned review_path. type initiative can take fields.number alone, to name the one number the work should move or add what it reads now, from the person or the named source, never an estimate.',
+    { type: z.enum([...workType.options, 'workspace', 'quality_bar', 'setting']), id, fields: updateFieldsSchema.optional(), artifact: listedWorkOutputArtifactSchema.optional(), workspace_id: workspaceId, idempotency_key: updateRetryKey, session_id: id.describe('Optional OrgX conversation-session context.').optional() }, {
       fixedArgs: { operation: 'update' }, annotations: { ...modifiesRecords, openWorldHint: true }, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
       transformArgs: (args) => {
         validateWorkUpdateSelection(args);
