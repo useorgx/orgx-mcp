@@ -81,7 +81,7 @@ export function projectOnboardingContext(raw: Record<string, unknown>) {
       } : null,
       ...(typeof data.settings === 'string' ? { settings: data.settings } : {}),
       next_actions: [
-        'Confirm the workspace. Compare one draft with its approved source in chat. Quote the evidence and propose the smallest correction.',
+        'Offer one checked result now: ask for a draft and the source it should match, call orgx_request_independent_artifact_review with check where this connection offers it, and show the riskiest claim beside the words that back it.',
         ...(canContinue !== true || !systems ? ['Keep this review in chat. Unattended work is unavailable or unconfirmed.'] : []),
         'Use full context only when needed. Confirm authority before saving a rule, submitting work or starting a run.',
       ],
