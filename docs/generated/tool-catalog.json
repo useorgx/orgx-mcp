@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T02:39:18.553Z",
-  "sourceHash": "e9a377e3dd979c09",
+  "generatedAt": "2026-12-30T05:53:02.682Z",
+  "sourceHash": "81eed85c6ac7d203",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -18120,7 +18120,7 @@
     {
       "id": "orgx_read_plan",
       "title": "Read OrgX Plan",
-      "description": "Read a planning draft by session UUID or plan URI. If omitted, read the most recent active plan in the authenticated workspace.",
+      "description": "Read a planning draft by session UUID or plan URI. If omitted, read the most recent active plan in the workspace, or in the default workspace when none is named. When no plan is active, data.status is \"none\" with the next step.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",

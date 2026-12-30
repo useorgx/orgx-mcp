@@ -505,6 +505,7 @@ import {
   V2_ORGX_TOOL_ID_SET,
   getKnownToolContract,
   getKnownToolContracts,
+  inspectNeedsNarrowRead,
   resolveContractToolInvocationSecuritySchemes,
 } from './contractTools';
 import { describeInputShape } from './schemaIntrospection';
@@ -5908,6 +5909,8 @@ export class OrgXMcp extends McpAgent<
     allowedTools?: Set<string> | null
   ): Promise<CallToolResult> {
     args = applyToolArgumentAliases(toolId, args);
+    const contextOmitted = inspectNeedsNarrowRead(toolId, args, this.resolveGrantedOAuthScopes());
+    if (contextOmitted) args = { ...args, hydrate_context: false };
     const resolvedUserId = this.resolveUserId();
     const invocationSecuritySchemes =
       resolveContractToolInvocationSecuritySchemes(
@@ -6219,6 +6222,7 @@ export class OrgXMcp extends McpAgent<
             id: args.id,
             entity,
             context_pack,
+            ...(contextOmitted ? { context_omitted: 'Linked context needs read access to decisions, agents, initiatives and memory, and this connection does not have all four. Reconnect OrgX and allow them to include it.' } : {}),
             ...nextSteps,
             ...(outputs ? { outputs } : {}),
             // One-entity card for the entity-card widget: status, facts, a
@@ -8446,7 +8450,9 @@ export class OrgXMcp extends McpAgent<
         title: tool.title, description: tool.description, inputSchema: this.withClientContext(tool.inputSchema),
         annotations: tool.annotations, _meta: { ...tool._meta, 'mcp/securitySchemes': tool.securitySchemes },
       }, async (args: Record<string, unknown>, extra: unknown) => withTypedRemedy(await (async (): Promise<CallToolResult> => {
-        const schemes = resolveWorkflowInvocationSecuritySchemes(tool.id, args);
+        // executeContractTool narrows the read itself and reports what it left out.
+        const narrowed = inspectNeedsNarrowRead(tool.canonicalToolId, args, this.resolveGrantedOAuthScopes());
+        const schemes = resolveWorkflowInvocationSecuritySchemes(tool.id, narrowed ? { ...args, hydrate_context: false } : args);
         const blocked = auth(tool.id, schemes);
         if (blocked) return blocked;
         const effective = { ...args, ...(args.workspace_id === undefined && this.sessionContext?.workspaceId && 'workspace_id' in tool.inputSchema ? { workspace_id: this.sessionContext.workspaceId } : {}) };
