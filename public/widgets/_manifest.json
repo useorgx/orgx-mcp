@@ -46,6 +46,8 @@
     "shared/panel/panel-tour.js",
     "shared/panel/panel-views.js",
     "shared/panel/panel.css",
+    "shared/saved-memory.css",
+    "shared/saved-memory.js",
     "shared/tokens.css",
     "shared/utils.js",
     "shared/widget-foundation.css",
@@ -511,8 +513,8 @@
     },
     "search-results": {
       "file": "public/widgets/search-results.html",
-      "bytes": 76027,
-      "hash": "ab00ab76d555",
+      "bytes": 79437,
+      "hash": "768a46258939",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/disclosure.css",
@@ -522,6 +524,8 @@
         "shared/kit/ox-tokens.css",
         "shared/mcp-apps-sdk.umd.js",
         "shared/orgx-icons.js",
+        "shared/saved-memory.css",
+        "shared/saved-memory.js",
         "shared/widget-foundation.css",
         "shared/widget-runtime.js",
         "shared/widget-theme.css"
@@ -613,10 +617,12 @@
     },
     "workspace-map": {
       "file": "public/widgets/workspace-map.html",
-      "bytes": 26106,
-      "hash": "0fe468f02752",
+      "bytes": 28234,
+      "hash": "7eef9c047220",
       "primaryRgb": "191,255,0",
       "sharedRefs": [
+        "shared/disclosure.css",
+        "shared/disclosure.js",
         "shared/interaction-kit.css",
         "shared/interaction-kit.js",
         "shared/kit/ox-elements-core.js",
@@ -627,6 +633,8 @@
         "shared/live-store.js",
         "shared/mcp-apps-sdk.umd.js",
         "shared/orgx-icons.js",
+        "shared/saved-memory.css",
+        "shared/saved-memory.js",
         "shared/widget-foundation.css",
         "shared/widget-runtime.js",
         "shared/widget-theme.css"

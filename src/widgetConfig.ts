@@ -388,6 +388,9 @@ export const MCP_APPS_SHARED_COMPONENT_PATHS: ReadonlyArray<string> = [
   'shared/output-front-door.css',
   'shared/disclosure.js',
   'shared/disclosure.css',
+  // Facts and rules a person told their apps (workspace card and search).
+  'shared/saved-memory.js',
+  'shared/saved-memory.css',
   // OpenAI MCP Apps extensions shim (deep link, model context); used by the
   // OrgX panel only. See the file header for its package source.
   'shared/openai-extensions.js',

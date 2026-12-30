@@ -31,7 +31,7 @@ function mount(widget: Widget, toolOutput: unknown) {
   for (const script of window.document.querySelectorAll('script')) {
     const src = script.getAttribute('src');
     if (!src) window.eval(script.textContent!);
-    else if (/^shared\/(widget-runtime|widget-state|agent-identity|orgx-icons|disclosure|expectations)\.js$/.test(src)) {
+    else if (/^shared\/(widget-runtime|widget-state|agent-identity|orgx-icons|disclosure|expectations|saved-memory)\.js$/.test(src)) {
       window.eval(read(src));
     }
   }

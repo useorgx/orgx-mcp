@@ -8,12 +8,16 @@
   <link rel="stylesheet" href="shared/kit/ox-tokens.css" />
   <link rel="stylesheet" href="shared/interaction-kit.css" />
   <link rel="stylesheet" href="shared/widget-foundation.css" />
+  <link rel="stylesheet" href="shared/disclosure.css" />
+  <link rel="stylesheet" href="shared/saved-memory.css" />
   <script src="shared/kit/ox-elements-core.js"></script>
   <script src="shared/kit/ox-elements-footer.js"></script>
   <script src="shared/orgx-icons.js"></script>
   <script src="shared/mcp-apps-sdk.umd.js"></script>
   <script src="shared/widget-runtime.js"></script>
   <script src="shared/interaction-kit.js"></script>
+  <script src="shared/disclosure.js"></script>
+  <script src="shared/saved-memory.js"></script>
   <script src="shared/live-machine.js"></script>
   <script src="shared/live-store.js"></script>
   <script src="shared/live-panel.js"></script>
@@ -120,6 +124,10 @@
       padding: 0 18px 8px;
       list-style: none;
     }
+
+    /* What the person told their apps, on the same left edge as the heading. */
+    .wm-saved { padding: 0 18px 12px; }
+    .wm-hint { margin: 0; padding: 10px 0 2px; border-top: 1px solid var(--ox-border); font-size: 12.5px; line-height: 1.45; color: var(--ox-text-muted); }
 
 
     .wm-surface { border-top: 1px solid var(--ox-border); }
@@ -251,6 +259,7 @@
       .wm-page { padding: 6px; }
       .wm-head { padding: 14px 14px 4px; }
       .wm-list { padding: 0 14px 6px; }
+      .wm-saved { padding: 0 14px 10px; }
       .wm-state { padding: 22px 18px 20px; }
       .wm::after { left: 14px; right: 14px; }
     }
@@ -380,8 +389,8 @@
       return 'This chat can ' + (change ? 'change ' + change + (read ? ' and only read ' + read : '') : 'only read ' + read) + ' of these ' + total + ' places';
     };
 
-    var shell = function (edge, inner, footer) {
-      return '<section class="wm ox-surface" data-edge="' + edge + '" aria-label="OrgX workspace map">' + inner + (footer || '') + '</section>';
+    var shell = function (edge, inner, footer, label) {
+      return '<section class="wm ox-surface" data-edge="' + edge + '" aria-label="' + (label || 'OrgX workspace map') + '">' + inner + (footer || '') + '</section>';
     };
 
     var renderSignedOut = function () {
@@ -423,8 +432,27 @@
         '</div>');
     };
 
+    // The read a chat starts with: what the person told any of their apps, and which one.
+    var renderSaved = function (workspace, saved) {
+      var name = escapeHtml(workspace.name || workspace.title || 'OrgX workspace');
+      var footer = '<ox-footer variant="reads" state="fresh" heading="Read just now" detail="from your OrgX workspace" action-label="Open OrgX ↗"></ox-footer>';
+      if (!saved.rows.length) {
+        return shell('mute', '<div class="wm-state"><span class="wm-kicker">' + name + '</span><h1>Nothing saved here yet.</h1>' +
+          '<p>Tell any connected app a fact or a rule about your work. Every other app connected to this workspace can then read it.</p></div>',
+          footer, 'Shared with every connected app');
+      }
+      var unread = saved.facts + saved.rules - saved.rows.length;
+      return shell('teal', '<div class="wm-head"><span class="wm-kicker">' + name + '</span><h1>Shared with every connected app</h1>' +
+        '<span class="wm-meta">' + escapeHtml(window.OrgXSavedMemory.summary(saved)) + '</span></div>' +
+        '<div class="wm-saved">' + window.OrgXSavedMemory.listHtml(saved.rows, { id: 'workspace-memory', limit: 5 }) +
+        '<p class="wm-hint">' + (unread > 0 ? unread + ' more ' + (unread === 1 ? 'is' : 'are') + ' saved. Ask this chat for the rest. ' : '') +
+        'To change one, tell any connected app.</p></div>', footer, 'Shared with every connected app');
+    };
+
     var renderWorkspaceContext = function (payload) {
       var workspace = payload.workspace;
+      var saved = window.OrgXSavedMemory.fromWorkspace(payload.memory);
+      if (saved) return renderSaved(workspace, saved);
       var initiative = payload.initiative && typeof payload.initiative === 'object' ? payload.initiative : null;
       return shell('teal', '<div class="wm-state"><span class="wm-kicker">OrgX workspace</span><h1>' +
         escapeHtml(workspace.name || workspace.title || workspace.id) + '</h1><p>This is the connected workspace.' +

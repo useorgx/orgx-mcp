@@ -87,6 +87,9 @@ export function prepareSearchResult<T extends SearchResult | null | undefined>(
     ? [...result.content, { type: 'text', text: [recovery.message, recovery.hint,
       recovery.next_call ? `Suggested next call: ${JSON.stringify(recovery.next_call)}` : ''].filter(Boolean).join('\n') }]
     : result.content;
-  return { ...result, content, _meta: { ...result._meta, 'orgx/searchPayload':
-    recovery ? { ...payload, search_guidance: recovery } : payload } } as T;
+  // What the person saved in other words reaches the card here, never the published contract.
+  const alsoSaved = record(record(result._meta?.['orgx/searchPayload'])?.also_saved);
+  return { ...result, content, _meta: { ...result._meta, 'orgx/searchPayload': {
+    ...payload, ...(recovery ? { search_guidance: recovery } : {}), ...(alsoSaved ? { also_saved: alsoSaved } : {}),
+  } } } as T;
 }
