@@ -8,15 +8,16 @@ Keep the submitted profile aligned with `src/toolProfiles.ts`, the operation reg
 
 | Field | Value |
 |-------|-------|
-| Server name | Agent Handoffs and Work Receipts |
-| Tagline | Pick up where agents left off, check their work, and hand off the next task in OrgX. |
+| Server name | OrgX |
+| Fallback name | OrgX Agent Work (use only if review declines `OrgX`; an earlier review flagged `OrgX MCP`) |
+| Tagline | Stop checking everything your AI agents hand you. OrgX gives Claude, ChatGPT, Codex and Cursor the same goals, decisions and standards, so your organization carries on from one to the next. |
 | Server URL | `https://mcp.useorgx.com/claude` |
 | Transport | Streamable HTTP (primary) · SSE (fallback) |
 | Auth | OAuth 2.0 + PKCE · Dynamic Client Registration |
 | Permanent slug | `agent-handoffs-and-work-receipts` |
-| Categories (1–5) | `Productivity` (add another current portal category only if its exact label applies) |
+| Categories (1–5) | `Tickets & tasks` · `Notes & memory` · `Department: Engineering` · `Department: Product` (labels seen on live listings; use the portal’s own spelling) |
 | Company website | <https://useorgx.com> |
-| Documentation | <https://github.com/useorgx/orgx-mcp#readme> |
+| Documentation | <https://docs.useorgx.com/docs/api/mcp-protocol> |
 | Support URL | <https://useorgx.com/support> |
 | Primary review contact | reviewers@useorgx.com |
 | Directory surface | 48 captured tools: 41 model-visible operations and seven app-only widget operations; 40 core workflows plus one plan-edit journal operation; separate reads, writes, and execution controls |
@@ -25,7 +26,7 @@ Keep the submitted profile aligned with `src/toolProfiles.ts`, the operation reg
 | HTTPS Origin validation | Yes — every present MCP transport `Origin` is exact-allowlisted before auth/dispatch; invalid origins return `403`; no-`Origin` CLI traffic remains supported |
 | Publisher | [Knodible, Inc.](https://useorgx.com/about/brand-facts), operator of OrgX |
 | Support email | reviewers@useorgx.com |
-| Privacy policy | <https://github.com/useorgx/orgx-mcp/blob/main/docs/privacy-policy.md> |
+| Privacy policy | <https://useorgx.com/privacy> |
 | Security docs | <https://github.com/useorgx/orgx-mcp/blob/main/docs/security-data-handling.md> |
 | Allowed owned link origins | `https://useorgx.com` · `https://mcp.useorgx.com` |
 
@@ -66,29 +67,45 @@ the live form wording is authoritative.
 
 ## Description (long-form)
 
-When an agent marks a task done, ask Claude, “What did it deliver, and what still needs my review?” OrgX connects the answer to the original task, the decisions behind it, and the evidence the agent submitted.
+Agents say "done". Then you read all of it, find what's missing, and explain it again to the next one. Claude knows one part of your company, ChatGPT another, Codex a third. The only thing connecting them is you.
 
-Catch up on a project. See what changed since yesterday, who owns each blocker, and which decisions are holding up the next step.
+OrgX is the organization they share. Your goals, decisions, standards and proof live in one place, so work can move between people, agents, models and tools and still be the same work. Change the AI. Keep the organization.
 
-Review the work. Open a work receipt to find the deliverable, see which checks ran, and spot missing evidence. See what’s been accepted and what’s still waiting for review.
+Key features:
+• One organization, many AIs - Connect Claude, ChatGPT, Claude Code, Codex, Cursor and OpenClaw to one workspace.
+• Pick up where another agent stopped - Start from the goal, what was decided, and what's still open.
+• Teach it once - Save a correction as a rule, and OrgX checks later agent work against it, whichever model did it.
+• Plan and set the finish line - Turn a goal into tasks and agree what "done" means before anyone starts.
+• Choose who does the work - OrgX can run agents on Claude, GPT or lower-cost models, inside a spending limit you set.
+• See the proof, not only the claim - What was delivered, what was checked, and what's missing.
+• Answer what needs you - Open decisions come with their context. Claude can't approve them for you.
 
-Hand off the next task. With Operate access, create a task, estimate the cost of agent work, and pass along the decisions and evidence the next agent needs.
+Try asking:
+"Take our onboarding redesign from goal to done in OrgX. Plan it, agree the finish line with me, then price the work."
+"Run my day in OrgX: what finished, what's stuck, what needs me, and which tasks agents could start next."
+"Pick up the launch work in OrgX where the last agent stopped. Do the next task and save the proof."
+"Check this week's finished work in OrgX against what we agreed. Turn my corrections into rules."
 
-Connect an OrgX workspace with OAuth. Read lets you inspect work. Operate can change records and start paid agent work under your workspace budget. Approvals stay with people in OrgX. Four lookup tools count toward usage without changing work records.
+Free for one active project, no card. Agent runs use your OrgX budget, including any free credit.
+
+Choose Read to look things up, or Operate to save work and start agents. Some lookups count toward usage. OrgX knows what was recorded there. How much each tool records still differs, and picking up work across some pairs of tools is in beta.
 
 ### Permissions summary
 
 Read projects, tasks, decisions, agent status, and work receipts you can access in OrgX. Operate also lets you change work, attach evidence, and start paid agent tasks. Approvals stay in OrgX.
 
-## Use-case prompts
+## Use-case prompts and pictures
 
-| Task | Prompt |
-| --- | --- |
-| Catch up on a project | What changed in my active OrgX projects since yesterday? Show the top three blockers, who owns each one, and the next decision needed. |
-| Review an agent’s work | Open the latest OrgX work receipt awaiting review. What did the agent deliver, which checks are recorded, and what evidence is missing? |
-| Prepare a handoff | Draft a handoff for my most recent active project in OrgX. Include the last decision, links to the work, and the next task. Don’t assign or start anything. |
+Popular listings with pictures, such as Canva and Amplitude, pair each one with a short prompt. Use these four, in this order, in the reviewer workspace.
 
-The examples use Read access. The second needs a workspace with at least one receipt awaiting review.
+| Picture | Prompt | What it should show |
+| --- | --- | --- |
+| 1. The whole job | Take our onboarding redesign from goal to done in OrgX. Plan it, agree the finish line with me, then price the work. | A short plan, what done means for each task, and an estimated cost |
+| 2. The day | Run my day in OrgX: what finished, what's stuck, what needs me, and which tasks agents could start next. | Finished work, one blocker, one decision and suggested tasks |
+| 3. The pick-up | Pick up the launch work in OrgX where the last agent stopped. Do the next task and save the proof. | The work another tool started, its decision, and the next task finished with proof |
+| 4. The check | Check this week's finished work in OrgX against what we agreed. Turn my corrections into rules. | Finished work beside its agreed requirements, with one not met |
+
+Each prompt uses several parts of OrgX in one request, so people see what it can do beyond a lookup. All four need matching sample records in the workspace. For picture 3, record the first half of the work from another tool, such as Codex, so the answer shows a real change of agent. Prompts 1, 3 and 4 need Operate to save anything. Prompt 2 uses Read. Start no agents while capturing.
 
 ## OAuth callback support
 

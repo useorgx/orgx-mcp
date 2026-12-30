@@ -42,7 +42,8 @@ export const CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS: Readonly<Record<string, string>
 
 // The directory shows the description before it shows argument help. Keep the
 // consequences of a run visible even when the caller never opens the effects schema.
-const runEffects = 'Runs can incur model costs. Within their permissions, agents can edit CRM records, documents, issues and calendars, operate a computer, sync or push code, run CI and open pull requests. Human approval is required to send email or messages, schedule campaigns, merge code, deploy software or publish packages.';
+const approvedEffects = 'send email or messages, schedule campaigns, merge code, deploy software or publish packages';
+const runEffects = `Runs can incur model costs. Within their permissions, agents can edit CRM records, documents, issues and calendars, operate a computer, sync or push code, run CI and open pull requests. With human approval, given for one action or in advance, they can also ${approvedEffects}.`;
 
 // Annotate a copy. The underlying validation and other clients’ schemas stay intact.
 const directoryEffects = dispatchEffectsSchema.extend({
@@ -59,8 +60,25 @@ export function directoryInputSchema(name: string, shape: unknown): unknown {
   return shape;
 }
 
+/** One click here can let a send, merge or deploy run, so the hints say so too. */
+export function directoryAnnotations(name: string): Record<string, boolean> {
+  return name === 'orgx_widget_decide' ? { destructiveHint: true, openWorldHint: true } : {};
+}
+
+// Both review widgets use the same draft approval and rework lifecycles.
+const approvalEffect = 'Approving a draft can complete the linked task and start the next eligible agent task.';
+const reworkEffect = 'Requesting changes can reopen the task and dispatch an agent to rework the draft.';
+
 // Current workflow contracts can share IDs with legacy adapters.
 const currentDescriptions: Readonly<Record<string, string>> = {
+  resume_agent_run: `Restart a paused or automatically closed agent run after a person clicks Resume in the widget. The agent continues its work from there. ${runEffects}`,
+  orgx_widget_receipt_call: 'Record whether work was done, partly done, not done or blocked after a person clicks in the widget. The new answer replaces the earlier one for that receipt and overrides the agent’s own report. OrgX uses it to learn what done means..',
+  orgx_pause_work: 'Pause an initiative, workstream, milestone or task and everything under it. This stops active agent runs. It does not mark work complete.',
+  orgx_cancel_work: 'Cancel an initiative, workstream, milestone or task and everything under it. This stops active agent runs, and a cancelled run cannot be resumed. It does not mark work complete.',
+  orgx_save_plan: 'Overwrite the saved plan draft with the full markdown supplied, only if the expected revision is current. An optional edit summary can be recorded. This does not complete planning or start work.',
+  orgx_widget_approve_artifact: `Record approval only after a person clicks Approve in the widget. Requires a private token for the displayed artifact version. ${approvalEffect} ${runEffects}`,
+  orgx_widget_request_artifact_changes: `Record feedback after a person clicks Request changes in the widget. Requires a note and a private token for the displayed artifact version. ${reworkEffect} ${runEffects}`,
+  orgx_widget_decide: `Settle one pending item after a person clicks in the widget. A private token binds the choice to that item. The choice can apply a proposed objective edit, approve or deny a pending action, authorize the reviewed command once, resume an agent run or link a session to an initiative. Approving a pending action lets it run, which can ${approvedEffects}. Answers and feedback can propose rules or quality criteria. ${approvalEffect} ${reworkEffect} ${runEffects}`,
   orgx_search: 'Search authorized OrgX records by text, type, status, workspace, initiative or creation date. Typed searches support pagination. Mixed relevance searches cover a bounded memory window and record metered MCP allowance usage without changing work records.',
   orgx_inspect: CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS.orgx_inspect,
   orgx_update_work: 'Update fields or attach one artifact using a stable retry key. Updates can replace unsigned task acceptance criteria or overwrite an initiative metric. Setting fields.number.replace to true deletes previous readings. Owners can edit workspace details and add, replace or delete workspace rules and unconfirmed facts, which every app connected to the workspace can read. Confirmed facts are preserved. Settings can lower spending limits or restrict tool access. Higher limits or broader access require human review. Quality bar edits stay in draft. Artifact evaluation can incur model costs. This does not approve or complete work.',
@@ -79,5 +97,5 @@ const currentDescriptions: Readonly<Record<string, string>> = {
 export function directoryDescription(name: string, description: string, workflow: boolean, current: boolean): string {
   const override = current ? currentDescriptions[name] : undefined;
   const fallback = workflow ? description : CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS[name];
-  return (override ?? fallback ?? description).split(/(?:Also known as:|USE WHEN:|NEXT:|DO NOT USE:)/i)[0].trim();
+  return (override ?? fallback ?? description).replace(' Start setup here.', '').split(/(?:Also known as:|USE WHEN:|NEXT:|DO NOT USE:)/i)[0].trim();
 }
