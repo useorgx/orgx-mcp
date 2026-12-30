@@ -86,7 +86,7 @@ Try asking:
 "Pick up the launch work in OrgX where the last agent stopped. Do the next task and save the proof."
 "Check this week's finished work in OrgX against what we agreed. Turn my corrections into rules."
 
-Free for one active project, no card. Having OrgX run agents needs a paid plan and uses your OrgX budget.
+Free for one active project, no card. Agent runs use your OrgX budget, including any free credit.
 
 Choose Read to look things up, or Operate to save work and start agents. Some lookups count toward usage. OrgX knows what was recorded there. How much each tool records still differs, and picking up work across some pairs of tools is in beta.
 
