@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T02:39:18.553Z",
-  "sourceHash": "e9a377e3dd979c09",
+  "generatedAt": "2026-12-30T03:49:39.009Z",
+  "sourceHash": "ecb5c5a4d188ff22",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -679,6 +679,18 @@
               "local"
             ],
             "description": "Optional provider preference. Use auto unless the user requests a specific provider or the budget/capability comparison has selected one."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode and deepseek_harness run either, or an OpenRouter model on the person's own OpenRouter key. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "deadline": {
             "type": "string",
@@ -4824,6 +4836,18 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode and deepseek_harness run either, or an OpenRouter model on the person's own OpenRouter key. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+          },
           "autonomous": {
             "type": "boolean",
             "const": true,
@@ -6650,6 +6674,18 @@
               "local"
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode and deepseek_harness run either, or an OpenRouter model on the person's own OpenRouter key. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "autonomous": {
             "type": "boolean",
@@ -15559,6 +15595,18 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode and deepseek_harness run either, or an OpenRouter model on the person's own OpenRouter key. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -17365,6 +17413,18 @@
               "local"
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode and deepseek_harness run either, or an OpenRouter model on the person's own OpenRouter key. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "deadline": {
             "type": "string",
@@ -19238,6 +19298,18 @@
               "local"
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode and deepseek_harness run either, or an OpenRouter model on the person's own OpenRouter key. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "deadline": {
             "type": "string",
