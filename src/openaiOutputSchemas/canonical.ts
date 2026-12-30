@@ -164,6 +164,7 @@ export const CANONICAL_OUTPUT_SCHEMAS = {
       id: z.string().optional(),
       entity: resourceSchema.optional(),
       context_pack: contextPackSchema.nullable().optional(),
+      context_omitted: z.string().optional(),
       next_task: nextTaskSchema.optional(),
       number: numberStepSchema.optional(),
       outputs: z
