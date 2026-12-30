@@ -6,7 +6,7 @@ import {
 import { toJsonSchemaCompat } from '@modelcontextprotocol/sdk/server/zod-json-schema-compat.js';
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
-import { directoryDescription } from './claudeDirectoryToolMetadata';
+import { directoryDescription, directoryInputSchema } from './claudeDirectoryToolMetadata';
 import { CLAUDE_DIRECTORY_ADAPTER_IDS } from './claudeDirectoryTools';
 import { getToolOutputSchema } from './openaiOutputSchemas';
 import { sanitizeToolResultGuidance } from './toolGuidance';
@@ -175,9 +175,11 @@ export function installToolResultGuidanceWrapper(
     const registeredSchema = (legacyDirectoryContracts || profile === 'claude-directory-legacy') && CLAUDE_DIRECTORY_ADAPTER_IDS.includes(name)
       ? undefined : getToolOutputSchema(name);
     // One visibility rule for every registration path (src/toolVisibility.ts).
+    const currentDirectory = includeDirectoryMetadata && profile === 'claude-directory' && !legacyDirectoryContracts;
+    const inputSchema = currentDirectory ? directoryInputSchema(name, config.inputSchema) : config.inputSchema;
     const normalizedInputSchema =
-      config.inputSchema !== undefined
-        ? normalizeSchemaCached(config.inputSchema) ?? config.inputSchema
+      inputSchema !== undefined
+        ? normalizeSchemaCached(inputSchema) ?? inputSchema
         : undefined;
     const rawOutputSchema =
       registeredSchema && config.outputSchema === undefined
@@ -192,8 +194,7 @@ export function installToolResultGuidanceWrapper(
       ...(normalizedInputSchema !== undefined ? { inputSchema: normalizedInputSchema } : {}),
       ...(normalizedOutputSchema !== undefined ? { outputSchema: normalizedOutputSchema } : {}),
       ...(includeDirectoryMetadata && typeof config.description === 'string'
-        ? { description: directoryDescription(name, config.description, Boolean(getWorkflowToolContract(name)),
-            profile === 'claude-directory' && !legacyDirectoryContracts) }
+        ? { description: directoryDescription(name, config.description, Boolean(getWorkflowToolContract(name)), currentDirectory) }
         : {}),
       ...(includeDirectoryMetadata && typeof config.title === 'string' && config.title.trim()
         ? { annotations: { title: config.title, ...(config.annotations as Record<string, unknown> | undefined) } }
