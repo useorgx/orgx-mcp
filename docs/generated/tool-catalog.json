@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T06:44:56.850Z",
-  "sourceHash": "1c368f78ff1c3351",
+  "generatedAt": "2026-12-30T08:33:35.126Z",
+  "sourceHash": "68a0c9c2994c4ca3",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -679,6 +679,22 @@
               "local"
             ],
             "description": "Optional provider preference. Use auto unless the user requests a specific provider or the budget/capability comparison has selected one."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "deadline": {
             "type": "string",
@@ -4824,6 +4840,22 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+          },
           "autonomous": {
             "type": "boolean",
             "const": true,
@@ -6650,6 +6682,22 @@
               "local"
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "autonomous": {
             "type": "boolean",
@@ -14047,7 +14095,8 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
+        "claude-directory",
+        "claude-code"
       ]
     },
     {
@@ -14219,7 +14268,8 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
+        "claude-directory",
+        "claude-code"
       ]
     },
     {
@@ -15559,6 +15609,22 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -16214,7 +16280,8 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
+        "claude-directory",
+        "claude-code"
       ]
     },
     {
@@ -16780,7 +16847,8 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
+        "claude-directory",
+        "claude-code"
       ]
     },
     {
@@ -17365,6 +17433,22 @@
               "local"
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "deadline": {
             "type": "string",
@@ -19239,6 +19323,22 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -19379,8 +19479,101 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
-      ]
+        "claude-directory",
+        "claude-code"
+      ],
+      "profileContracts": {
+        "claude-code": {
+          "title": "Start OrgX Agent Task",
+          "description": "Dispatch one existing OrgX task under budget, deadline, acceptance, eligibility, and permission policy. Can incur model costs and act on connected services within the declared effect constraints.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Existing task UUID to dispatch."
+              },
+              "workspace_id": {
+                "type": "string",
+                "description": "Workspace UUID. Defaults to the authenticated session workspace when unambiguous."
+              },
+              "idempotency_key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Required idempotency key for this write. Generate one stable value per intended change (for example \"<client>:<operation>:<uuid>\") and resend the same key with identical input when retrying after a timeout or unknown outcome; OrgX applies the write at most once and replays the original result. Use a new key for a different change; reusing a key with different input is rejected."
+              },
+              "max_cost_usd": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Positive USD spending limit the user confirmed for this task."
+              },
+              "effects": {
+                "type": "object",
+                "properties": {
+                  "allowed": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "email.send",
+                        "message.send",
+                        "crm.write",
+                        "campaign.schedule",
+                        "document.write",
+                        "issue.write",
+                        "calendar.write",
+                        "computer.use",
+                        "repo.sync",
+                        "ci.trigger",
+                        "repo.push",
+                        "pull_request.create",
+                        "merge",
+                        "deploy",
+                        "package.publish"
+                      ]
+                    },
+                    "description": "External actions the user agreed to by name. Send [] if none. Workspace permissions and required approvals still apply."
+                  },
+                  "approval_required": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/properties/effects/properties/allowed/items"
+                    },
+                    "description": "Additional actions that must wait for a person to approve them."
+                  }
+                },
+                "required": [
+                  "allowed"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "task_id",
+              "idempotency_key",
+              "max_cost_usd",
+              "effects"
+            ],
+            "additionalProperties": false,
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "openWorldHint": true
+          },
+          "securitySchemes": [
+            {
+              "type": "oauth2",
+              "scopes": [
+                "agents:write"
+              ]
+            }
+          ]
+        }
+      }
     },
     {
       "id": "orgx_start_plan",
@@ -20363,7 +20556,8 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
+        "claude-directory",
+        "claude-code"
       ]
     },
     {

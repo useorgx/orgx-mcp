@@ -419,6 +419,10 @@ exports[`tool discovery snapshot > per-profile snapshots > profile "chatgpt" exp
 
 exports[`tool discovery snapshot > per-profile snapshots > profile "claude-code" exposes a locked tool set > profile-claude-code-tool-ids 1`] = `
 [
+  "orgx_capture_decision",
+  "orgx_check_execution_readiness",
+  "orgx_create_initiative_hierarchy",
+  "orgx_estimate_agent_task",
   "orgx_get_agent_status",
   "orgx_get_initiative_progress",
   "orgx_get_next_actions",
@@ -426,7 +430,9 @@ exports[`tool discovery snapshot > per-profile snapshots > profile "claude-code"
   "orgx_get_operator_brief",
   "orgx_inspect",
   "orgx_search",
+  "orgx_start_agent_task",
   "orgx_update_work",
+  "orgx_validate_initiative_plan",
 ]
 `;
 

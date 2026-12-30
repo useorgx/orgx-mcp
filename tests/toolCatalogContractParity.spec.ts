@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { toListedJsonSchema } from '../src/listedToolJsonSchema';
+import { claudeCodeStartInput } from '../src/claudeCodeStart';
 
 import {
   CONTRACT_TOOL_DEFINITIONS,
@@ -114,6 +115,14 @@ describe('generated tool catalog contract parity', () => {
       }
     }
     expect(catalog.tools.find((tool) => tool.id === 'orgx_open_artifact_review')?.profiles).toContain('chatgpt');
+  });
+
+  it('documents the stricter task start contract only for Claude Code', () => {
+    const start = WORKFLOW_TOOL_ADAPTERS.find(tool => tool.id === 'orgx_start_agent_task')!;
+    const entry = catalog.tools.find(tool => tool.id === start.id)!;
+    expect(entry.profileContracts?.['claude-code'].inputSchema)
+      .toEqual(toListedJsonSchema(claudeCodeStartInput(start.inputSchema), 'input'));
+    expect(entry.inputSchema?.properties).toHaveProperty('autonomous');
   });
 
   it('retains the actual legacy-directory schema when a current operation reuses its ID', () => {

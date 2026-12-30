@@ -2431,6 +2431,9 @@ async function handleConsentCallback(
       props: {
         userId: identity.userId,
         ...(identity.orgxUserId ? { orgxUserId: identity.orgxUserId } : {}),
+        // Only an interactive consent issues this marker. Existing grants and
+        // refreshes keep their original Claude Code catalog. This grants no scopes.
+        claudeCodeWorkflows: true,
         scope: scope.join(' '),
         email: identity.userEmail,
         ...(oauthReqInfo.pairingAttemptId ? { pairingAttemptId: oauthReqInfo.pairingAttemptId } : {}),

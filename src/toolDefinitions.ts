@@ -20,7 +20,7 @@ import {
   MISSION_CONTROL_NODE_TYPES,
 } from './shared/entity';
 import { CONFIGURE_ORG_POLICY_TYPES } from './configureOrgPolicy';
-import { BOUNDED_TEXT_PROFILE_SHAPE, DISPATCH_CONTRACT_SHAPE } from './dispatchContract';
+import { BOUNDED_TEXT_PROFILE_SHAPE, codingHarnessSchema, DISPATCH_CONTRACT_SHAPE } from './dispatchContract';
 import { autonomousSpawnSchema } from './autonomousDispatch';
 import {
   compatibilityAliasDescription,
@@ -925,6 +925,7 @@ export const CHATGPT_TOOL_DEFINITIONS = [
         .describe(
           'Optional provider preference. Use auto unless the user requests a specific provider or the budget/capability comparison has selected one.'
         ),
+      harness: codingHarnessSchema,
       // Shared dispatch contract — see src/dispatchContract.ts. Replaces this
       // tool's own budget_mode/max_cost_usd/deadline/expected_artifacts so the
       // legacy verb and orgx_spawn accept exactly the same thing.

@@ -207,6 +207,17 @@ export const INFORMATIONAL_SURFACE = [
   'orgx_get_operation_status',
 ] as const;
 
+// Existing grants retain the original plugin catalog, even after a reconnect.
+export const CLAUDE_CODE_BASE_TOOLS = [...INFORMATIONAL_SURFACE, 'orgx_update_work'] as const;
+export const CLAUDE_CODE_WORKFLOW_TOOLS = [
+  'orgx_validate_initiative_plan',
+  'orgx_create_initiative_hierarchy',
+  'orgx_capture_decision',
+  'orgx_check_execution_readiness',
+  'orgx_estimate_agent_task',
+  'orgx_start_agent_task',
+] as const;
+
 /**
  * Anthropic directory workflows. Read and write branches of canonical routers
  * are exposed through operation-specific adapters. Compatibility aliases and
@@ -360,8 +371,8 @@ export const TOOL_PROFILES: Record<string, ToolProfile> = {
     tools: [...CLAUDE_PLUGIN_SURFACE],
   },
   'claude-code': {
-    description: 'Claude Code native OAuth: the seven informational operations plus explicit user-invoked content updates and reviewable output attachment. No automatic local capture or lifecycle actions.',
-    tools: [...INFORMATIONAL_SURFACE, 'orgx_update_work'],
+    description: 'Claude Code native OAuth: read and update work, attach proof and, after fresh consent, plan projects, save decisions, estimate costs and start budgeted tasks. Access depends on granted scopes.',
+    tools: [...CLAUDE_CODE_BASE_TOOLS, ...CLAUDE_CODE_WORKFLOW_TOOLS],
   },
   'claude-code-legacy': {
     description: 'Compatibility for the seven-tool informational Claude Code package. Preserves its declared permissions and response contracts without adding reporting or widget actions.',

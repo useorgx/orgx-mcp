@@ -8,6 +8,7 @@ const state = {
 const shell = document.getElementById('shell');
 const resourceList = document.getElementById('resource-list');
 const configureError = document.getElementById('configure-error');
+const AGENT_BUDGET_NOTICE = 'This client can start agents that spend your OrgX budget.';
 const CONSENT_REQUEST_TIMEOUT_MS = 15_000;
 const viewedStages = new Set();
 
@@ -238,7 +239,11 @@ function renderResources() {
           <div class="resource-line">
             <button class="resource-summary" type="button" aria-expanded="false">
               <span class="chevron" aria-hidden="true">›</span>
-              <span class="resource-title"><strong>${escapeHtml(resource.label)}</strong><span>${escapeHtml(resource.summary)}</span></span>
+              <span class="resource-title">
+                <strong>${escapeHtml(resource.label)}</strong>
+                <span>${escapeHtml(resource.summary)}</span>
+                ${value === 'write' && resource.write === 'agents:write' ? `<span class="budget-notice">${AGENT_BUDGET_NOTICE}</span>` : ''}
+              </span>
             </button>
             <div class="level-control" role="group" aria-label="${escapeHtml(resource.label)} access">
               ${levels.map((level) => `<button class="level-button" type="button" data-level="${level}" aria-pressed="${String(value === level)}">${level === 'none' ? 'None' : level === 'read' ? 'Read' : 'Operate'}</button>`).join('')}
@@ -316,6 +321,7 @@ function renderReview() {
   // A new workspace has nothing to read, so the request that works first is
   // a plan. Planning creates work, which needs Operate access to initiatives.
   const canPlan = scopes.includes('initiatives:write');
+  const canStartAgents = scopes.includes('agents:write');
   const couldPlan = !canPlan && state.requested.has('initiatives:write');
   document.getElementById('first-request').hidden = !readable && !canPlan;
   document.getElementById('first-request-text').textContent = canPlan
@@ -326,14 +332,16 @@ function renderReview() {
   const firstRequestNote = document.getElementById('first-request-note');
   firstRequestNote.hidden = !couldPlan;
   firstRequestNote.textContent = couldPlan
-    ? 'With Read access this client can look at work but cannot plan or start it. To have it plan work for you, choose Edit and set Initiatives to Operate.'
+    ? canStartAgents
+      ? 'To let this client save a plan, choose Edit and set Initiatives to Operate.'
+      : 'With Read access this client can look at work but cannot plan or start it. To have it plan work for you, choose Edit and set Initiatives to Operate.'
     : '';
   document.getElementById('first-request-status').textContent = '';
   const writes = selected.filter((resource) => state.selected[resource.id] === 'write');
   const risk = document.getElementById('risk-note');
   risk.hidden = writes.length === 0;
   risk.innerHTML = writes.length
-    ? `<strong>Ongoing operate access:</strong> ${escapeHtml(state.client.name)} can change ${escapeHtml(writes.map((resource) => resource.label.toLowerCase()).join(', '))} while this grant remains active. OrgX will continue to record durable state and proof boundaries.`
+    ? `<strong>Ongoing operate access:</strong> ${escapeHtml(state.client.name)} can change ${escapeHtml(writes.map((resource) => resource.label.toLowerCase()).join(', '))} while this grant remains active. ${canStartAgents ? `<strong>${AGENT_BUDGET_NOTICE}</strong>` : 'OrgX will continue to record durable state and proof boundaries.'}`
     : '';
 }
 function showStage(stage) {

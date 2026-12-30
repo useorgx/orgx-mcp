@@ -68,6 +68,7 @@ import { isModelVisibleToolMeta, withConsistentToolVisibility } from './toolVisi
 import { applyToolArgumentAliases } from './toolArgumentAliases';
 import { isWidgetOnlyTool } from './widgetToolContract';
 import { WORKFLOW_TOOL_ADAPTERS, EXTENDED_WORKFLOW_TOOL_ADAPTERS, getWorkflowToolContract, resolveWorkflowInvocationSecuritySchemes, type WorkflowToolAdapter } from './workflowTools';
+import { claudeCodeStartInput } from './claudeCodeStart';
 import { RECEIPT_OPERATION_TOOLS, executeReceiptOperation } from './receiptOperationTools';
 import { SUBMITTED_INFORMATIONAL_TOOL_EXECUTIONS } from './submittedInformationalTools';
 import { WIDGET_OPERATION_TOOLS } from './widgetOperations';
@@ -100,7 +101,7 @@ import {
   buildCompletionProofMetadata,
   executeCompleteWithProofFlow,
 } from './completeWithProof';
-import { resolveToolProfile, resolveProfileToolSet } from './toolProfiles';
+import { CLAUDE_CODE_BASE_TOOLS, resolveToolProfile, resolveProfileToolSet } from './toolProfiles';
 import { buildMcpCompatibilityMetadata } from './mcpCompatibility';
 import { SESSION_TOOL_CONTRACT_KEY, McpSessionProfileConflictError, selectSessionToolContract, assertMcpSessionIdentity, assertMcpSessionGrant, type SessionToolContract, type SessionAuthenticatedGrant } from './sessionToolContract';
 import {
@@ -654,6 +655,7 @@ interface Env
 
 interface OrgXMcpProps extends Record<string, unknown> {
   userId?: string;
+  claudeCodeWorkflows?: boolean;
   // Internal Supabase user UUID resolved at MCP login. Optional — see SessionAuth.
   orgxUserId?: string;
   pairingAttemptId?: string;
@@ -8447,8 +8449,11 @@ export class OrgXMcp extends McpAgent<
     for (const tool of [...WORKFLOW_TOOL_ADAPTERS, ...EXTENDED_WORKFLOW_TOOL_ADAPTERS]) {
       if (!allowed(tool.id)) continue;
       if (this.usesLegacyDirectoryContracts() && getClaudeDirectoryToolContract(tool.id)) continue;
+      const shape = this.withClientContext(tool.inputSchema);
+      const boundedStart = this.props?.profile === 'claude-code' && tool.id === 'orgx_start_agent_task'
+        ? claudeCodeStartInput(shape) : null;
       this.server.registerTool(tool.id, {
-        title: tool.title, description: tool.description, inputSchema: this.withClientContext(tool.inputSchema),
+        title: tool.title, description: tool.description, inputSchema: boundedStart ?? shape,
         annotations: tool.annotations, _meta: { ...tool._meta, 'mcp/securitySchemes': tool.securitySchemes },
       }, async (args: Record<string, unknown>, extra: unknown) => withTypedRemedy(await (async (): Promise<CallToolResult> => {
         // executeContractTool narrows the read itself and reports what it left out.
@@ -8456,6 +8461,10 @@ export class OrgXMcp extends McpAgent<
         const schemes = resolveWorkflowInvocationSecuritySchemes(tool.id, narrowed ? { ...args, hydrate_context: false } : args);
         const blocked = auth(tool.id, schemes);
         if (blocked) return blocked;
+        // Keep direct handler calls under the same limits as SDK-validated requests.
+        if (boundedStart && !boundedStart.safeParse(args).success) {
+          return this.toolError('Start one existing task with a confirmed positive max_cost_usd and explicit effects.allowed. Use [] for no external actions.', { code: 'invalid_input', status: 400 });
+        }
         const effective = { ...args, ...(args.workspace_id === undefined && this.sessionContext?.workspaceId && 'workspace_id' in tool.inputSchema ? { workspace_id: this.sessionContext.workspaceId } : {}) };
         if (tool.backendRequest) return this.withOrgx(async () => {
           const request = tool.backendRequest!(effective);
@@ -8665,7 +8674,12 @@ export class OrgXMcp extends McpAgent<
     // Resolve tool profile from connection props (e.g. ?profile=executor).
     // Missing names default to v2; unknown names fail closed to the
     // read-only fallback; null is explicit full only.
-    const profileTools = resolveProfileToolSet(this.props?.profile ?? 'v2');
+    // Neither a profile query nor a pre-existing broad grant opts an install
+    // into the six project operations. Use provider props from fresh consent.
+    const profileTools = this.props?.profile === 'claude-code' &&
+      (this.props.claudeCodeWorkflows !== true || this.resolveGrantedOAuthScopes() === undefined)
+      ? new Set<string>(CLAUDE_CODE_BASE_TOOLS)
+      : resolveProfileToolSet(this.props?.profile ?? 'v2');
     // A v2 run token's granted scopes cap whatever the profile allows.
     const publicAllowedTools = applyRunTokenScopes(
       this.resolveScopeAwareAllowedTools(profileTools),

@@ -32,8 +32,11 @@ export async function resolveRequestSessionToolContract(
   const kind = url.pathname.startsWith('/sse/message') || (url.pathname === '/sse' && request.method === 'GET')
     ? 'sse' : 'streamable-http';
   const stub = await resolveStub(env.MCP_OBJECT, `${kind}:${sessionId}`);
-  const { userId, scope, authSource, runId, scopes, workspace_id } = props;
-  const stored = await stub.getSessionToolContract({ userId, scope, authSource, runId, scopes, workspace_id });
+  const { userId, scope, authSource, runId, scopes, workspace_id, claudeCodeWorkflows } = props;
+  const stored = await stub.getSessionToolContract({
+    userId, scope, authSource, runId, scopes, workspace_id,
+    ...(claudeCodeWorkflows === true ? { claudeCodeWorkflows } : {}),
+  });
   if (!stored) return null; // The SDK returns its normal session-not-found response.
   const binding = selectSessionToolContract({ stored, initialized: true, internalRun: props.authSource === 'run_token' });
   if (props.toolProfileExplicit && props.profile !== binding.profile) {
