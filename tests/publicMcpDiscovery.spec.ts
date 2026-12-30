@@ -152,7 +152,8 @@ describe('public MCP discovery endpoint', () => {
     expect(examples.orgx_attach_artifact.expected_behavior).toContain('does not approve');
     expect(examples.orgx_complete_work_with_proof.expected_behavior).toContain('blocked');
     expect(examples.orgx_submit_work_receipt.expected_behavior).toContain('without changing work status');
-    expect(examples.orgx_submit_work_receipt.arguments.receipt).toMatchObject({
+    expect(examples.orgx_submit_work_receipt.arguments.report).toMatchObject({ status: 'completed', evidence: [expect.any(String)] });
+    expect(examples.orgx_validate_work_receipt.arguments.receipt).toMatchObject({
       verification: { status: 'unverified' }, outcome: { acceptance: { status: 'pending' } },
     });
   });

@@ -117,8 +117,8 @@ cheapest valid routing only for controlled reliability verification or explicit
 budget pressure; otherwise let OrgX select the right route for the task.
 
 When recording work is in scope, submit portable work records with
-`orgx_submit_work_receipt`. Validate the
-document with `orgx_validate_work_receipt`, inspect it with
+`orgx_submit_work_receipt`: a short `report`, or a complete portable
+`receipt` when one already exists. Validate either with `orgx_validate_work_receipt`, inspect it with
 `orgx_get_work_receipt`, and find human review needs with
 `orgx_get_receipt_review_queue`. Producer outcome, verification, and acceptance
 fields remain reported claims. Recording a receipt does not verify evidence,

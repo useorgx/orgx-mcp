@@ -127,7 +127,7 @@ function workReceiptHint(label: string, prompt: string): ClientActivationAction 
     label,
     prompt,
     args: {},
-    required_inputs: ['receipt'],
+    required_inputs: ['report'],
   };
 }
 
@@ -225,7 +225,7 @@ const CLIENT_PLAYBOOKS: Record<SourceClient, ClientPlaybook> = {
       },
       A2: workReceiptHint(
         'Submit the first work receipt',
-        'Run orgx_submit_work_receipt with the receipt and an idempotency_key after the first meaningful local result so OrgX can see proof, not just a chat summary.'
+        'Run orgx_submit_work_receipt with a short report and an idempotency_key after the first meaningful local result so OrgX can see proof, not just a chat summary.'
       ),
       A3: operatorBriefHint(
         'Read the operator brief',
@@ -254,7 +254,7 @@ const CLIENT_PLAYBOOKS: Record<SourceClient, ClientPlaybook> = {
       },
       A2: workReceiptHint(
         'Submit the first work receipt',
-        'Run orgx_submit_work_receipt with the receipt and an idempotency_key after the first meaningful result so the peer loop records durable proof.'
+        'Run orgx_submit_work_receipt with a short report and an idempotency_key after the first meaningful result so the peer loop records durable proof.'
       ),
       A3: operatorBriefHint(
         'Read the operator brief',
@@ -283,7 +283,7 @@ const CLIENT_PLAYBOOKS: Record<SourceClient, ClientPlaybook> = {
       },
       A2: workReceiptHint(
         'Submit the first gateway work receipt',
-        'Run orgx_submit_work_receipt with the receipt and an idempotency_key at the first meaningful result so reporting gets durable progress.'
+        'Run orgx_submit_work_receipt with a short report and an idempotency_key at the first meaningful result so reporting gets durable progress.'
       ),
       A3: operatorBriefHint(
         'Verify reporting in the operator brief',

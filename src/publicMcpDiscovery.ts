@@ -200,6 +200,10 @@ const EXAMPLE_RECEIPT = {
   lineage: { parent_receipt_refs: [], references: [] }, human_interventions: [],
   timestamps: { started_at: '2026-10-08T12:00:00Z', completed_at: '2026-10-08T12:00:00Z', issued_at: '2026-10-08T12:00:00Z' },
 };
+const EXAMPLE_REPORT = {
+  summary: 'Prepared an example launch checklist.', status: 'completed', finished_at: '2026-10-08T12:00:00Z',
+  evidence: ['Illustrative evidence; replace with a link or a note on what shows the result.'],
+};
 type ToolExample = {
   prompt: string;
   arguments: Record<string, unknown>;
@@ -282,8 +286,8 @@ const TOOL_EXAMPLES: Record<string, ToolExample> = {
     'Queues an evaluator selected by OrgX; may incur costs. The producing agent cannot choose the score.'),
   orgx_complete_work_with_proof: example('Attempt task completion with the linked proof.', { ...workReference, artifact: { name: 'Launch checklist PR', artifact_type: 'eng.pull_request', ...proofLocation }, idempotency_key: 'example:complete-work-with-proof:1' },
     'Records proof and checks completion requirements. Completion can remain blocked or awaiting review.'),
-  orgx_submit_work_receipt: example('Import the portable receipt with its producer claims preserved.', { receipt: EXAMPLE_RECEIPT, idempotency_key: 'example:receipt:1' },
-    'Imports a receipt without changing work status, authoritative verification or human acceptance.'),
+  orgx_submit_work_receipt: example('File a receipt for the work I just finished.', { report: EXAMPLE_REPORT, idempotency_key: 'example:receipt:1' },
+    'Files a receipt from the report without changing work status, authoritative verification or human acceptance.'),
   orgx_validate_work_receipt: example('Check this portable receipt before importing it.', { receipt: EXAMPLE_RECEIPT },
     'Checks document conformance without storing it or validating whether the evidence is true.'),
   orgx_get_work_receipt: example('Read the receipt and its separate human judgment.', { receipt_id: 'example:launch-checklist:1' },

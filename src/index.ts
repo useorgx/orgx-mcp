@@ -8599,6 +8599,7 @@ export class OrgXMcp extends McpAgent<
             (needsWorkspace && !implicitList ? await infer() : undefined);
           const raw = await executeReceiptOperation(tool.id, input, {
             workspaceId,
+            sourceClient: this.resolveSourceClient(_context) ?? this.resolveClientNameLabel(_context),
             resolveDefaultList: implicitList ? infer : undefined,
             onAdmittedWorkspace: (admittedId) => {
               if (admittedId && !this.sessionContext?.workspaceId) {

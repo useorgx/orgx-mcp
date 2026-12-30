@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import type { ToolSecuritySchemes } from './contractTools';
 import { portableReceiptInput } from './portableReceiptInput';
+import { receiptFromReport, shortReceiptReportInput, type ShortReceiptReport } from './shortReceiptReport';
 import { receiptIdempotencyKeySchema } from './idempotencyKeySchema';
 import { SECURITY_SCHEMES } from './toolDefinitions';
 import { projectReceiptReviewExtension, receiptReviewProjectionSchema } from './receiptReviewProjection';
@@ -125,14 +126,14 @@ const reads = { readOnlyHint: true, destructiveHint: false, openWorldHint: false
 export const RECEIPT_OPERATION_TOOLS: readonly ReceiptOperationTool[] = [
   {
     id: 'orgx_submit_work_receipt', title: 'Submit OrgX Work Receipt',
-    description: 'Import one portable Agent Work Receipt v0.1 or v0.2 into the authenticated workspace ledger. Preserves the full document, including identified criteria, evidence, provenance, lineage and review extensions. Producer outcome, verification and acceptance are claims; import does not verify, accept or complete work. The canonical import enforces document limits, reserved harness names, workspace quota and the required document-bound idempotency key. Never falls back to a legacy write after rejection.',
-    inputSchema: { workspace_id: workspace, receipt: portableReceiptInput.describe('Complete portable Agent Work Receipt. Use v0.2 for identified criteria and evidence-linked results. Standard metadata and namespaced extensions carry producer data, never executable commands.'), idempotency_key: receiptIdempotencyKeySchema },
+    description: 'File a receipt for finished work in the authenticated workspace ledger. Send report (what was done, how it ended, when, and what shows it) and OrgX writes the receipt, marked unverified. Or import one complete portable Agent Work Receipt v0.1 or v0.2 as receipt. Send exactly one of the two. Import preserves the full document, including identified criteria, evidence, provenance, lineage and review extensions. Producer outcome, verification and acceptance are claims; import does not verify, accept or complete work. The canonical import enforces document limits, reserved harness names, workspace quota and the required document-bound idempotency key. Never falls back to a legacy write after rejection.',
+    inputSchema: { workspace_id: workspace, report: shortReceiptReportInput.optional().describe('Short report of finished work. Use this unless you already hold a complete portable receipt.'), receipt: portableReceiptInput.optional().describe('Complete portable Agent Work Receipt, instead of report. Use v0.2 for identified criteria and evidence-linked results. Standard metadata and namespaced extensions carry producer data, never executable commands.'), idempotency_key: receiptIdempotencyKeySchema },
     annotations: { ...reads, readOnlyHint: false }, securitySchemes: SECURITY_SCHEMES.entityWriteRequiresAuth,
   },
   {
     id: 'orgx_validate_work_receipt', title: 'Validate OrgX Work Receipt',
-    description: 'Check one portable Agent Work Receipt v0.1 or v0.2 for schema and reference conformance without storing it. Checks identified criteria, evidence references and known review extensions. Conformance validates the document, not whether its evidence is true or whether work was accepted. Import separately enforces hosted compatibility and admission policy.',
-    inputSchema: { receipt: portableReceiptInput }, annotations: reads, securitySchemes: [{ type: 'noauth' }],
+    description: 'Check a report, or one portable Agent Work Receipt v0.1 or v0.2, for schema and reference conformance without storing it. Checks identified criteria, evidence references and known review extensions. Conformance validates the document, not whether its evidence is true or whether work was accepted. Import separately enforces hosted compatibility and admission policy.',
+    inputSchema: { report: shortReceiptReportInput.optional().describe('Short report, checked as the receipt OrgX would write from it.'), receipt: portableReceiptInput.optional().describe('Complete portable Agent Work Receipt, instead of report.') }, annotations: reads, securitySchemes: [{ type: 'noauth' }],
   },
   {
     id: 'orgx_get_work_receipt', title: 'Get OrgX Work Receipt',
@@ -157,6 +158,8 @@ export interface ReceiptOperationContext {
   resolveDefaultList?: () => Promise<string | undefined>;
   onAdmittedWorkspace?: (workspaceId: string) => void;
   workspaceId: string | null | undefined;
+  /** The connected client, named as the actor of a receipt written from a report. */
+  sourceClient?: string | null;
   request: (path: string, init: { method: 'GET' | 'POST'; body?: string }) => Promise<Record<string, unknown>>;
 }
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -252,6 +255,14 @@ export async function executeReceiptOperation(id: ReceiptOperationId, raw: Recor
   if (!tool) throw new Error(`Unknown receipt operation: ${id}`);
   // Strict top-level parsing means callers cannot add an operation selector.
   const args = z.object(tool.inputSchema).strict().parse(raw);
+  if (id === 'orgx_submit_work_receipt' || id === 'orgx_validate_work_receipt') {
+    if ((args.report === undefined) === (args.receipt === undefined)) {
+      throw new Error('Send exactly one of report or receipt. report needs only summary, status, finished_at and evidence.');
+    }
+    if (args.report !== undefined) {
+      args.receipt = receiptFromReport(args.report as ShortReceiptReport, str(args.idempotency_key) ?? 'report-check', { client: context.sourceClient });
+    }
+  }
   if (id === 'orgx_validate_work_receipt') {
     try {
       return await context.request('/api/v1/agent-work-receipts/validate', { method: 'POST', body: JSON.stringify(args.receipt) });
