@@ -152,4 +152,22 @@ describe('through the real search handler', () => {
     expect(text).toContain('Shipping day: Tuesday');
     expect(text).toContain('Retry the search before concluding that nothing is on file.');
   });
+
+  it('points at a project that sits in another workspace, for mixed and initiative searches', async () => {
+    const other = '66666666-6666-4666-8666-666666666666';
+    callOrgxApiJson.mockReset().mockImplementation(async (_env: unknown, path: string) => {
+      if (path.includes('type=workspace')) return Response.json({ data: [{ id: other, name: 'Events' }] });
+      if (path.includes(other)) return Response.json({ data: [{ id: 'init-1', title: 'Juniper Hall supper club' }] });
+      if (path.startsWith('/api/entities')) return Response.json({ data: [] });
+      return Response.json({ ok: true, data: { results: [] } });
+    });
+    for (const args of [{ query: 'Juniper Hall' }, { query: 'Juniper Hall', type: 'initiative' }]) {
+      const result = await client.callTool({ name: 'orgx_search', arguments: args });
+      expect(getToolOutputSchema('orgx_search')!.safeParse(result.structuredContent).success).toBe(true);
+      expect(JSON.stringify(result.content)).toContain('id init-1');
+    }
+    callOrgxApiJson.mockClear();
+    await client.callTool({ name: 'orgx_search', arguments: { query: 'Juniper Hall', workspace_id: '55555555-5555-4555-8555-555555555555' } });
+    expect(callOrgxApiJson).toHaveBeenCalledTimes(1);
+  });
 });
