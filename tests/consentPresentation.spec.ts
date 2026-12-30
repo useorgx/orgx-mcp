@@ -254,6 +254,47 @@ describe('OAuth consent presentation', () => {
     }
   });
 
+  it.each([375, 1440])('discloses agent costs only for selected agent writes at %spx', async (width) => {
+    const page = await openConsent(browser, {
+      ...defaultPayload,
+      requested_scopes: ['agents:read', 'agents:write', 'initiatives:read', 'initiatives:write'],
+      scope_resolution: { source: 'client_request', status: 'ready' },
+    }, { width, height: 960 });
+    try {
+      const warning = 'This client can start agents that spend your OrgX budget.';
+      const budgetNotice = page.locator('[data-resource="agents"] .budget-notice');
+      const review = page.getByRole('button', { name: 'Review access' });
+      const edit = page.getByRole('button', { name: 'Edit', exact: true });
+      for (const [preset, agentAccess, initiativeAccess] of [
+        ['operate', 'write', 'write'],
+        ['read', 'read', 'read'],
+        ['custom', 'write', 'read'],
+        ['custom', 'read', 'write'],
+      ]) {
+        await page.locator(`[data-preset="${preset}"]`).click();
+        if (preset === 'custom') {
+          await page.locator(`[data-resource="agents"] [data-level="${agentAccess}"]`).click();
+          await page.locator(`[data-resource="initiatives"] [data-level="${initiativeAccess}"]`).click();
+        }
+        const hasAgentWrite = agentAccess === 'write';
+        expect(await budgetNotice.isVisible()).toBe(hasAgentWrite);
+        if (hasAgentWrite) {
+          expect(await budgetNotice.textContent()).toBe(warning);
+          expect(await budgetNotice.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        }
+        await review.click();
+        expect((await page.locator('#review-permissions').innerText()).includes('agents:write')).toBe(hasAgentWrite);
+        const reviewText = await page.locator('#review-stage').innerText();
+        expect(reviewText.includes(warning)).toBe(hasAgentWrite);
+        if (hasAgentWrite) expect(reviewText).not.toContain('cannot plan or start');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await edit.click();
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   it('shows Claude identity, the closed-registry ambient theme, and disclosed read defaults', async () => {
     const page = await openConsent(browser, defaultPayload, {
       width: 1440,

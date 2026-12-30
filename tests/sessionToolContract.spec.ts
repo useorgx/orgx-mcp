@@ -6,6 +6,20 @@ import { resolveToolProfile } from '../src/toolProfiles';
 import { resolveOperationCompatibilityCall } from '../src/operationCompatibility';
 
 describe('MCP session contract binding', () => {
+  it('passes fresh consent from authenticated props only and binds it on the Claude Code session', async () => {
+    const stored = { profile: 'claude-code', contract_version: 'orgx-mcp-operations/1' };
+    const previous = { profile: stored.profile, userId: 'owner', scope: 'agents:write', claudeCodeWorkflows: true };
+    const request = new Request('https://mcp.test/mcp?profile=claude-code&claudeCodeWorkflows=true', {
+      headers: { 'mcp-session-id': 'test-session' },
+    });
+    const resolve = (fresh: boolean) => resolveRequestSessionToolContract(request, { MCP_OBJECT: {} },
+      { ...previous, claudeCodeWorkflows: fresh }, async () => ({
+        getSessionToolContract: async grant => { assertMcpSessionGrant(previous, grant); return stored; },
+      }));
+    await expect(resolve(true)).resolves.toEqual(stored);
+    await expect(resolve(false)).rejects.toThrow('different authenticated grant');
+    expect(() => assertMcpSessionGrant({ ...previous, profile: 'chatgpt' }, { ...previous, claudeCodeWorkflows: false })).not.toThrow();
+  });
   it.each(['v2', 'chatgpt', 'claude-directory', 'read-only', 'commander', 'full'])(
     'requires a reconnect for a pre-operation initialized %s session', (previousProfile) => {
       expect(() => selectSessionToolContract({ initialized: true, requestedProfile: previousProfile }))
