@@ -6,7 +6,7 @@ import {
 import { toJsonSchemaCompat } from '@modelcontextprotocol/sdk/server/zod-json-schema-compat.js';
 import { ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
-import { directoryDescription, directoryInputSchema } from './claudeDirectoryToolMetadata';
+import { directoryDescription, directoryAnnotations, directoryInputSchema } from './claudeDirectoryToolMetadata';
 import { CLAUDE_DIRECTORY_ADAPTER_IDS } from './claudeDirectoryTools';
 import { getToolOutputSchema } from './openaiOutputSchemas';
 import { sanitizeToolResultGuidance } from './toolGuidance';
@@ -197,7 +197,7 @@ export function installToolResultGuidanceWrapper(
         ? { description: directoryDescription(name, config.description, Boolean(getWorkflowToolContract(name)), currentDirectory) }
         : {}),
       ...(includeDirectoryMetadata && typeof config.title === 'string' && config.title.trim()
-        ? { annotations: { title: config.title, ...(config.annotations as Record<string, unknown> | undefined) } }
+        ? { annotations: { title: config.title, ...(config.annotations as Record<string, unknown> | undefined), ...(currentDirectory ? directoryAnnotations(name) : {}) } }
         : {}),
       _meta: withConsistentToolVisibility(
         name,

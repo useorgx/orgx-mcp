@@ -8,7 +8,7 @@ An agent says it fixed a bug. You need to know which test passed, which case it 
 
 You need an OrgX account, access to a workspace and permission to use connectors in Claude.
 
-1. In Claude’s connector settings, add a custom connector named **OrgX** with the URL `https://mcp.useorgx.com/claude`. If you already connected **Agent Handoffs and Work Receipts** by Knodible, Inc., use that connection.
+1. In Claude’s connector settings, add a custom connector named **OrgX** with the URL `https://mcp.useorgx.com/claude`. If you already connected OrgX from Claude’s directory (listed until now as **Agent Handoffs and Work Receipts** by Knodible, Inc.), use that connection.
 2. Sign in to OrgX, check the workspace and choose **Read** for the examples below.
 3. Enable the connector in a chat. If you have more than one workspace, name the one you want.
 

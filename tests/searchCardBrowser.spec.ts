@@ -26,6 +26,8 @@ describe('search card browser flow', () => {
       await page.goto('https://mcp.useorgx.test/widgets/search-results.html', { waitUntil: 'domcontentloaded' });
       await page.getByText('Original result', { exact: true }).waitFor();
       await page.getByRole('button', { name: 'Search filters' }).click();
+      // The panel slides open; pressing Apply while it moves can miss the button on a busy machine.
+      await page.locator('.sr-filter-panel').evaluate(panel => Promise.all(panel.getAnimations().map(animation => animation.finished)));
       await page.getByLabel('Type', { exact: true }).selectOption('task');
       await page.getByRole('radio', { name: 'Custom' }).check();
       await page.getByLabel('Created from', { exact: true }).fill('2026-10-01T00:00');
