@@ -41,7 +41,17 @@ const errorCodes = ['authentication_required', 'auth_required', 'auth_failed',
   'workspace_context_missing', 'search_backend_error', 'invalid_search_response', 'spawn_guard_blocked',
   'launch_silent_no_op', 'invalid_scope', 'authorization', 'credential_missing',
   'scaffold_initiative_failed', 'mcp_identity_mismatch', 'billing_scaffold_limit_reached',
-  'missing_workspace_context', 'unknown'];
+  'missing_workspace_context', 'unknown',
+  // Refusals. Without a name here each one is reported as `other`, which hid
+  // why agent starts were turned down.
+  'tool_execution_failed', 'upstream_unavailable', 'upstream_timeout', 'outcome_unknown',
+  'invalid_acceptance_contract', 'invalid_deadline', 'invalid_budget',
+  'invalid_parallelism', 'invalid_execution_profile', 'spawn_contract_violation',
+  'durable_delegation_contract_violation', 'budget_preflight_failed', 'budget_cap_exceeded',
+  'budget_approval_required', 'budget_gate_blocked', 'cost_estimate_unavailable',
+  'connection_missing', 'text_only_cannot_finish', 'project_binding_missing',
+  'answers_required', 'answer_invalid', 'decision_already_resolved',
+  'artifact_eval_queue_paused', 'artifact_eval_queue_unverified'];
 const clients = ['openai-mcp (Codex)', 'openai-mcp', 'codex', 'chatgpt', 'openai',
   'claude', 'claude-code', 'claude_code', 'cursor', 'vscode', 'vs-code',
   'opencode', 'open-code', 'openclaw', 'openclaw-plugin', 'goose', 'api',

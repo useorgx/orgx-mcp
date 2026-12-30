@@ -319,6 +319,7 @@ import {
   resolveBootstrapSessionModel,
 } from './bootstrapPayload';
 import { buildSurfaceMap } from './surfaceMap';
+import { compactInspectedRun } from './runInspection';
 import { buildEntityCard } from './entityCard';
 import {
   buildClientSkillOnboarding,
@@ -4172,7 +4173,7 @@ export class OrgXMcp extends McpAgent<
               result.data ?? {}
             );
           }
-          const spawnBlock = resolvedToolId === 'spawn_agent_task' ? appSpawnBlock(result) : null;
+          const spawnBlock = resolvedToolId === 'spawn_agent_task' || resolvedToolId === 'handoff_task' ? appSpawnBlock(result) : null;
           if (spawnBlock) return this.toolError(spawnBlock.message, spawnBlock.options);
           return this.toolError(errorMessage);
         }
@@ -6217,7 +6218,7 @@ export class OrgXMcp extends McpAgent<
             _v2_tool: 'orgx_inspect',
             type: args.type,
             id: args.id,
-            entity,
+            entity: args.type === 'run' ? compactInspectedRun(entity) : entity,
             context_pack,
             ...nextSteps,
             ...(outputs ? { outputs } : {}),
@@ -7181,7 +7182,7 @@ export class OrgXMcp extends McpAgent<
           );
           const result = (await response.json()) as Record<string, unknown>;
           if (result.ok === false) {
-            const spawnBlock = targetTool === 'spawn_agent_task' ? appSpawnBlock(result) : null;
+            const spawnBlock = targetTool === 'spawn_agent_task' || targetTool === 'handoff_task' ? appSpawnBlock(result) : null;
             if (spawnBlock) return this.toolError(spawnBlock.message, spawnBlock.options);
             return this.toolError(
               typeof result.error === 'string'

@@ -186,8 +186,14 @@ describe('appSpawnBlock', () => {
       .toBe('cost_estimate_unavailable');
   });
 
-  it('leaves other failures to the generic error', () => {
-    expect(appSpawnBlock({ ok: false, error: 'x', data: { code: 'dispatch_admission_denied' } })).toBeNull();
+  it('keeps the code of any other refusal so it is not reported as a crash', () => {
+    expect(appSpawnBlock({ ok: false, error: 'Connect GitHub', data: { code: 'connection_missing', missing: ['github'] } }))
+      .toEqual({ message: 'Connect GitHub', options: { code: 'connection_missing', status: 422,
+        details: { code: 'connection_missing', missing: ['github'] } } });
+  });
+
+  it('leaves uncoded failures to the generic error', () => {
+    expect(appSpawnBlock({ ok: false, error: 'x', data: { code: 'Not a code' } })).toBeNull();
     expect(appSpawnBlock({ ok: false, error: 'x' })).toBeNull();
     expect(appSpawnBlock({ ok: true, data: { code: 'budget_cap_exceeded' } })).toBeNull();
   });

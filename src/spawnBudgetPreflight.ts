@@ -274,7 +274,8 @@ const APP_SPAWN_BLOCK_CODES = new Set([
 /**
  * OrgX prices and gates spawn_agent_task itself (fail-closed cap, cheaper-tier
  * downgrade, approval hold) and returns a typed block in `data.code`. Carry
- * that type to the client instead of re-deciding it here.
+ * that type to the client instead of re-deciding it here. Refusals for any
+ * other coded reason pass through the same way.
  */
 export function appSpawnBlock(
   result: Record<string, unknown>
@@ -284,7 +285,15 @@ export function appSpawnBlock(
     ? (result.data as Record<string, unknown>)
     : null;
   const code = typeof data?.code === 'string' ? data.code : null;
-  if (!code || !APP_SPAWN_BLOCK_CODES.has(code)) return null;
+  if (!code || !/^[a-z][a-z0-9_]{2,63}$/.test(code)) return null;
+  if (!APP_SPAWN_BLOCK_CODES.has(code)) {
+    // Any other coded refusal (connection_missing, text_only_cannot_finish, ...)
+    // keeps its code, so clients and telemetry can tell it from a crash.
+    return {
+      message: typeof result.error === 'string' ? result.error : 'OrgX did not start this work.',
+      options: { code, status: 422, details: data! },
+    };
+  }
   return {
     message: typeof result.error === 'string' ? result.error : 'OrgX blocked this dispatch on budget.',
     options: { code, status: code === 'budget_cap_exceeded' || code === 'budget_approval_required' ? 402 : 424, details: data! },

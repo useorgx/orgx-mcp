@@ -1,7 +1,7 @@
 import { indexAgentEvidence } from './agentStatusEvidenceIndex';
 import { buildEntityLink, buildLiveUrl } from './deepLinks';
 import { documentExcerpt } from './documentExcerpt';
-import { compactAgentWorkload } from './agentReadoutOverview';
+import { compactAgentWorkload, compactUndispatchedTasks } from './agentReadoutOverview';
 import { compareArtifactTimestamps, mergeInitiativeArtifactRecords, normalizeArtifactContext, type ArtifactHierarchyContext } from './widgetArtifactHierarchy';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -716,7 +716,7 @@ export function compactInitiativeReadout(data: Record<string, unknown>) {
 
 export function compactAgentReadout(data: Record<string, unknown>, scope: Record<string, unknown> = {}) {
   if (!Array.isArray(data.agents)) return data;
-  return { ...data, readout: { view: 'overview', details_call: { tool: 'orgx_get_agent_status',
+  return { ...data, ...(data.undispatched_tasks ? { undispatched_tasks: compactUndispatchedTasks(data.undispatched_tasks) } : {}), readout: { view: 'overview', details_call: { tool: 'orgx_get_agent_status',
     args: { ...Object.fromEntries(['workspace_id', 'initiative_id', 'agent_id', 'include_idle'].filter((key) => scope[key] !== undefined).map((key) => [key, scope[key]])), view: 'full' } } }, agents: data.agents.map((input) => {
     const agent = asRecord(input);
     return agent ? compactAgentWorkload(compactArtifactLists(agent, ['artifacts', 'proof_cards', 'outputs', 'session_output'])) : input;

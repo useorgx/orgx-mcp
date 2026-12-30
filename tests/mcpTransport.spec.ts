@@ -967,6 +967,27 @@ describe('mcpTransport', () => {
     }
   });
 
+  it.each([
+    [{ ok: false, valid: false, issues: [{ path: '/', message: 'Add evidence.' }] }, 'success'],
+    [{ ok: false, valid: false, error: { code: 'invalid_input' } }, 'error'],
+    [{ ok: false }, 'error'],
+  ])('counts a receipt that needs changes as an answer, not a failed call (%#)', async (structuredContent, status) => {
+    const tracked = createTrackedCtx();
+    const telemetryFetch = vi.fn(async () => new Response(null));
+    vi.stubGlobal('fetch', telemetryFetch);
+    try {
+      await handleMcpRequest(new Request('http://localhost/mcp', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'orgx_validate_work_receipt' } }),
+      }), { POSTHOG_KEY: 'test', POSTHOG_HOST: 'https://app.posthog.com' }, tracked.ctx,
+      { fetch: async () => Response.json({ jsonrpc: '2.0', id: 1, result: { content: [], structuredContent } }) },
+      async () => ({ userId: 'owner', scope: 'initiatives:read' }));
+      await tracked.drain();
+      const event = JSON.parse(String(telemetryFetch.mock.calls[0]?.[1]?.body)).batch[0];
+      expect(event.properties.status).toBe(status);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('preserves existing Server-Timing entries when rate-limit timings are added', () => {
     const response = withCorsAndHeaders(
       new Response(null, {
