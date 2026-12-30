@@ -202,6 +202,12 @@ const contentMetadataSchema = z.object({
   tags: z.array(z.string().min(1).max(100)).max(50).optional(),
 }).strict();
 
+/** The task's finish line. The app holds each run and its checks to this list. */
+const updateMetadataSchema = contentMetadataSchema.extend({
+  acceptance_criteria: z.array(z.string().trim().min(8).max(240)).min(1).max(8).optional()
+    .describe('type task only. The whole list of what finished work must show, as the person confirmed it; it replaces the current list. Refused once the owner has signed the list.'),
+});
+
 export const WORK_CONTENT_PATCH_SCHEMA = z.object({
   title: z.string().min(1).max(240).optional(),
   name: z.string().min(1).max(240).optional(),
@@ -210,7 +216,7 @@ export const WORK_CONTENT_PATCH_SCHEMA = z.object({
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   goal_ids: z.array(z.string().guid()).optional(),
-  metadata: contentMetadataSchema.optional(),
+  metadata: updateMetadataSchema.optional(),
 }).strict().refine((value) => Object.values(value).some((field) => field !== undefined), 'A nonempty content patch is required.');
 
 const proofArtifactFields = {
@@ -454,8 +460,11 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
         validateWorkUpdateSelection(args);
         if (isNumberUpdate(args)) { validateNumberUpdate(args); return args; }
         validateProfileWorkUpdate(args);
-        if (!isProfileWorkType(args.type) && args.fields !== undefined)
-          WORK_CONTENT_PATCH_SCHEMA.parse(args.fields);
+        if (!isProfileWorkType(args.type) && args.fields !== undefined) {
+          const { metadata } = WORK_CONTENT_PATCH_SCHEMA.parse(args.fields);
+          if (metadata?.acceptance_criteria && args.type !== 'task')
+            throw new Error('fields.metadata.acceptance_criteria applies to type task only.');
+        }
         return args;
       },
     }),
