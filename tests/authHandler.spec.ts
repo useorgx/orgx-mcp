@@ -801,6 +801,29 @@ describe('authHandler OAuth consent flow', () => {
     }
   );
 
+  it('never verifies a look-alike Gemini or Grok callback', async () => {
+    for (const [index, redirectUri] of [
+      'https://oauth-redirect.googleusercontent.com/r/some-other-project',
+      'https://oauth-redirect.googleusercontent.com.evil.example/r/user_bound_custom-mcp-1',
+      'https://grok.com.evil.example/connectors-oauth-exchange-code/',
+      'https://notgrok.com/connectors-oauth-exchange-code/',
+      'cursor://anysphere.cursor-mcp/oauth/callback',
+    ].entries()) {
+      const stateKey = `lookalike-${index}`;
+      const kv = createKv({
+        [`auth_state:${stateKey}`]: JSON.stringify({ ...authRequest, clientId: 'client-x', redirectUri }),
+        [`auth_identity:${stateKey}`]: JSON.stringify({ userId: 'user-1', userEmail: 'user@example.com' }),
+      });
+      const response = await authHandler.fetch(
+        new Request(`https://mcp.useorgx.com/oauth/consent-session?state_key=${stateKey}`),
+        { MCP_SERVER_URL: 'https://mcp.useorgx.com', ORGX_WEB_URL: 'https://useorgx.com', OAUTH_KV: kv },
+        createCtx()
+      );
+      const { client } = await response.json() as { client: { identity_trust: string } };
+      expect(client.identity_trust, redirectUri).not.toBe('verified_redirect');
+    }
+  });
+
   it('marks only product-controlled callback domains as verified client identities', async () => {
     const verifiedClients = [
       ['https://chatgpt.com/connector_platform_oauth_redirect', 'chatgpt'],
@@ -811,6 +834,8 @@ describe('authHandler OAuth consent flow', () => {
       ['https://zed.dev/oauth/callback', 'zed'],
       ['https://raycast.com/oauth/callback', 'raycast'],
       ['https://geminicli.com/oauth/callback', 'gemini'],
+      ['https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1-useorgx_com', 'gemini'],
+      ['https://grok.com/connectors-oauth-exchange-code/', 'grok'],
       ['https://cline.bot/oauth/callback', 'cline'],
       ['https://roocode.com/oauth/callback', 'roo_code'],
       ['https://continue.dev/oauth/callback', 'continue'],
@@ -1049,6 +1074,7 @@ describe('authHandler OAuth consent flow', () => {
         ],
         props: {
           userId: 'user-1',
+          claudeCodeWorkflows: true,
           scope:
             'decisions:read memory:read initiatives:write offline_access',
           email: 'user@example.com',

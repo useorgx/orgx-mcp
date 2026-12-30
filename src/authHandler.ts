@@ -210,6 +210,7 @@ const CLIENT_NAME_MATCHERS: ReadonlyArray<{
   { icon: 'continue', pattern: /^(continue|continue dev)$/i },
   { icon: 'raycast', pattern: /^raycast$/i },
   { icon: 'gemini', pattern: /^(gemini|gemini cli|google gemini)$/i },
+  { icon: 'grok', pattern: /^(grok|grok bot|xai grok)$/i },
   { icon: 'goose', pattern: /^(goose|block goose)$/i },
   { icon: 'openclaw', pattern: /^openclaw$/i },
   { icon: 'opencode', pattern: /^opencode$/i },
@@ -302,6 +303,28 @@ function resolveClientPresentation(
       return {
         name: 'Gemini CLI',
         icon: 'gemini',
+        identityTrust: 'verified_redirect',
+      };
+    }
+    // Google shares this callback host between every account-linking project.
+    // Only the path the Gemini app uses for a person's own custom app counts.
+    if (
+      redirect.protocol === 'https:' &&
+      hostname === 'oauth-redirect.googleusercontent.com' &&
+      redirect.pathname.startsWith('/r/user_bound_custom-mcp-')
+    ) {
+      return {
+        name: 'Gemini',
+        icon: 'gemini',
+        identityTrust: 'verified_redirect',
+      };
+    }
+    // Grok Bot returns through a cursor:// link any app could claim, so it
+    // keeps its registered name and stays unverified.
+    if (redirect.protocol === 'https:' && hostname === 'grok.com' && !redirect.port) {
+      return {
+        name: 'Grok',
+        icon: 'grok',
         identityTrust: 'verified_redirect',
       };
     }
@@ -2408,6 +2431,9 @@ async function handleConsentCallback(
       props: {
         userId: identity.userId,
         ...(identity.orgxUserId ? { orgxUserId: identity.orgxUserId } : {}),
+        // Only an interactive consent issues this marker. Existing grants and
+        // refreshes keep their original Claude Code catalog. This grants no scopes.
+        claudeCodeWorkflows: true,
         scope: scope.join(' '),
         email: identity.userEmail,
         ...(oauthReqInfo.pairingAttemptId ? { pairingAttemptId: oauthReqInfo.pairingAttemptId } : {}),

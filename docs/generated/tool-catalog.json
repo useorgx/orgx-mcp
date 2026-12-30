@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T01:06:56.957Z",
-  "sourceHash": "450060006855509d",
+  "generatedAt": "2026-12-30T08:00:45.453Z",
+  "sourceHash": "78f1f928092f7667",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -679,6 +679,22 @@
               "local"
             ],
             "description": "Optional provider preference. Use auto unless the user requests a specific provider or the budget/capability comparison has selected one."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "deadline": {
             "type": "string",
@@ -4824,6 +4840,22 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+          },
           "autonomous": {
             "type": "boolean",
             "const": true,
@@ -6650,6 +6682,22 @@
               "local"
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "autonomous": {
             "type": "boolean",
@@ -9609,7 +9657,7 @@
     {
       "id": "orgx_submit_work_receipt",
       "title": "Submit OrgX Work Receipt",
-      "description": "Import one portable Agent Work Receipt v0.1 or v0.2 into the authenticated workspace ledger. Preserves the full document, including identified criteria, evidence, provenance, lineage and review extensions. Producer outcome, verification and acceptance are claims; import does not verify, accept or complete work. The canonical import enforces document limits, reserved harness names, workspace quota and the required document-bound idempotency key. Never falls back to a legacy write after rejection.",
+      "description": "File a receipt for finished work in the authenticated workspace ledger. Send report (what was done, how it ended, when, and what shows it) and OrgX writes the receipt, marked unverified. Or import one complete portable Agent Work Receipt v0.1 or v0.2 as receipt. Send exactly one of the two. Import preserves the full document, including identified criteria, evidence, provenance, lineage and review extensions. Producer outcome, verification and acceptance are claims; import does not verify, accept or complete work. The canonical import enforces document limits, reserved harness names, workspace quota and the required document-bound idempotency key. Never falls back to a legacy write after rejection.",
       "category": "Portable Work Receipts",
       "inputSchema": {
         "type": "object",
@@ -9618,6 +9666,62 @@
             "type": "string",
             "format": "uuid",
             "description": "Workspace UUID. Defaults to the authenticated workspace."
+          },
+          "report": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "What was done, in one or two sentences."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "partly_completed",
+                  "failed",
+                  "blocked",
+                  "cancelled"
+                ],
+                "description": "How the work ended."
+              },
+              "finished_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the work ended, with a time zone, for example 2026-01-31T14:05:00Z."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "minItems": 1,
+                "maxItems": 50,
+                "description": "What shows the result, one item per string: a link, a file path, a command and its output, or a plain note."
+              },
+              "started_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the work began, if known. Not after finished_at."
+              },
+              "task_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "OrgX task this work belongs to. Filing a report does not complete the task."
+              }
+            },
+            "required": [
+              "summary",
+              "status",
+              "finished_at",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "description": "Short report of finished work. Use this unless you already hold a complete portable receipt."
           },
           "receipt": {
             "type": "object",
@@ -10966,7 +11070,7 @@
               "timestamps"
             ],
             "additionalProperties": false,
-            "description": "Complete portable Agent Work Receipt. Use v0.2 for identified criteria and evidence-linked results. Standard metadata and namespaced extensions carry producer data, never executable commands."
+            "description": "Complete portable Agent Work Receipt, instead of report. Use v0.2 for identified criteria and evidence-linked results. Standard metadata and namespaced extensions carry producer data, never executable commands."
           },
           "idempotency_key": {
             "type": "string",
@@ -10975,7 +11079,6 @@
           }
         },
         "required": [
-          "receipt",
           "idempotency_key"
         ],
         "additionalProperties": false,
@@ -11010,11 +11113,67 @@
     {
       "id": "orgx_validate_work_receipt",
       "title": "Validate OrgX Work Receipt",
-      "description": "Check one portable Agent Work Receipt v0.1 or v0.2 for schema and reference conformance without storing it. Checks identified criteria, evidence references and known review extensions. Conformance validates the document, not whether its evidence is true or whether work was accepted. Import separately enforces hosted compatibility and admission policy.",
+      "description": "Check a report, or one portable Agent Work Receipt v0.1 or v0.2, for schema and reference conformance without storing it. Checks identified criteria, evidence references and known review extensions. Conformance validates the document, not whether its evidence is true or whether work was accepted. Import separately enforces hosted compatibility and admission policy.",
       "category": "Portable Work Receipts",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "report": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "What was done, in one or two sentences."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "partly_completed",
+                  "failed",
+                  "blocked",
+                  "cancelled"
+                ],
+                "description": "How the work ended."
+              },
+              "finished_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the work ended, with a time zone, for example 2026-01-31T14:05:00Z."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "minItems": 1,
+                "maxItems": 50,
+                "description": "What shows the result, one item per string: a link, a file path, a command and its output, or a plain note."
+              },
+              "started_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the work began, if known. Not after finished_at."
+              },
+              "task_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "OrgX task this work belongs to. Filing a report does not complete the task."
+              }
+            },
+            "required": [
+              "summary",
+              "status",
+              "finished_at",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "description": "Short report, checked as the receipt OrgX would write from it."
+          },
           "receipt": {
             "type": "object",
             "properties": {
@@ -12361,12 +12520,10 @@
               "cost",
               "timestamps"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Complete portable Agent Work Receipt, instead of report."
           }
         },
-        "required": [
-          "receipt"
-        ],
         "additionalProperties": false,
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
@@ -13938,7 +14095,8 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
+        "claude-directory",
+        "claude-code"
       ]
     },
     {
@@ -14110,7 +14268,8 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
+        "claude-directory",
+        "claude-code"
       ]
     },
     {
@@ -15450,6 +15609,22 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -16105,7 +16280,8 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
+        "claude-directory",
+        "claude-code"
       ]
     },
     {
@@ -16671,7 +16847,8 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
+        "claude-directory",
+        "claude-code"
       ]
     },
     {
@@ -17104,7 +17281,7 @@
     {
       "id": "orgx_get_workspace_context",
       "title": "Read OrgX Workspace Context",
-      "description": "Read the authorized workspace, optional initiative context, typed references, open goals with the initiatives serving them, capture health, the responsibilities handed to OrgX (each as a readable operating agreement with the clauses still missing, and for active ones on a cadence whether the current cycle is due), a capability report (per connector and runner: supported, connected, authorized, working now, unattended, verifiable, each with a reason) and the quality bars in use. Start setup here. Settings are read here too, with settings: all: approvals, models, spending limits, which areas (such as sales or marketing) do daily recurring work, the daily brief email, what agents may do in each connected tool, and passing scores. Does not select a workspace or create a session.",
+      "description": "Read the authorized workspace, its memory (the facts and rules saved from any connected app, such as Claude, ChatGPT, Gemini or Grok, each with who saved it, when, and whether a person confirmed it), optional initiative context, typed references, open goals with the initiatives serving them, capture health, the responsibilities handed to OrgX (each as a readable operating agreement with the clauses still missing, and for active ones on a cadence whether the current cycle is due), a capability report (per connector and runner: supported, connected, authorized, working now, unattended, verifiable, each with a reason) and the quality bars in use. Start setup here. Settings are read here too, with settings: all: approvals, models, spending limits, which areas (such as sales or marketing) do daily recurring work, the daily brief email, what agents may do in each connected tool, and passing scores. Does not select a workspace or create a session.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -17124,7 +17301,7 @@
               "onboarding",
               "full"
             ],
-            "description": "Use onboarding with workspace_id alone for a small first read with links, runner readiness and next actions. Omit for full context."
+            "description": "Use onboarding with workspace_id alone for a small first read with memory, links, runner readiness and next actions. Omit for full context."
           },
           "bars": {
             "type": "string",
@@ -17256,6 +17433,22 @@
               "local"
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "deadline": {
             "type": "string",
@@ -18011,7 +18204,7 @@
     {
       "id": "orgx_read_plan",
       "title": "Read OrgX Plan",
-      "description": "Read a planning draft by session UUID or plan URI. If omitted, read the most recent active plan in the authenticated workspace.",
+      "description": "Read a planning draft by session UUID or plan URI. If omitted, read the most recent active plan in the workspace, or in the default workspace when none is named. When no plan is active, data.status is \"none\" with the next step.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -19130,6 +19323,22 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -19270,8 +19479,101 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
-      ]
+        "claude-directory",
+        "claude-code"
+      ],
+      "profileContracts": {
+        "claude-code": {
+          "title": "Start OrgX Agent Task",
+          "description": "Dispatch one existing OrgX task under budget, deadline, acceptance, eligibility, and permission policy. Can incur model costs and act on connected services within the declared effect constraints.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Existing task UUID to dispatch."
+              },
+              "workspace_id": {
+                "type": "string",
+                "description": "Workspace UUID. Defaults to the authenticated session workspace when unambiguous."
+              },
+              "idempotency_key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Required idempotency key for this write. Generate one stable value per intended change (for example \"<client>:<operation>:<uuid>\") and resend the same key with identical input when retrying after a timeout or unknown outcome; OrgX applies the write at most once and replays the original result. Use a new key for a different change; reusing a key with different input is rejected."
+              },
+              "max_cost_usd": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Positive USD spending limit the user confirmed for this task."
+              },
+              "effects": {
+                "type": "object",
+                "properties": {
+                  "allowed": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "email.send",
+                        "message.send",
+                        "crm.write",
+                        "campaign.schedule",
+                        "document.write",
+                        "issue.write",
+                        "calendar.write",
+                        "computer.use",
+                        "repo.sync",
+                        "ci.trigger",
+                        "repo.push",
+                        "pull_request.create",
+                        "merge",
+                        "deploy",
+                        "package.publish"
+                      ]
+                    },
+                    "description": "External actions the user agreed to by name. Send [] if none. Workspace permissions and required approvals still apply."
+                  },
+                  "approval_required": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/properties/effects/properties/allowed/items"
+                    },
+                    "description": "Additional actions that must wait for a person to approve them."
+                  }
+                },
+                "required": [
+                  "allowed"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "task_id",
+              "idempotency_key",
+              "max_cost_usd",
+              "effects"
+            ],
+            "additionalProperties": false,
+            "$schema": "http://json-schema.org/draft-07/schema#"
+          },
+          "annotations": {
+            "readOnlyHint": false,
+            "destructiveHint": true,
+            "openWorldHint": true
+          },
+          "securitySchemes": [
+            {
+              "type": "oauth2",
+              "scopes": [
+                "agents:write"
+              ]
+            }
+          ]
+        }
+      }
     },
     {
       "id": "orgx_start_plan",
@@ -19512,7 +19814,7 @@
     {
       "id": "orgx_update_work",
       "title": "Update OrgX Work Content",
-      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every agent should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, and never replaces a fact a person confirmed. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. type setting changes one OrgX setting: id is its key from orgx_get_workspace_context with settings: all, and fields is value plus why. What an agent may not change itself is kept as a suggestion with your why, and a person decides at the returned review_path. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.",
+      "description": "Apply a typed content patch OR attach one reviewable output to an existing work target. Supply exactly one of fields or artifact with a stable retry key. Artifact attachment may trigger evaluation using model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). When the person corrects finished work in a way that should hold next time, save it in fields.rules in their own words, with about when it concerns one client or subject; OrgX checks later work against it. Send remove: true to drop one. fields.facts records what every connected app should know (keys offer, buyer, proof, voice, or your own): each is saved as derived, never as confirmed, never replaces a fact a person confirmed, and is read back by every other app. Send remove: true with a key to forget one. To bring over what another app remembers, have the person paste it, show them the facts you would keep, then save those with source naming that app. Never save passwords, keys or tokens. type quality_bar takes the kind of work as id and fields.patches; edits save an open draft, and a person publishes from the returned review_path. Read current bars in orgx_get_workspace_context. type setting changes one OrgX setting: id is its key from orgx_get_workspace_context with settings: all, and fields is value plus why. What an agent may not change itself is kept as a suggestion with your why, and a person decides at the returned review_path. For type initiative, send fields.number alone to name the one number the work should move or to add what it reads now; readings come from the person or the named source, never an estimate.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -19908,11 +20210,14 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 120
+                        },
+                        "remove": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [
-                        "key",
-                        "text"
+                        "key"
                       ],
                       "additionalProperties": false
                     },
@@ -20510,7 +20815,8 @@
         "v2",
         "extended",
         "chatgpt",
-        "claude-directory"
+        "claude-directory",
+        "claude-code"
       ]
     },
     {

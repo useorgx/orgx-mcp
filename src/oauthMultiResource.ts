@@ -30,7 +30,7 @@ export type MultiResourceEnv = { OAUTH_KV: KVNamespace; OAUTH_PROVIDER?: OAuthHe
 
 export type MultiResourceProviderOptions<Env> = Omit<
   OAuthAuthorizationServerOptions<Env>,
-  'issuer' | 'resources' | 'defaultResource' | 'legacyGrantResource'
+  'issuer' | 'resources' | 'defaultResource' | 'legacyGrantResource' | 'allowPrivateUseRedirectUris'
 > & {
   /** Protected path → handler. The first entry is the default resource. */
   apiHandlers: Record<string, FetchHandler<Env>>;
@@ -39,6 +39,20 @@ export type MultiResourceProviderOptions<Env> = Omit<
   tokenEndpoint: string;
   clientRegistrationEndpoint: string;
 };
+
+/**
+ * App links a sign-in code may be sent to. Any installed app can claim a link
+ * scheme, so this is a list of exact addresses, never a scheme: Grok Bot and
+ * Cursor register this one, sometimes on its own. S256 PKCE still keeps an app
+ * that intercepts the code from using it.
+ */
+export const APP_LINK_CALLBACKS: ReadonlySet<string> = new Set(['cursor://anysphere.cursor-mcp/oauth/callback']);
+
+function refusedAppLink(redirectUri: string | null, challengeMethod: string | null): string | null {
+  if (!redirectUri || /^https?:/i.test(redirectUri)) return null;
+  if (!APP_LINK_CALLBACKS.has(redirectUri)) return 'Redirect URI must use https, or http on a loopback host';
+  return challengeMethod === 'S256' ? null : 'This redirect URI needs PKCE with S256';
+}
 
 const NO_STORE = { 'Cache-Control': 'no-store', Pragma: 'no-cache' };
 const MAX_SERVERS = 16;
@@ -98,6 +112,8 @@ export class MultiResourceOAuthProvider<Env extends MultiResourceEnv> {
       // New sign-ins that omit `resource` go to the primary route.
       defaultResource: resources[0],
       legacyGrantResource,
+      // Safe only with the exact-address check in fetch(), which every sign-in passes.
+      allowPrivateUseRedirectUris: true,
     });
     if (this.#servers.size >= MAX_SERVERS) this.#servers.delete(this.#servers.keys().next().value!);
     this.#servers.set(key, server);
@@ -153,6 +169,12 @@ export class MultiResourceOAuthProvider<Env extends MultiResourceEnv> {
     if (url.pathname === this.#options.tokenEndpoint)
       return this.server(url.origin, await this.#legacyFor(request, url.origin)).fetch(request, env, ctx);
     if (this.#isAuthorizationServerPath(url.pathname)) return server.fetch(request, env, ctx);
+    if (url.pathname === this.#options.authorizeEndpoint) {
+      const refused = url.searchParams.getAll('redirect_uri')
+        .map((redirectUri) => refusedAppLink(redirectUri, url.searchParams.get('code_challenge_method')))
+        .find(Boolean);
+      if (refused) return Response.json({ error: 'invalid_request', error_description: refused }, { status: 400, headers: NO_STORE });
+    }
     if (!env.OAUTH_PROVIDER) env.OAUTH_PROVIDER = server.getOAuthApi(env);
     return this.#options.defaultHandler.fetch(request, env, ctx);
   }

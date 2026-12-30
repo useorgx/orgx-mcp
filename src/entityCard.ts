@@ -66,6 +66,21 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Only suggest the read-only review of a specific pending decision. Its
+ * dedicated review endpoint determines which actions a person may take. */
+export function pendingDecisionReview(type: string, entity: Record<string, unknown>, requestedId?: string) {
+  if (type !== 'decision' || entity.status !== 'pending' ||
+      typeof entity.id !== 'string' || !UUID.test(entity.id)) return null;
+  // Inspect also accepts short IDs. Do not point at an unrelated returned row.
+  if (requestedId !== undefined && (requestedId.length < 8 ||
+      !entity.id.toLowerCase().startsWith(requestedId.toLowerCase()))) return null;
+  const workspace = entity.workspace_id;
+  if (workspace != null && (typeof workspace !== 'string' || !UUID.test(workspace))) return null;
+  return { decision_id: entity.id, ...(workspace ? { workspace_id: workspace } : {}) };
+}
+
 // A resolved merge request still stores the original prompt and command.
 // Keep that audit record intact, but don't ask the reader to decide again.
 export function resolvedMergeCopy(type: string, entity: Record<string, unknown>) {
@@ -162,6 +177,7 @@ export function buildEntityCard(params: {
   id: string;
   entity: unknown;
   contextPack?: unknown;
+  decisionReviewAvailable?: boolean;
   webUrl?: string | null;
 }): EntityCard {
   const entity = record(params.entity) ?? {};
@@ -177,6 +193,9 @@ export function buildEntityCard(params: {
     (assignment ? assignment.goal : text(entity.description) ?? text(entity.summary));
 
   const facts: EntityCard['facts'] = [];
+  if (params.decisionReviewAvailable && pendingDecisionReview(params.type, entity, params.id)) {
+    facts.push({ label: 'Ask in chat', value: '“Open this decision for review.”' });
+  }
   const owner = text(entity.owner_name) ?? text(entity.assignee_name) ?? text(entity.agent_name);
   if (owner) facts.push({ label: 'Owner', value: owner });
   const due = text(entity.due_date) ?? text(entity.target_date) ?? text(entity.due_at);

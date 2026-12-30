@@ -68,6 +68,7 @@ import { isModelVisibleToolMeta, withConsistentToolVisibility } from './toolVisi
 import { applyToolArgumentAliases } from './toolArgumentAliases';
 import { isWidgetOnlyTool } from './widgetToolContract';
 import { WORKFLOW_TOOL_ADAPTERS, EXTENDED_WORKFLOW_TOOL_ADAPTERS, getWorkflowToolContract, resolveWorkflowInvocationSecuritySchemes, type WorkflowToolAdapter } from './workflowTools';
+import { claudeCodeStartInput } from './claudeCodeStart';
 import { RECEIPT_OPERATION_TOOLS, executeReceiptOperation } from './receiptOperationTools';
 import { SUBMITTED_INFORMATIONAL_TOOL_EXECUTIONS } from './submittedInformationalTools';
 import { WIDGET_OPERATION_TOOLS } from './widgetOperations';
@@ -100,7 +101,7 @@ import {
   buildCompletionProofMetadata,
   executeCompleteWithProofFlow,
 } from './completeWithProof';
-import { resolveToolProfile, resolveProfileToolSet } from './toolProfiles';
+import { CLAUDE_CODE_BASE_TOOLS, resolveToolProfile, resolveProfileToolSet } from './toolProfiles';
 import { buildMcpCompatibilityMetadata } from './mcpCompatibility';
 import { SESSION_TOOL_CONTRACT_KEY, McpSessionProfileConflictError, selectSessionToolContract, assertMcpSessionIdentity, assertMcpSessionGrant, type SessionToolContract, type SessionAuthenticatedGrant } from './sessionToolContract';
 import {
@@ -319,6 +320,7 @@ import {
   resolveBootstrapSessionModel,
 } from './bootstrapPayload';
 import { buildSurfaceMap } from './surfaceMap';
+import { compactInspectedRun } from './runInspection';
 import { buildEntityCard } from './entityCard';
 import {
   buildClientSkillOnboarding,
@@ -505,6 +507,7 @@ import {
   V2_ORGX_TOOL_ID_SET,
   getKnownToolContract,
   getKnownToolContracts,
+  inspectNeedsNarrowRead,
   resolveContractToolInvocationSecuritySchemes,
 } from './contractTools';
 import { describeInputShape } from './schemaIntrospection';
@@ -652,6 +655,7 @@ interface Env
 
 interface OrgXMcpProps extends Record<string, unknown> {
   userId?: string;
+  claudeCodeWorkflows?: boolean;
   // Internal Supabase user UUID resolved at MCP login. Optional — see SessionAuth.
   orgxUserId?: string;
   pairingAttemptId?: string;
@@ -4172,7 +4176,7 @@ export class OrgXMcp extends McpAgent<
               result.data ?? {}
             );
           }
-          const spawnBlock = resolvedToolId === 'spawn_agent_task' ? appSpawnBlock(result) : null;
+          const spawnBlock = resolvedToolId === 'spawn_agent_task' || resolvedToolId === 'handoff_task' ? appSpawnBlock(result) : null;
           if (spawnBlock) return this.toolError(spawnBlock.message, spawnBlock.options);
           return this.toolError(errorMessage);
         }
@@ -5908,6 +5912,8 @@ export class OrgXMcp extends McpAgent<
     allowedTools?: Set<string> | null
   ): Promise<CallToolResult> {
     args = applyToolArgumentAliases(toolId, args);
+    const contextOmitted = inspectNeedsNarrowRead(toolId, args, () => this.resolveGrantedOAuthScopes());
+    if (contextOmitted) args = { ...args, hydrate_context: false };
     const resolvedUserId = this.resolveUserId();
     const invocationSecuritySchemes =
       resolveContractToolInvocationSecuritySchemes(
@@ -5923,6 +5929,12 @@ export class OrgXMcp extends McpAgent<
       featureDescription: `use ${toolId.replace(/_/g, ' ')}`,
     });
     if (authResponse) return authResponse;
+
+    // Keep directory responses stable. Only point to a chat review when
+    // the session has both the read operation and the human-only callback.
+    const decisionReviewAvailable = (toolId === 'orgx_inspect' || toolId === 'orgx_search') &&
+      allowedTools?.has('orgx_open_decision_review') === true &&
+      allowedTools.has('orgx_widget_decide') && !this.isDirectoryReviewProfile();
 
     return this.withOrgx(async () => {
       switch (toolId) {
@@ -6211,8 +6223,9 @@ export class OrgXMcp extends McpAgent<
             _v2_tool: 'orgx_inspect',
             type: args.type,
             id: args.id,
-            entity,
+            entity: args.type === 'run' ? compactInspectedRun(entity) : entity,
             context_pack,
+            ...(contextOmitted ? { context_omitted: 'Linked context needs read access to decisions, agents, initiatives and memory, and this connection does not have all four. Reconnect OrgX and allow them to include it.' } : {}),
             ...nextSteps,
             ...(outputs ? { outputs } : {}),
             // One-entity card for the entity-card widget: status, facts, a
@@ -6222,11 +6235,12 @@ export class OrgXMcp extends McpAgent<
               id: String(args.id),
               entity,
               contextPack: context_pack,
+              decisionReviewAvailable,
               webUrl: this.env.ORGX_WEB_URL,
             }),
           };
           return {
-            content: [{ type: 'text', text: formatForLLM('orgx_inspect', payload) }],
+            content: [{ type: 'text', text: formatForLLM('orgx_inspect', payload, { decisionReviewAvailable }) }],
             structuredContent: payload,
           };
         }
@@ -6404,7 +6418,7 @@ export class OrgXMcp extends McpAgent<
               ...coverage,
             };
             return {
-              content: [{ type: 'text', text: formatForLLM('orgx_search', payload) }],
+              content: [{ type: 'text', text: formatForLLM('orgx_search', payload, { decisionReviewAvailable }) }],
               structuredContent: payload,
             };
           }
@@ -6460,7 +6474,7 @@ export class OrgXMcp extends McpAgent<
             next_call: nextCall,
           };
           return {
-            content: [{ type: 'text', text: formatForLLM('orgx_search', payload) }],
+            content: [{ type: 'text', text: formatForLLM('orgx_search', payload, { decisionReviewAvailable }) }],
             structuredContent: payload,
           };
         }
@@ -7174,7 +7188,7 @@ export class OrgXMcp extends McpAgent<
           );
           const result = (await response.json()) as Record<string, unknown>;
           if (result.ok === false) {
-            const spawnBlock = targetTool === 'spawn_agent_task' ? appSpawnBlock(result) : null;
+            const spawnBlock = targetTool === 'spawn_agent_task' || targetTool === 'handoff_task' ? appSpawnBlock(result) : null;
             if (spawnBlock) return this.toolError(spawnBlock.message, spawnBlock.options);
             return this.toolError(
               typeof result.error === 'string'
@@ -8435,13 +8449,22 @@ export class OrgXMcp extends McpAgent<
     for (const tool of [...WORKFLOW_TOOL_ADAPTERS, ...EXTENDED_WORKFLOW_TOOL_ADAPTERS]) {
       if (!allowed(tool.id)) continue;
       if (this.usesLegacyDirectoryContracts() && getClaudeDirectoryToolContract(tool.id)) continue;
+      const shape = this.withClientContext(tool.inputSchema);
+      const boundedStart = this.props?.profile === 'claude-code' && tool.id === 'orgx_start_agent_task'
+        ? claudeCodeStartInput(shape) : null;
       this.server.registerTool(tool.id, {
-        title: tool.title, description: tool.description, inputSchema: this.withClientContext(tool.inputSchema),
+        title: tool.title, description: tool.description, inputSchema: boundedStart ?? shape,
         annotations: tool.annotations, _meta: { ...tool._meta, 'mcp/securitySchemes': tool.securitySchemes },
       }, async (args: Record<string, unknown>, extra: unknown) => withTypedRemedy(await (async (): Promise<CallToolResult> => {
-        const schemes = resolveWorkflowInvocationSecuritySchemes(tool.id, args);
+        // executeContractTool narrows the read itself and reports what it left out.
+        const narrowed = inspectNeedsNarrowRead(tool.canonicalToolId, args, () => this.resolveGrantedOAuthScopes());
+        const schemes = resolveWorkflowInvocationSecuritySchemes(tool.id, narrowed ? { ...args, hydrate_context: false } : args);
         const blocked = auth(tool.id, schemes);
         if (blocked) return blocked;
+        // Keep direct handler calls under the same limits as SDK-validated requests.
+        if (boundedStart && !boundedStart.safeParse(args).success) {
+          return this.toolError('Start one existing task with a confirmed positive max_cost_usd and explicit effects.allowed. Use [] for no external actions.', { code: 'invalid_input', status: 400 });
+        }
         const effective = { ...args, ...(args.workspace_id === undefined && this.sessionContext?.workspaceId && 'workspace_id' in tool.inputSchema ? { workspace_id: this.sessionContext.workspaceId } : {}) };
         if (tool.backendRequest) return this.withOrgx(async () => {
           const request = tool.backendRequest!(effective);
@@ -8474,7 +8497,7 @@ export class OrgXMcp extends McpAgent<
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
         }, tool.id, effective);
         if (tool.id === 'orgx_update_work' && isProfileWorkType(canonicalArgs.type)) return this.withOrgx(async () => {
-          const payload = await executeProfileWorkUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }));
+          const payload = await executeProfileWorkUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }), this.resolveClientNameLabel(args._context));
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
         }, tool.id, effective);
         if (tool.id === 'orgx_open_artifact_review' && typeof canonicalArgs.artifact_id === 'string') return this.withOrgx(async () => {
@@ -8599,6 +8622,7 @@ export class OrgXMcp extends McpAgent<
             (needsWorkspace && !implicitList ? await infer() : undefined);
           const raw = await executeReceiptOperation(tool.id, input, {
             workspaceId,
+            sourceClient: this.resolveSourceClient(_context) ?? this.resolveClientNameLabel(_context),
             resolveDefaultList: implicitList ? infer : undefined,
             onAdmittedWorkspace: (admittedId) => {
               if (admittedId && !this.sessionContext?.workspaceId) {
@@ -8650,7 +8674,12 @@ export class OrgXMcp extends McpAgent<
     // Resolve tool profile from connection props (e.g. ?profile=executor).
     // Missing names default to v2; unknown names fail closed to the
     // read-only fallback; null is explicit full only.
-    const profileTools = resolveProfileToolSet(this.props?.profile ?? 'v2');
+    // Neither a profile query nor a pre-existing broad grant opts an install
+    // into the six project operations. Use provider props from fresh consent.
+    const profileTools = this.props?.profile === 'claude-code' &&
+      (this.props.claudeCodeWorkflows !== true || this.resolveGrantedOAuthScopes() === undefined)
+      ? new Set<string>(CLAUDE_CODE_BASE_TOOLS)
+      : resolveProfileToolSet(this.props?.profile ?? 'v2');
     // A v2 run token's granted scopes cap whatever the profile allows.
     const publicAllowedTools = applyRunTokenScopes(
       this.resolveScopeAwareAllowedTools(profileTools),

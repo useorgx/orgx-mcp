@@ -44,4 +44,39 @@ describe('bounded agent overview', () => {
     expect(data.agents[0]?.expert_practice.tool_alpha).toBe(tasks);
     expect(data.agents[0]?.artifacts).toHaveLength(6);
   });
+
+  it('says a blocker and an artifact once and drops empty fields without hiding required ones', () => {
+    const blocker = 'Waiting on the owner to connect the repository. '.repeat(40);
+    const artifact = { id: 'artifact-1', title: 'Report', status: 'draft' };
+    const overview = compactAgentReadout({
+      agents: [
+        { agent_id: 'a', agent_name: 'Eli', status: 'blocked', current_task: 'Ship', progress: null, started_at: null,
+          run_id: null, initiative_id: null, execution_target: 'unknown', blockers: [blocker],
+          current_tasks: [{ id: 't', task_id: 't', title: 'Ship', status: 'blocked', blocker }],
+          artifacts: [artifact], proof_cards: [{ ...artifact, needs_review: true }], latest_artifact: artifact },
+        { agent_id: 'b', agent_name: 'Dana', status: 'idle', current_task: null, progress: null, started_at: null,
+          run_id: null, initiative_id: null, execution_target: 'unknown', blockers: [], job_id: null, stale_reason: null,
+          artifacts: [], proof_cards: [], completed_count: 0,
+          expert_practice: { id: 'practice-v1', version: 'v1', outcome: 'The same long paragraph.' } },
+      ],
+      undispatched_tasks: { total: 1, unassigned_examples: [{ task_id: 'u', title: 'Loose', status: 'todo',
+        priority: null, initiative_id: null, workstream_id: null, milestone_id: null, updated_at: null, blocker: null,
+        description: 'long body '.repeat(200) }] },
+    }) as Record<string, any>;
+    const [eli, dana] = overview.agents;
+    expect(eli.blockers[0].length).toBeLessThanOrEqual(240);
+    expect(eli.current_tasks[0].blocker.length).toBeLessThanOrEqual(120);
+    expect(eli.artifacts).toEqual([expect.objectContaining({ id: 'artifact-1', needs_review: true })]);
+    expect(eli).not.toHaveProperty('proof_cards');
+    expect(eli).not.toHaveProperty('latest_artifact');
+    expect(dana).toMatchObject({ current_task: null, progress: null, run_id: null, blockers: [], completed_count: 0 });
+    for (const field of ['job_id', 'stale_reason', 'artifacts']) expect(dana).not.toHaveProperty(field);
+    expect(dana.expert_practice).toEqual({ id: 'practice-v1', version: 'v1', details_available: true });
+    expect(overview.undispatched_tasks.unassigned_examples[0]).toMatchObject({ task_id: 'u', blocker: null });
+    expect(JSON.stringify(overview)).not.toContain('long body');
+  });
+  it('keeps proof cards that are not in the artifact list', () => {
+    const { agents } = compactAgentReadout({ agents: [{ agent_id: 'a', artifacts: [{ id: 'x' }], proof_cards: [{ id: 'y' }] }] });
+    expect(agents[0].proof_cards).toHaveLength(1);
+  });
 });

@@ -43,6 +43,8 @@ import { OrgXApiError } from '../src/orgxApi';
 import { WIDGET_RESOURCES } from '../src/toolDefinitions';
 import {
   CHATGPT_PUBLIC_SURFACE,
+  CLAUDE_CODE_BASE_TOOLS,
+  CLAUDE_CODE_WORKFLOW_TOOLS,
   CLAUDE_DIRECTORY_SURFACE,
   TOOL_PROFILE_NAMES,
 } from '../src/toolProfiles';
@@ -150,11 +152,13 @@ async function connectProfile(
   staleSession?: { previousProfile: string },
   freshSse = false,
   sqlite?: DatabaseSync,
+  claudeCodeWorkflows = false,
 ) {
   const { OrgXMcp } = await import('../src/index');
   const worker = Object.create(OrgXMcp.prototype) as Record<string, any>;
   worker.props = {
     profile,
+    ...(claudeCodeWorkflows ? { claudeCodeWorkflows } : {}),
     ...(profile === 'full' ? { authSource: 'run_token' } : {}),
     userId: 'surface-contract-user',
     orgxUserId: '33333333-3333-4333-8333-333333333333',
@@ -585,6 +589,41 @@ describe('one public contract per profile', () => {
       expect(tool.annotations?.title, tool.name).toBe(tool.title);
       expect(tool.description?.length, tool.name).toBeGreaterThan(0);
       expect.soft(tool.description, tool.name).not.toMatch(/NEXT:|DO NOT USE|USE WHEN:|\borgx_\w+|\bfollow (?:validated )?next_calls?\b/i);
+    }
+  }, 30000);
+
+  it('claude-directory: discloses consequential actions in the tool descriptions themselves', async () => {
+    const tools = await listProfile('claude-directory');
+    const descriptions = new Map(tools.map(t => [t.name, t.description]));
+    const update = descriptions.get('orgx_update_work');
+    expect.soft(update).toMatch(/delet\w* (?:prior|previous) readings/i);
+    expect.soft(update).toMatch(/delet\w* workspace rules/i);
+    expect.soft(update).toMatch(/replace or delete workspace rules and unconfirmed facts.*every app connected/i);
+    expect.soft(update).toMatch(/replace unsigned task acceptance criteria/i);
+    expect.soft(update).toMatch(/spending limits.*tool (permissions|access)/i);
+    expect.soft(update).toMatch(/evaluation.*cost/i);
+    expect.soft(descriptions.get('orgx_complete_plan')).toMatch(/confirmed operating agreement/i);
+    const proof = descriptions.get('orgx_complete_work_with_proof');
+    expect.soft(proof).toMatch(/send .*source excerpts.*model provider.*cost/i);
+    expect.soft(proof).toMatch(/in progress.*blocked/i);
+    const shared = await listProfile('chatgpt');
+    const effects = (profile: ListedTool[], name: string) =>
+      profile.find(t => t.name === name)?.inputSchema?.properties?.effects;
+    const withoutDescriptions = (value: unknown) =>
+      JSON.parse(JSON.stringify(value, (key, v) => key === 'description' ? undefined : v));
+    for (const name of ['orgx_start_agent_task', 'orgx_handoff_task']) {
+      expect(effects(tools, name), name).toMatchObject({
+        description: expect.stringMatching(/workspace defaults/i),
+        properties: { allowed: { description: expect.stringMatching(/human approvals/i) } },
+      });
+      expect(withoutDescriptions(effects(tools, name)), name).toEqual(withoutDescriptions(effects(shared, name)));
+    }
+    for (const name of ['orgx_start_agent_task', 'orgx_handoff_task', 'orgx_launch_initiative', 'orgx_resume_work', 'orgx_retry_work']) {
+      const description = descriptions.get(name);
+      expect.soft(description, name).toMatch(/model costs/i);
+      expect.soft(description, name).toMatch(/send email.*messages/i);
+      expect.soft(description, name).toMatch(/merge.*deploy.*publish packages/i);
+      expect.soft(description, name).toMatch(/approval/i);
     }
   }, 30000);
 
@@ -1369,6 +1408,105 @@ describe('explicit operations through the live MCP registry', () => {
       expect(init?.headers).toEqual({ 'Idempotency-Key': 'quality:edit:v1' });
       expect(actor).toMatchObject({ userId: 'surface-contract-user', allowFallback: false });
     } finally { apiMocks.callOrgxApiJson.mockReset(); apiMocks.callOrgxApiJson.mockImplementation(original!); await Promise.allSettled([client.close(), worker.server.close()]); }
+  }, 30000);
+
+  it.each([
+    ['existing Operate', false, AUTHORIZATION_PRESETS.operate.scopes, CLAUDE_CODE_BASE_TOOLS],
+    ['fresh Read', true, AUTHORIZATION_PRESETS.read.scopes, [
+      ...CLAUDE_CODE_BASE_TOOLS.filter(id => id !== 'orgx_update_work'),
+      'orgx_validate_initiative_plan', 'orgx_check_execution_readiness', 'orgx_estimate_agent_task',
+    ]],
+    ['fresh Operate', true, AUTHORIZATION_PRESETS.operate.scopes, [
+      ...CLAUDE_CODE_BASE_TOOLS, ...CLAUDE_CODE_WORKFLOW_TOOLS,
+    ]],
+  ] as const)('Claude Code %s exposes only consented tools and binds the grant to the session', async (_name, fresh, scopes, expected) => {
+    const { client, worker } = await connectProfile('claude-code', 'plugin', scopes, undefined, false, undefined, fresh);
+    try {
+      const listed = (await client.listTools()).tools;
+      expect(listed.map(t => t.name).sort()).toEqual([...expected].sort());
+      for (const tool of listed) expect(tool._meta?.['openai/outputTemplate']).toBeUndefined();
+      const start = listed.find(t => t.name === 'orgx_start_agent_task');
+      if (start) {
+        expect(start.inputSchema.required).toEqual(expect.arrayContaining(['task_id', 'idempotency_key', 'max_cost_usd', 'effects']));
+        expect(start.inputSchema.properties).not.toHaveProperty('autonomous');
+      }
+      await worker.updateProps(worker.props);
+      await expect(worker.getSessionToolContract({ ...worker.props, claudeCodeWorkflows: !fresh }))
+        .rejects.toThrow('different authenticated grant');
+      await expect(worker.updateProps({ ...worker.props, claudeCodeWorkflows: !fresh }))
+        .rejects.toThrow('different authenticated grant');
+      apiMocks.callOrgxApiJson.mockClear();
+      const denied = await client.callTool({
+        name: 'orgx_start_agent_task',
+        arguments: { task_id: INITIATIVE_ID, idempotency_key: 'test:denied:1', effects: { allowed: [] },
+          ...(start ? {} : { max_cost_usd: 1 }) },
+      });
+      expect(denied.isError).toBe(true);
+      expect(apiMocks.callOrgxApiJson).not.toHaveBeenCalled();
+    } finally { await Promise.allSettled([client.close(), worker.server.close()]); }
+  }, 30000);
+
+  it('routes the six new Claude Code operations through MCP with the approved budget and effects', async () => {
+    const { client, worker } = await connectProfile('claude-code', 'plugin', AUTHORIZATION_PRESETS.operate.scopes, undefined, false, undefined, true);
+    // Use the SDK and actual adapter dispatch. Stop before any real work or paid run.
+    const execute = vi.spyOn(worker, 'executeContractTool').mockImplementation(async (id, args) => ({
+      content: [{ type: 'text', text: 'fixture' }],
+      structuredContent: id === 'orgx_decide' ? { id: INITIATIVE_ID, type: 'decision' } : {
+        _v2_tool: 'orgx_spawn', _action: args.action,
+        routed_tool: args.action === 'estimate' ? 'classify_task_model' : 'spawn_agent_task',
+      },
+    }));
+    const plan = { initiative: { title: 'Launch' }, workstreams: [{ name: 'Design', milestones: [
+      { title: 'Review', tasks: [{ title: 'Check proof' }] },
+    ] }] };
+    const task = { task_id: INITIATIVE_ID };
+    const start = { ...task, idempotency_key: 'start:fixture', max_cost_usd: 0.5, effects: { allowed: [] } };
+    const cases: Record<string, Record<string, unknown>> = {
+      orgx_validate_initiative_plan: { plan },
+      orgx_create_initiative_hierarchy: { plan, idempotency_key: 'save:fixture' },
+      orgx_capture_decision: { decision: 'Review before launch', idempotency_key: 'decision:fixture' },
+      orgx_check_execution_readiness: {},
+      orgx_estimate_agent_task: { task },
+      orgx_start_agent_task: start,
+    };
+    const original = apiMocks.callOrgxApiJson.getMockImplementation()!;
+    const meta = { apiVersion: '1', workspaceId: WORKSPACE_ID };
+    apiMocks.callOrgxApiJson.mockClear().mockImplementation(async (env, path, init) => {
+      if (path === '/api/v1/workflows/validate-initiative-plan') {
+        return Response.json({ meta, data: { valid: true, plan_digest: 'sha256:' + 'a'.repeat(64) } });
+      }
+      if (path === '/api/v1/workflows/scaffold-initiative') {
+        return Response.json({ meta, data: {
+          initiativeId: INITIATIVE_ID, initiative: plan.initiative, receiptId: 'receipt', eventId: 'event',
+          aggregateVersion: 1, eventHash: 'fixture', duplicate: false,
+          created: { workstreams: 1, milestones: 1, tasks: 1, dependency_edges: 0, agents_assigned: 0 },
+        } });
+      }
+      return original(env, path, init);
+    });
+    try {
+      expect(Object.keys(cases).sort()).toEqual([...CLAUDE_CODE_WORKFLOW_TOOLS].sort());
+      for (const [name, args] of Object.entries(cases)) {
+        const result = await client.callTool({ name, arguments: args });
+        expect(result.isError, name + JSON.stringify(result.content)).not.toBe(true);
+      }
+      expect(apiMocks.callOrgxApiJson.mock.calls.map(([, path]) => path)).toEqual(expect.arrayContaining([
+        '/api/v1/workflows/validate-initiative-plan', '/api/v1/workflows/scaffold-initiative',
+        expect.stringContaining('/api/client/credentials/status'),
+      ]));
+      expect(execute.mock.calls.map(([id, args]) => [id, args])).toEqual([
+        ['orgx_decide', expect.objectContaining({ action: 'remember', decision: 'Review before launch' })],
+        ['orgx_spawn', expect.objectContaining({ action: 'estimate', ...task })],
+        ['orgx_spawn', expect.objectContaining({ action: 'spawn', ...start })],
+      ]);
+      const overreach = await client.callTool({ name: 'orgx_start_agent_task', arguments: { ...start, autonomous: true } });
+      expect(overreach.isError).toBe(true);
+      expect(execute).toHaveBeenCalledTimes(3);
+    } finally {
+      apiMocks.callOrgxApiJson.mockReset().mockImplementation(original);
+      execute.mockRestore();
+      await Promise.allSettled([client.close(), worker.server.close()]);
+    }
   }, 30000);
 
   it('refuses profile writes through a read-only OAuth grant before any backend call', async () => {

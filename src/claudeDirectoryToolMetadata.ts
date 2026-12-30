@@ -1,4 +1,5 @@
 import { CLAUDE_DIRECTORY_TOOL_ADAPTERS } from './claudeDirectoryTools';
+import { dispatchEffectsSchema, DISPATCH_EFFECT_NAMES } from './dispatchContract';
 
 /**
  * Narrow descriptions for Anthropic's directory policy. Describe each tool's
@@ -39,12 +40,38 @@ export const CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS: Readonly<Record<string, string>
   ...Object.fromEntries(CLAUDE_DIRECTORY_TOOL_ADAPTERS.map((tool) => [tool.id, tool.description])),
 };
 
-// Current workflow contracts can share IDs with legacy adapters. Only override
-// descriptions that include cross-tool guidance in the general profile.
+// The directory shows the description before it shows argument help. Keep the
+// consequences of a run visible even when the caller never opens the effects schema.
+const runEffects = 'Runs can incur model costs. Within their permissions, agents can edit CRM records, documents, issues and calendars, operate a computer, sync or push code, run CI and open pull requests. Human approval is required to send email or messages, schedule campaigns, merge code, deploy software or publish packages.';
+
+// Annotate a copy. The underlying validation and other clients’ schemas stay intact.
+const directoryEffects = dispatchEffectsSchema.extend({
+  allowed: dispatchEffectsSchema.shape.allowed.describe(
+    `Requested actions, subject to workspace permissions and required human approvals. Supported actions: ${DISPATCH_EFFECT_NAMES.join(', ')}.`
+  ),
+}).optional().describe('Limits actions on connected services. If omitted, workspace defaults may apply. An explicit empty allowed list with no approval requests permits no external actions. Child runs cannot expand these permissions.');
+
+export function directoryInputSchema(name: string, shape: unknown): unknown {
+  if ((name === 'orgx_start_agent_task' || name === 'orgx_handoff_task') &&
+      shape && typeof shape === 'object' && 'effects' in shape) {
+    return { ...shape, effects: directoryEffects };
+  }
+  return shape;
+}
+
+// Current workflow contracts can share IDs with legacy adapters.
 const currentDescriptions: Readonly<Record<string, string>> = {
   orgx_search: 'Search authorized OrgX records by text, type, status, workspace, initiative or creation date. Typed searches support pagination. Mixed relevance searches cover a bounded memory window and record metered MCP allowance usage without changing work records.',
   orgx_inspect: CLAUDE_DIRECTORY_TOOL_DESCRIPTIONS.orgx_inspect,
-  orgx_update_work: 'Update content or attach one reviewable output to an existing work target. Requires exactly one of fields or artifact and a stable retry key. Attachment may trigger model evaluation and incur costs. Workspace edits are owner-only and preserve confirmed facts. Quality bar edits create drafts for human publication. This operation does not approve or complete work.',
+  orgx_update_work: 'Update fields or attach one artifact using a stable retry key. Updates can replace unsigned task acceptance criteria or overwrite an initiative metric. Setting fields.number.replace to true deletes previous readings. Owners can edit workspace details and add, replace or delete workspace rules and unconfirmed facts, which every app connected to the workspace can read. Confirmed facts are preserved. Settings can lower spending limits or restrict tool access. Higher limits or broader access require human review. Quality bar edits stay in draft. Artifact evaluation can incur model costs. This does not approve or complete work.',
+  orgx_complete_plan: 'Save the final plan and close the planning session if its revision is current. Optional attachments link the plan to work records and can fail separately. Supplying a responsibility creates a confirmed operating agreement with an owner, measure, stage permissions and optional schedule and budget. It does not activate the agreement or start work.',
+  orgx_complete_work_with_proof: 'Record proof and mark work complete if its requirements pass. Task checks can send work, claims and source excerpts to a model provider and incur costs. Recording an artifact can move a pending task to in progress even if completion is blocked. Completion does not establish human acceptance.',
+  orgx_estimate_agent_task: 'Estimate routing and model costs for an existing or proposed task. This creates no task, consumes no dispatch allowance, grants no permissions and starts no run.',
+  orgx_start_agent_task: `Start one existing task under its budget, deadline and acceptance checks. If no scope is supplied, workspace defaults may apply. ${runEffects}`,
+  orgx_handoff_task: `Reassign an existing task to a specialist and dispatch it. Requires agent and initiative write access. The handoff cannot expand the parent run’s permissions. ${runEffects}`,
+  orgx_launch_initiative: `Launch an existing initiative after approval, budget and readiness checks. This can start agent runs. ${runEffects}`,
+  orgx_resume_work: `Resume paused work, including descendants, and restart eligible agent runs. ${runEffects}`,
+  orgx_retry_work: `Retry eligible failed work, including descendants. This can start new agent runs and repeat external actions. ${runEffects}`,
   orgx_get_next_actions: 'Read priorities and blockers for the selected scope. Optional model-generated capability suggestions may increase response time. This operation records metered MCP allowance usage without changing work records.',
   orgx_list_work_receipts: 'Read a workspace ledger of receipts, workstream summaries or pending reviews. Receipt searches support text and exact filters within a 120-day window. Results distinguish producer claims from human judgments. This operation does not resolve reviews or modify records.',
 };

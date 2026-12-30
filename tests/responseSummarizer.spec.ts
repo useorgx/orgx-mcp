@@ -41,6 +41,42 @@ describe('Inspect merge decisions', () => {
   });
 });
 
+describe('pending decision handoff', () => {
+  const id = '8118276c-a332-4dc4-b5ee-9230ee766956';
+  const workspace_id = '11111111-1111-4111-8111-111111111111';
+  const entity = { id, workspace_id, status: 'pending', title: 'Merge the change?', source_system: 'orgx_floor' };
+  const opts = { decisionReviewAvailable: true };
+
+  it('uses only the canonical identifiers for the human review, including on a short lookup', () => {
+    const text = formatForLLM('orgx_inspect', { type: 'decision', id: id.slice(0, 8), entity }, opts);
+    expect(text).toContain(`orgx_open_decision_review with ${JSON.stringify({ decision_id: id, workspace_id })}`);
+    expect(text).not.toContain('orgx_widget_decide');
+  });
+
+  it.each([
+    ['decision', id, { ...entity, status: 'approved' }],
+    ['decision', workspace_id, entity],
+    ['decision', id, { ...entity, workspace_id: 'bad' }],
+    ['decision', 'invalid', { ...entity, id: 'invalid' }],
+    ['task', id, entity],
+  ] as const)('omits the handoff for ineligible or inconsistent records (%#)', (type, id, entity) => {
+    const card = buildEntityCard({ type, id, entity, ...opts });
+    expect(card.facts.some(fact => fact.label === 'Ask in chat')).toBe(false);
+    expect(formatForLLM('orgx_inspect', { type, id, entity }, opts)).not.toContain('orgx_open_decision_review');
+  });
+
+  it.each(['decision', 'all'])('routes a pending %s result to human review and preserves pagination', type => {
+    const query = { type, results: [{ ...entity, type: 'decision' }],
+      next_call: { tool: 'orgx_search', args: { cursor: 'continue' } } };
+    const text = formatForLLM('orgx_search', query, opts);
+    expect(text).toContain('orgx_open_decision_review');
+    expect(text).toContain('Next page: call orgx_search');
+    expect(formatForLLM('orgx_search', query)).not.toContain('orgx_open_decision_review');
+    expect(formatForLLM('orgx_search', { type, results: [{ ...entity, type: 'decision', status: 'rejected' }] }, opts))
+      .not.toContain('orgx_open_decision_review');
+  });
+});
+
 describe('response summarizer v2 OrgX workflows', () => {
   it('does not turn incomplete retrieval into a confirmed empty search', () => {
     const text = formatForLLM('orgx_search', { type: 'all', count: 0, results: [], complete: false, message: 'The keyword source did not finish.' });
