@@ -10,7 +10,7 @@
  */
 
 import { formatRunOutputs, type RunOutput } from './runOutputs';
-import { resolvedMergeCopy } from './entityCard';
+import { pendingDecisionReview, resolvedMergeCopy } from './entityCard';
 import {
   formatContextCapsuleSummary,
   formatContextPackSummary,
@@ -29,6 +29,8 @@ export interface FormatOptions {
   includeIds?: boolean;
   /** Entity type hint for column selection */
   entityType?: string;
+  /** The current connection can open a dedicated pending-decision review. */
+  decisionReviewAvailable?: boolean;
 }
 
 const DEFAULT_OPTIONS: Required<FormatOptions> = {
@@ -36,6 +38,7 @@ const DEFAULT_OPTIONS: Required<FormatOptions> = {
   maxFieldLength: 200,
   includeIds: true,
   entityType: '',
+  decisionReviewAvailable: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -472,10 +475,14 @@ function formatOrgxSearch(
   }
 
   const nextCall = firstRecord(data.next_call);
-  const next =
-    nextCall?.tool === 'orgx_search' && firstRecord(nextCall.args)
-      ? `Next page: call orgx_search with ${JSON.stringify(nextCall.args)}.`
-      : 'Next: call orgx_inspect with the selected id for full context.';
+  const hasReview = opts.decisionReviewAvailable && results.slice(0, opts.maxItems).some(
+    row => pendingDecisionReview(type === 'all' ? str(row.type) : type, row)
+  );
+  const page = nextCall?.tool === 'orgx_search' && firstRecord(nextCall.args)
+    ? `Next page: call orgx_search with ${JSON.stringify(nextCall.args)}.` : '';
+  const next = hasReview
+    ? [page, 'For human review of a selected pending decision, use orgx_open_decision_review with its decision_id and workspace_id when present. Use orgx_inspect for details only.'].filter(Boolean).join('\n')
+    : page || 'Next: call orgx_inspect with the selected id for full context.';
   return `${header}${coverage ? `\n${coverage}` : ''}\n\n${formatEntityList(results, type, opts)}\n\n${next}`;
 }
 
@@ -518,7 +525,11 @@ function formatOrgxInspect(
   const context = formatContextPackSummary(data.context_pack, opts);
   const outputs = formatRunOutputs(Array.isArray(data.outputs) ? (data.outputs as RunOutput[]) : null);
   const proof = formatInspectProof(data.card);
-  return `OrgX ${type}: ${line}${details}${proof ? `\n${proof}` : ''}${outputs ? `\n\n${outputs}` : ''}${
+  const review = opts.decisionReviewAvailable && pendingDecisionReview(type, entity, str(data.id));
+  const handoff = review
+    ? `\nWhen the person asks to review or decide, call orgx_open_decision_review with ${JSON.stringify(review)}. Only the person can decide. If the review is unavailable in chat, share the OrgX link.`
+    : '';
+  return `OrgX ${type}: ${line}${details}${handoff}${proof ? `\n${proof}` : ''}${outputs ? `\n\n${outputs}` : ''}${
     context ? `\n\n${context}` : ''
   }`;
 }

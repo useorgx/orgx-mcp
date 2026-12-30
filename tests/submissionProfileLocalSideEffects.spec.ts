@@ -323,7 +323,8 @@ function successfulApiResponse(path: string, init?: RequestInit): Response {
 }
 
 async function createSubmissionProfileHarness(
-  profile: SubmissionProfile
+  profile: SubmissionProfile,
+  scope = AUTHORIZATION_PRESETS.operate.scopes.join(' ')
 ) {
   const worker = Object.create(OrgXMcp.prototype) as Record<string, any>;
   const storagePut = vi.fn(async () => undefined);
@@ -339,7 +340,7 @@ async function createSubmissionProfileHarness(
     ...(profile === 'full' ? { authSource: 'run_token' } : {}),
     userId: 'directory-reviewer',
     orgxUserId: '33333333-3333-4333-8333-333333333333',
-    scope: AUTHORIZATION_PRESETS.operate.scopes.join(' '),
+    scope,
     workspace_id: WORKSPACE_ID,
   };
   worker.ctx = {
@@ -582,6 +583,48 @@ async function expectNoWorkerLocalSideEffects(params: {
 }
 
 describe('submission profile worker-local side-effect suppression', () => {
+  it.each([
+    ['chatgpt', undefined, true],
+    ['chatgpt', 'decisions:read', false],
+    ['claude-directory', undefined, false],
+  ] as const)('offers a pending review only on supported chat connections (%s, %s)', async (profile, scope, available) => {
+    const { client, server, worker, spies } = await createSubmissionProfileHarness(profile, scope);
+    try {
+      const decision = { id: PLAN_ID, workspace_id: WORKSPACE_ID, status: 'pending', title: 'Review the merge' };
+      worker.fetchEntityRecord.mockResolvedValue(decision);
+      worker.fetchEntityCollectionPage.mockResolvedValue({
+        records: [decision], pagination: { has_more: false, next_cursor: null, limit: 10, offset: 0 },
+      });
+      apiMocks.callOrgxApiJson.mockClear();
+      const search = await client.callTool({ name: 'orgx_search', arguments: { type: 'decision' } });
+      expect(search.isError).not.toBe(true);
+      expect(JSON.stringify(search.content).includes('orgx_open_decision_review')).toBe(available);
+      const inspected = await client.callTool({
+        name: 'orgx_inspect', arguments: { type: 'decision', id: PLAN_ID, hydrate_context: false },
+      });
+      expect(inspected.isError).not.toBe(true);
+      const card = (inspected.structuredContent as { card: { facts: unknown[]; url: string } }).card;
+      expect(card.url).toBe(`https://useorgx.test/decisions/${PLAN_ID}`);
+      expect(card.facts).toEqual(available ? [{ label: 'Ask in chat', value: '“Open this decision for review.”' }] : []);
+      const text = JSON.stringify(inspected.content);
+      expect(text.includes('orgx_open_decision_review')).toBe(available);
+      expect(text).not.toMatch(/orgx_widget_decide|approval_token/);
+      expect(apiMocks.callOrgxApiJson).not.toHaveBeenCalled();
+      if (available) {
+        const review = await client.callTool({
+          name: 'orgx_open_decision_review', arguments: { decision_id: PLAN_ID, workspace_id: WORKSPACE_ID },
+        });
+        expect(review.isError).not.toBe(true);
+        expect(review.structuredContent).toMatchObject({ data: { requires_human_review: true } });
+        expect(JSON.stringify([review.content, review.structuredContent])).not.toContain('hidden-decision-review-token');
+        expect(review._meta?.['orgx/widgetApproval']).toMatchObject({ approval_tokens: { [PLAN_ID]: 'hidden-decision-review-token' } });
+      }
+    } finally {
+      await Promise.allSettled([client.close(), server.close()]);
+      spies.consoleInfo.mockRestore(); spies.consoleWarn.mockRestore(); spies.consoleError.mockRestore();
+    }
+  });
+
   it.each(['v2', 'extended', 'chatgpt', 'claude-directory'] as const)('rejects retired receipt snapshot views in current %s before reading upstream', async (profile) => {
     const { client, server, worker, spies } = await createSubmissionProfileHarness(profile);
     try {
