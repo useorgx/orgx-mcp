@@ -31,6 +31,7 @@ import {
 import { resolveToolProfile } from './toolProfiles';
 import { attachRequestToolProfile } from './requestToolProfile';
 import { resolveRequestSessionToolContract } from './requestSessionToolContract';
+import { noteInitializedSession } from './mcpSessionRoundTrips';
 import { resolveOperationCompatibilityCall } from './operationCompatibility';
 import { boundedMcpCompatibilityToolId, buildMcpCompatibilityMetadata } from './mcpCompatibility';
 import {
@@ -1108,7 +1109,8 @@ export async function handleMcpRequest<Env, Props>(
   // Reject stale sessions before dispatch; fresh sessions import the current catalog.
   const sessionContractStartedAt = Date.now();
   try {
-    const binding = await resolveRequestSessionToolContract(request, env as { MCP_OBJECT?: unknown }, nextProps);
+    const binding = await resolveRequestSessionToolContract(request, env as { MCP_OBJECT?: unknown }, nextProps,
+      undefined, (sessionId) => noteInitializedSession(ctx, sessionId));
     if (binding) {
       connectionProfile = binding.profile;
       nextProps.profile = binding.profile;

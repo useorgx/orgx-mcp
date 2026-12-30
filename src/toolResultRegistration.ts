@@ -138,7 +138,8 @@ export function installToolResultGuidanceWrapper(
   searchContext?: () => Promise<{ meta: Record<string, unknown> } | null>,
   includeDirectoryMetadata = false,
   profile?: string,
-  legacyDirectoryContracts = false
+  legacyDirectoryContracts = false,
+  shapeResult: <T>(toolId: string, args: Record<string, unknown>, result: T) => T = (_toolId, _args, result) => result
 ) {
   const server = mcpServer as unknown as {
     registerTool: (
@@ -209,15 +210,16 @@ export function installToolResultGuidanceWrapper(
       ),
     };
     const wrappedHandler = async (...args: unknown[]) => {
+      const input = args[0] && typeof args[0] === 'object' ? args[0] as Record<string, unknown> : {};
       const prepared = prepareSearchResult(name, sanitizeToolResultGuidance(
-        (await handler(...args)) as
+        shapeResult(name, input, (await handler(...args)) as
           | { structuredContent?: unknown }
           | null
-          | undefined,
+          | undefined),
         allowedTools,
         profile ?? includeDirectoryMetadata
       ), (observation) => onSearchResult?.(name, observation),
-      args[0] && typeof args[0] === 'object' ? args[0] as Record<string, unknown> : {});
+      input);
       const result = prepared && typeof prepared === 'object' ? {
         ...prepared,
         _meta: {

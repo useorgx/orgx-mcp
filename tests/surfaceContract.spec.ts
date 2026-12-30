@@ -1676,7 +1676,7 @@ describe('current session wire contracts', () => {
     try {
       expect(await worker.ctx.storage.get('initializeRequest')).toBeUndefined();
       expect(await worker.getSessionToolContract(worker.props))
-        .toEqual({ profile: 'chatgpt', contract_version: 'orgx-mcp-operations/1' });
+        .toEqual({ profile: 'chatgpt', contract_version: 'orgx-mcp-operations/1', transport_initialized: false });
       expect((await client.listTools()).tools.map((tool) => tool.name).sort())
         .toEqual([...CHATGPT_PUBLIC_SURFACE].sort());
     } finally { await Promise.allSettled([client.close(), worker.server.close()]); }
@@ -1693,9 +1693,9 @@ describe('current session wire contracts', () => {
       await worker.updateProps(worker.props);
       await worker.ctx.storage.put('initializeRequest', { jsonrpc: '2.0', method: 'initialize', id: 1 });
       expect(await worker.getSessionToolContract(worker.props))
-        .toEqual({ profile: 'chatgpt', contract_version: 'orgx-mcp-operations/1' });
+        .toEqual({ profile: 'chatgpt', contract_version: 'orgx-mcp-operations/1', transport_initialized: true });
       expect(await worker.getSessionToolContract({ ...worker.props, scope: worker.props.scope.split(' ').reverse().join(' '), email: 'refreshed@example.test' }))
-        .toEqual({ profile: 'chatgpt', contract_version: 'orgx-mcp-operations/1' });
+        .toEqual({ profile: 'chatgpt', contract_version: 'orgx-mcp-operations/1', transport_initialized: true });
       await expect(worker.getSessionToolContract({ ...worker.props, scope: 'initiatives:read' }))
         .rejects.toThrow('different authenticated grant');
       await worker.updateProps({ ...worker.props, profile: 'v2', toolProfileExplicit: false });
@@ -1710,7 +1710,7 @@ describe('current session wire contracts', () => {
       // Its session must remain bound despite that missing SDK marker.
       await worker.ctx.storage.put('initializeRequest', undefined);
       expect(await worker.getSessionToolContract(worker.props))
-        .toEqual({ profile: 'chatgpt', contract_version: 'orgx-mcp-operations/1' });
+        .toEqual({ profile: 'chatgpt', contract_version: 'orgx-mcp-operations/1', transport_initialized: false });
       await expect(worker.getSessionToolContract({ ...worker.props, userId: 'other-actor' }))
         .rejects.toThrow('another authenticated identity');
       await expect(worker.getSessionToolContract({ ...worker.props, scope: 'initiatives:read' }))
