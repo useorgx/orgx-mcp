@@ -49,14 +49,14 @@ function harness() {
   const fetch = (path: string, init?: RequestInit) =>
     provider.fetch(new Request(ORIGIN + path, init), { OAUTH_KV: kv }, ctx());
 
-  async function signIn(resource?: string) {
+  async function signIn(resource?: string, redirect = REDIRECT) {
     const client = await (await fetch('/register', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ client_name: 'Fixture', redirect_uris: [REDIRECT] }),
+      body: JSON.stringify({ client_name: 'Fixture', redirect_uris: [redirect] }),
     })).json() as { client_id: string; client_secret: string };
     const verifier = 'v'.repeat(43);
     const challenge = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))).toString('base64url');
-    const query = new URLSearchParams({ client_id: client.client_id, redirect_uri: REDIRECT, response_type: 'code',
+    const query = new URLSearchParams({ client_id: client.client_id, redirect_uri: redirect, response_type: 'code',
       code_challenge: challenge, code_challenge_method: 'S256', state: 's', ...(resource ? { resource } : {}) });
     const authorized = await fetch(`/authorize?${query}`);
     expect(authorized.status).toBe(302);
@@ -64,7 +64,7 @@ function harness() {
     const token = await fetch('/token', {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded',
         authorization: `Basic ${btoa(`${client.client_id}:${client.client_secret}`)}` },
-      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: REDIRECT, code_verifier: verifier }),
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier }),
     });
     expect(token.status).toBe(200);
     return { client, ...(await token.json() as { access_token: string; refresh_token: string }) };
@@ -74,6 +74,45 @@ function harness() {
   });
   return { values, seen, fetch, signIn, call };
 }
+
+describe('sign-in with the callback each chat app registers', () => {
+  it.each([
+    ['ChatGPT', 'https://chatgpt.com/connector_platform_oauth_redirect'],
+    ['Claude', 'https://claude.ai/api/mcp/auth_callback'],
+    ['Gemini', 'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1-useorgx_com'],
+    ['Grok', 'https://grok.com/connectors-oauth-exchange-code/'],
+    ['Grok Bot on the web', 'https://www.cursor.com/agents/mcp/oauth/callback'],
+    ['Grok Bot app', 'cursor://anysphere.cursor-mcp/oauth/callback'],
+  ])('%s registers, signs in and reaches the tools', async (_app, redirect) => {
+    const { signIn, call } = harness();
+    const { access_token } = await signIn(`${ORIGIN}/mcp`, redirect);
+    expect((await call('/mcp', access_token)).status).toBe(200);
+  });
+
+  it('sends a code to no other app link, even one a client registered', async () => {
+    const { fetch } = harness();
+    for (const redirect of ['cursor://anysphere.cursor-mcp/other', 'cursor://evil/oauth/callback', 'evilapp://oauth/callback', 'CURSOR://anysphere.cursor-mcp/oauth/callback']) {
+      const client = await (await fetch('/register', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ client_name: 'Other', redirect_uris: ['https://client.example.test/callback', redirect] }),
+      })).json() as { client_id: string };
+      const query = new URLSearchParams({ client_id: client.client_id, redirect_uri: redirect, response_type: 'code', code_challenge: 'c'.repeat(43), code_challenge_method: 'S256' });
+      const response = await fetch(`/authorize?${query}`);
+      expect(response.status, redirect).toBe(400);
+      expect(response.headers.get('location')).toBeNull();
+    }
+  });
+
+  it('refuses the app link without an S256 challenge', async () => {
+    const { fetch } = harness();
+    const redirect = 'cursor://anysphere.cursor-mcp/oauth/callback';
+    const client = await (await fetch('/register', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Grok Bot', redirect_uris: [redirect] }),
+    })).json() as { client_id: string };
+    const query = new URLSearchParams({ client_id: client.client_id, redirect_uri: redirect, response_type: 'code' });
+    expect((await fetch(`/authorize?${query}`)).status).toBe(400);
+  });
+});
 
 describe('one OAuth server for every resource a 0.x grant can carry', () => {
   it('declares the routes first, then the bare origin', () => {

@@ -75,6 +75,7 @@ describe('OAuth consent page contract', () => {
       'continue',
       'raycast',
       'gemini',
+      'grok',
       'goose',
       'openclaw',
       'opencode',

@@ -130,10 +130,10 @@ export const BOUNDED_TEXT_PROFILE_SHAPE = {
 
 /** Which coding tool does the work. OrgX checks the combination and refuses one that cannot run. */
 export const codingHarnessSchema = z
-  .enum(['auto', 'claude_code', 'codex', 'pi', 'opencode', 'deepseek_harness'])
+  .enum(['auto', 'claude_code', 'codex', 'pi', 'opencode', 'deepseek_harness', 'copilot', 'factory', 'cursor', 'devin'])
   .optional()
   .describe(
-    "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode and deepseek_harness run either, or an OpenRouter model on the person's own OpenRouter key. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+    "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
   );
 
 /**
@@ -402,40 +402,37 @@ export function normalizeAcceptance(
 
   const seen = new Set<string>();
   const out: NormalizedAcceptanceCheck[] = [];
+  // Report every fault at once. Returning only the first made a client resend
+  // the whole start once per check it had written wrong.
+  const faults: string[] = [];
 
   for (const [index, entry] of value.entries()) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      return {
-        ok: false,
-        message: `acceptance[${index}] must be an object with id, statement and verify.`,
-      };
+      faults.push(`acceptance[${index}] must be an object with id, statement and verify.`);
+      continue;
     }
     const raw = entry as Record<string, unknown>;
     const id = readString(raw.id);
     if (!id) {
-      return {
-        ok: false,
-        message: `acceptance[${index}] needs a stable id so the receipt can reference it across retries.`,
-      };
+      faults.push(`acceptance[${index}] needs a stable id so the receipt can reference it across retries.`);
+    } else if (seen.has(id)) {
+      faults.push(`acceptance contains duplicate check id "${id}"; ids must be unique.`);
+    } else {
+      seen.add(id);
     }
-    if (seen.has(id)) {
-      return {
-        ok: false,
-        message: `acceptance contains duplicate check id "${id}"; ids must be unique.`,
-      };
-    }
-    seen.add(id);
 
+    const label = id ?? `#${index}`;
     const statement = readString(raw.statement);
     if (!statement) {
-      return {
-        ok: false,
-        message: `acceptance check "${id}" needs a statement saying what must become true.`,
-      };
+      faults.push(`acceptance check "${label}" needs a statement saying what must become true.`);
     }
 
-    const verify = normalizeVerify(id, raw.verify);
-    if (!verify.ok) return { ok: false, message: verify.message };
+    const verify = normalizeVerify(label, raw.verify);
+    if (!verify.ok) {
+      faults.push(verify.message);
+      continue;
+    }
+    if (!id || !statement) continue;
 
     out.push({
       id,
@@ -445,7 +442,15 @@ export function normalizeAcceptance(
     });
   }
 
-  return { ok: true, value: out };
+  if (faults.length === 0) return { ok: true, value: out };
+  const shapes = ` The shapes are: ${VERIFY_SHAPES}`;
+  const said = faults.map((fault) => fault.replace(shapes, ''));
+  return {
+    ok: false,
+    message: `${
+      said.length === 1 ? said[0] : `${said.length} things to fix in acceptance: ${said.map((fault, n) => `(${n + 1}) ${fault}`).join(' ')}`
+    }${shapes}`,
+  };
 }
 
 function normalizeEffects(

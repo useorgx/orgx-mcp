@@ -32,10 +32,11 @@ export const qualityBarPatchFields = z.object({ patches: z.array(qualityBarPatch
  */
 export const workspaceFactWrite = z.object({
   key: z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_]{1,47}$/),
-  text: z.string().trim().min(1).max(320),
+  text: z.string().trim().min(1).max(320).optional(),
   label: z.string().trim().min(1).max(60).optional(),
   source: z.string().trim().min(1).max(120).optional(),
-}).strict();
+  remove: z.literal(true).optional(),
+}).strict().refine((fact) => fact.remove === true || fact.text !== undefined, 'Provide text, or remove: true.');
 /** Something the person corrected, checked on later work. `about` limits it to one client or subject. */
 export const workspaceRuleWrite = z.object({
   statement: z.string().trim().min(8).max(240),
@@ -48,6 +49,19 @@ export const workspaceProfileFields = z.object({
   facts: z.array(workspaceFactWrite).min(1).max(12).optional(),
   rules: z.array(workspaceRuleWrite).min(1).max(12).optional(),
 }).strict().refine((fields) => fields.name !== undefined || fields.description !== undefined || fields.facts !== undefined || fields.rules !== undefined, 'Provide name, description, facts or rules.');
+const savedFacts = z.object({
+  written: z.array(z.string()), skipped_confirmed: z.array(z.string()),
+  removed: z.array(z.string()).optional(), not_found: z.array(z.string()).optional(), not_saved_full: z.array(z.string()).optional(),
+});
+function factsMessage(facts: z.infer<typeof savedFacts>): string {
+  return [
+    facts.written.length || !facts.removed?.length ? `${facts.written.length} fact(s) saved as derived; a person confirms them. Every app connected to this workspace can read them.` : '',
+    facts.skipped_confirmed.length ? `Not changed, already confirmed by a person: ${facts.skipped_confirmed.join(', ')}.` : '',
+    facts.removed?.length ? `Forgotten: ${facts.removed.join(', ')}.` : '',
+    facts.not_found?.length ? `Nothing saved under: ${facts.not_found.join(', ')}.` : '',
+    facts.not_saved_full?.length ? `Not saved, memory is full: ${facts.not_saved_full.join(', ')}. Ask the person which facts to drop, then send remove: true for those.` : '',
+  ].filter(Boolean).join(' ');
+}
 const savedRules = z.object({
   saved: z.array(z.object({ statement: z.string(), about: z.string().nullish() }).passthrough()),
   removed: z.array(z.string()), not_found: z.array(z.string()),
@@ -104,6 +118,8 @@ export function validateProfileWorkUpdate(args: Record<string, unknown>): void {
 export async function executeProfileWorkUpdate(
   args: Record<string, unknown>,
   request: (path: string, init: { method: string; body: string; headers: Record<string, string> }) => Promise<Record<string, unknown>>,
+  /** How the connected app names itself. Kept beside what it saves; never proof of identity. */
+  clientName?: string | null,
 ) {
   validateProfileWorkUpdate(args);
   const key = idempotencyKeySchema.parse(args.idempotency_key);
@@ -127,16 +143,18 @@ export async function executeProfileWorkUpdate(
       review_path: saved.review_path, publish: saved.publish, draft: saved.draft };
     message = `Draft saved. A person publishes it at ${saved.review_path}.`;
   } else if (args.type === 'workspace') {
-    raw = await request('/api/v1/workspaces/profile', { method: 'PATCH', headers,
+    // A header, not a body field: older app routes refuse unknown body fields.
+    const savedBy = clientName?.replace(/[^\x20-\x7e]/g, '').trim().slice(0, 80);
+    raw = await request('/api/v1/workspaces/profile', { method: 'PATCH', headers: savedBy ? { ...headers, 'X-OrgX-Client-Name': savedBy } : headers,
       body: JSON.stringify({ ...workspaceProfileFields.parse(args.fields), workspace_id: args.id, ...retry }),
     });
     const saved = z.object({ workspace: z.object({ id: z.string().guid(), name: z.string(), description: z.string().nullable() }).passthrough(),
-      facts: z.object({ written: z.array(z.string()), skipped_confirmed: z.array(z.string()) }).optional(),
+      facts: savedFacts.optional(),
       rules: savedRules.optional() }).parse(raw.data);
     if (saved.workspace.id !== args.id) throw new Error('Workspace acknowledgement does not match the requested workspace.');
     data = { ...saved.workspace, ...(saved.facts ? { facts: saved.facts } : {}), ...(saved.rules ? { rules: saved.rules } : {}) };
     message = [
-      saved.facts && `${saved.facts.written.length} fact(s) saved as derived; a person confirms them.${saved.facts.skipped_confirmed.length ? ` Not changed, already confirmed by a person: ${saved.facts.skipped_confirmed.join(', ')}.` : ''}`,
+      saved.facts && factsMessage(saved.facts),
       saved.rules && rulesMessage(saved.rules),
     ].filter(Boolean).join(' ') || 'Workspace updated.';
   } else if (args.type === 'setting') {

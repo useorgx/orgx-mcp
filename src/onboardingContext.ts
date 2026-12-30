@@ -22,12 +22,31 @@ function compactSystem(item: unknown) {
   };
 }
 
+const FIRST_READ_LIMIT = 20;
+
+/** What every connected app saved. Older API versions send none, so it is left out rather than shown as empty. */
+function compactMemory(value: unknown) {
+  const memory = object(value);
+  if (!Array.isArray(memory.facts) || !Array.isArray(memory.rules)) return null;
+  const facts_total = typeof memory.facts_total === 'number' ? memory.facts_total : memory.facts.length;
+  const rules_total = typeof memory.rules_total === 'number' ? memory.rules_total : memory.rules.length;
+  const facts = memory.facts.slice(0, FIRST_READ_LIMIT);
+  const rules = memory.rules.slice(-FIRST_READ_LIMIT);
+  return {
+    facts, rules, facts_total, rules_total,
+    missing: Array.isArray(memory.missing) ? memory.missing : [],
+    ...(typeof memory.note === 'string' ? { note: memory.note } : {}),
+    ...(facts_total > facts.length || rules_total > rules.length ? { more: 'Call again without projection to read the rest.' } : {}),
+  };
+}
+
 export function projectOnboardingContext(raw: Record<string, unknown>) {
   const data = object(raw.data);
   const workspace = object(data.workspace);
   if (typeof workspace.id !== 'string' || !workspace.id) {
     throw new Error('OrgX could not confirm the workspace. Check account access before continuing.');
   }
+  const memory = compactMemory(data.memory);
   const report = object(data.capability_report);
   const systems = Array.isArray(report.systems) ? report.systems : null;
   const canContinue = flag(report.can_continue_unattended);
@@ -50,6 +69,7 @@ export function projectOnboardingContext(raw: Record<string, unknown>) {
         id: workspace.id,
         ...(typeof workspace.name === 'string' ? { name: workspace.name } : {}),
       },
+      ...(memory ? { memory } : {}),
       references,
       capability_report: systems ? {
         systems: [...systems].sort((a, b) => rank(a) - rank(b)).slice(0, limit).map(compactSystem),

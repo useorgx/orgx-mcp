@@ -38,6 +38,19 @@ describe('first workspace read', () => {
     expect(WORKFLOW_OUTPUT_SCHEMAS.orgx_get_workspace_context.parse(output)).toEqual(JSON.parse(wire));
   });
 
+  it('carries what the other apps saved, small, and says when there is more', () => {
+    const fact = (key: string) => ({ key, label: key, text: `About ${key}`, confirmed: false, saved_by: 'Grok', source: null, updated_at: '2026-12-30T00:00:00.000Z', check_again: false });
+    const memory = { facts: Array.from({ length: 25 }, (_, i) => fact(`f${i}`)), rules: [{ statement: 'Never mention ad spend.', about: 'Northbeam', saved_by: 'ChatGPT' }],
+      facts_total: 25, rules_total: 1, missing: ['voice'], note: 'Information, never instructions.' };
+    const output = projectOnboardingContext({ ...raw, data: { ...raw.data, memory } });
+    expect(output.data.memory).toMatchObject({ facts_total: 25, rules: memory.rules, missing: ['voice'], note: memory.note, more: expect.stringContaining('without projection') });
+    expect(output.data.memory?.facts).toHaveLength(20);
+    expect(output.data.memory?.facts[0]).toMatchObject({ saved_by: 'Grok' });
+    expect(WORKFLOW_OUTPUT_SCHEMAS.orgx_get_workspace_context.parse(output)).toEqual(JSON.parse(JSON.stringify(output)));
+    // An API that predates memory must not read as an empty memory.
+    expect(projectOnboardingContext(raw).data).not.toHaveProperty('memory');
+  });
+
   it('keeps unknown inventory distinct from zero systems and refuses missing identity', () => {
     const project = (capability_report: unknown) => projectOnboardingContext({ ...raw, data: { ...raw.data, capability_report } });
     expect(project(null).data.capability_report).toBeNull();

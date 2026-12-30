@@ -223,6 +223,23 @@ describe('hashAcceptanceContract', () => {
   });
 });
 
+describe('acceptance faults', () => {
+  it('names every fault in one answer and lists the shapes once', () => {
+    const result = normalizeAcceptance([
+      { id: 'a', statement: 'A holds', verify: { kind: 'manual' } },
+      { id: 'b', statement: 'B holds', verify: {} },
+      commandCheck('c'),
+      { id: 'd', verify: { kind: 'command', command: 'pnpm test' } },
+    ]);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.message).toMatch(/^3 things to fix in acceptance/);
+    for (const id of ['a', 'b', 'd']) expect(result.message).toContain(`"${id}"`);
+    expect(result.message).not.toContain('"c"');
+    expect(result.message.split('The shapes are:')).toHaveLength(2);
+  });
+});
+
 describe('buildAcceptanceBinding', () => {
   it('returns null when nothing was declared', async () => {
     expect(await buildAcceptanceBinding([])).toBeNull();

@@ -113,6 +113,7 @@ function clientIconMarkup(kind) {
   if (kind === 'zed') return pathIcon(CLIENT_ICON_PATHS.zed);
   if (kind === 'raycast') return pathIcon(CLIENT_ICON_PATHS.raycast, '#FF6363');
   if (kind === 'gemini') return pathIcon(CLIENT_ICON_PATHS.gemini, '#8AB4F8');
+  if (kind === 'grok') return '<svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20 20 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   if (kind === 'vscode') return '<svg viewBox="0 0 40 40" focusable="false"><path fill="#23A8F2" fill-rule="evenodd" d="M26.02 34.13a1.8 1.8 0 0 0 1.43-.06l5.93-2.85a1.8 1.8 0 0 0 1.02-1.62V10.25a1.8 1.8 0 0 0-1.02-1.62l-5.93-2.85a1.8 1.8 0 0 0-2.04.35L14.05 16.48 9.11 12.73a1.2 1.2 0 0 0-1.53.07l-1.59 1.44a1.2 1.2 0 0 0 0 1.77l4.29 3.92-4.29 3.91a1.2 1.2 0 0 0 0 1.77l1.59 1.44a1.2 1.2 0 0 0 1.53.07l4.94-3.75 11.36 10.36c.18.18.38.31.61.4Zm1.18-20.74-8.61 6.54 8.61 6.53V13.39Z"/></svg>';
   if (kind === 'cline') return '<svg viewBox="0 0 466.73 487.04" focusable="false"><path fill="currentColor" d="M463.6,275.08l-29.26-58.75v-33.83c0-56.08-45.01-101.5-100.53-101.5h-50.01c3.62-7.43,5.61-15.79,5.61-24.61,0-31.17-25.08-56.39-56.07-56.39s-56.07,25.22-56.07,56.39c0,8.82,1.99,17.17,5.61,24.61h-50.01c-55.51,0-100.52,45.42-100.52,101.5v33.83l-29.87,58.59c-3.01,5.9-3.01,12.92,0,18.81l29.87,57.93v33.83c0,56.08,45.01,101.5,100.52,101.5h200.95c55.51,0,100.53-45.42,100.53-101.5v-33.83l29.21-58.13c2.9-5.79,2.9-12.61.05-18.46ZM202.75,322.96c0,25.48-20.54,46.14-45.88,46.14s-45.88-20.66-45.88-46.14v-82.02c0-25.48,20.54-46.14,45.88-46.14s45.88,20.66,45.88,46.14v82.02ZM350.58,322.96c0,25.48-20.54,46.14-45.88,46.14s-45.88-20.66-45.88-46.14v-82.02c0-25.48,20.54-46.14,45.88-46.14s45.88,20.66,45.88,46.14v82.02Z"/></svg>';
   if (kind === 'opencode') return '<svg viewBox="0 0 16 16" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M13 14H3V2h10v12Zm-2.5-9.6h-5v7.2h5V4.4Z"/></svg>';
@@ -128,7 +129,7 @@ function clientIconMarkup(kind) {
 const CLIENT_ICON_KINDS = new Set([
   'chatgpt', 'codex', 'claude', 'cursor', 'vscode', 'github_copilot',
   'windsurf', 'zed', 'cline', 'roo_code', 'continue', 'raycast',
-  'gemini', 'goose', 'openclaw', 'opencode', 'local', 'unverified'
+  'gemini', 'grok', 'goose', 'openclaw', 'opencode', 'local', 'unverified'
 ]);
 
 function resolveClientKind(value) {
