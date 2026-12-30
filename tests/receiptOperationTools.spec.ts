@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildAgentWorkReceiptImportRequest } from '../src/agentWorkReceiptV1';
 import { executeReceiptOperation, projectWorkReceiptDetail, RECEIPT_OPERATION_OUTPUT_SCHEMAS, RECEIPT_OPERATION_TOOLS } from '../src/receiptOperationTools';
 import { buildPortableReceiptProof } from '../src/portableReceiptProof';
+import { portableReceiptInput } from '../src/portableReceiptInput';
 import { withConformanceIssues } from '../src/receiptOperationTools';
 import { getOpenAiOutputSchema } from '../src/openaiOutputSchemas';
 
@@ -18,6 +19,51 @@ function receipt() {
     extensions: { 'org.orgx.review/v1': { version: 'org.orgx.review/v1', criteria: [{ criterion_id: 'c1' }], episodes: [], sources: [] } },
   };
 }
+
+const report = { summary: 'Shipped the login change', status: 'completed', finished_at: '2026-10-08T12:00:00Z', evidence: ['Merged in https://example.com/pull/1.', '12 login tests passed'] };
+
+describe('filing from a short report', () => {
+  const accepted = () => vi.fn().mockResolvedValue({ ok: true, receipt_id: 'ledger-id', external_receipt_id: 'k-1', schema_version: 'agent-work-receipt/v0.2', idempotent: false });
+  const sent = (request: ReturnType<typeof vi.fn>, call = 0) => JSON.parse(request.mock.calls[call][1].body);
+
+  it('writes a receipt the portable schema accepts, claiming nothing the report did not', async () => {
+    const request = accepted();
+    const result = await executeReceiptOperation('orgx_submit_work_receipt', { report, idempotency_key: 'k-1' }, { workspaceId, request, sourceClient: 'codex' });
+    const { receipt: document } = sent(request);
+    expect(portableReceiptInput.parse(document)).toEqual(document);
+    expect(document).toMatchObject({
+      receipt_id: 'k-1', actor: { id: 'codex', runtime: { name: 'codex' } }, authority: { mode: 'unknown', status: 'unknown' },
+      outcome: { status: 'succeeded' }, verification: { status: 'unverified', checks: [] }, cost: { estimated: true, metadata: { reported: false } },
+      evidence: [{ kind: 'link', ref: { uri: 'https://example.com/pull/1' } }, { kind: 'note' }],
+    });
+    expect(document.outcome).not.toHaveProperty('acceptance');
+    expect(document.provenance).toContainEqual(expect.objectContaining({ path: '/timestamps/started_at', basis: 'inferred' }));
+    expect(result.producer_claims).toEqual({ outcome_status: 'succeeded', verification_status: 'unverified', acceptance_status: null });
+    expect(RECEIPT_OPERATION_OUTPUT_SCHEMAS.orgx_submit_work_receipt.safeParse(result).success).toBe(true);
+  });
+
+  it('sends the same document on a retry, so the key still matches', async () => {
+    const request = accepted();
+    for (let i = 0; i < 2; i += 1) await executeReceiptOperation('orgx_submit_work_receipt', { report, idempotency_key: 'k-1' }, { workspaceId, request });
+    expect(request.mock.calls[0][1].body).toBe(request.mock.calls[1][1].body);
+  });
+
+  it.each([['partly_completed', 'completed', 'partially_succeeded'], ['failed', 'failed', 'failed'], ['blocked', 'blocked', 'blocked'], ['cancelled', 'skipped', 'cancelled']])('keeps %s work from reading as a success', async (status, action, outcome) => {
+    const request = accepted();
+    await executeReceiptOperation('orgx_validate_work_receipt', { report: { ...report, status, task_id: workspaceId } }, { workspaceId: null, request });
+    expect(sent(request)).toMatchObject({ actions: [{ status: action }], outcome: { status: outcome }, lineage: { references: [{ ref: { type: 'task', id: workspaceId } }] } });
+  });
+
+  it('refuses both forms together, neither, and a report with no evidence', async () => {
+    const request = accepted();
+    for (const args of [{}, { report, receipt: receipt() }]) {
+      await expect(executeReceiptOperation('orgx_validate_work_receipt', args, { workspaceId: null, request })).rejects.toThrow(/exactly one of report or receipt/);
+    }
+    await expect(executeReceiptOperation('orgx_validate_work_receipt', { report: { ...report, evidence: [] } }, { workspaceId: null, request })).rejects.toThrow();
+    await expect(executeReceiptOperation('orgx_validate_work_receipt', { report: { ...report, started_at: '2026-10-09T12:00:00Z' } }, { workspaceId: null, request })).rejects.toThrow(/started_at/);
+    expect(request).not.toHaveBeenCalled();
+  });
+});
 
 describe('explicit receipt operations', () => {
   it('imports v0.2 and preserves identified criteria, provenance and extensions without promoting producer success', async () => {

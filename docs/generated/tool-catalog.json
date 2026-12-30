@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T01:06:56.957Z",
-  "sourceHash": "450060006855509d",
+  "generatedAt": "2026-12-30T02:39:18.553Z",
+  "sourceHash": "e9a377e3dd979c09",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -9609,7 +9609,7 @@
     {
       "id": "orgx_submit_work_receipt",
       "title": "Submit OrgX Work Receipt",
-      "description": "Import one portable Agent Work Receipt v0.1 or v0.2 into the authenticated workspace ledger. Preserves the full document, including identified criteria, evidence, provenance, lineage and review extensions. Producer outcome, verification and acceptance are claims; import does not verify, accept or complete work. The canonical import enforces document limits, reserved harness names, workspace quota and the required document-bound idempotency key. Never falls back to a legacy write after rejection.",
+      "description": "File a receipt for finished work in the authenticated workspace ledger. Send report (what was done, how it ended, when, and what shows it) and OrgX writes the receipt, marked unverified. Or import one complete portable Agent Work Receipt v0.1 or v0.2 as receipt. Send exactly one of the two. Import preserves the full document, including identified criteria, evidence, provenance, lineage and review extensions. Producer outcome, verification and acceptance are claims; import does not verify, accept or complete work. The canonical import enforces document limits, reserved harness names, workspace quota and the required document-bound idempotency key. Never falls back to a legacy write after rejection.",
       "category": "Portable Work Receipts",
       "inputSchema": {
         "type": "object",
@@ -9618,6 +9618,62 @@
             "type": "string",
             "format": "uuid",
             "description": "Workspace UUID. Defaults to the authenticated workspace."
+          },
+          "report": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "What was done, in one or two sentences."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "partly_completed",
+                  "failed",
+                  "blocked",
+                  "cancelled"
+                ],
+                "description": "How the work ended."
+              },
+              "finished_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the work ended, with a time zone, for example 2026-01-31T14:05:00Z."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "minItems": 1,
+                "maxItems": 50,
+                "description": "What shows the result, one item per string: a link, a file path, a command and its output, or a plain note."
+              },
+              "started_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the work began, if known. Not after finished_at."
+              },
+              "task_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "OrgX task this work belongs to. Filing a report does not complete the task."
+              }
+            },
+            "required": [
+              "summary",
+              "status",
+              "finished_at",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "description": "Short report of finished work. Use this unless you already hold a complete portable receipt."
           },
           "receipt": {
             "type": "object",
@@ -10966,7 +11022,7 @@
               "timestamps"
             ],
             "additionalProperties": false,
-            "description": "Complete portable Agent Work Receipt. Use v0.2 for identified criteria and evidence-linked results. Standard metadata and namespaced extensions carry producer data, never executable commands."
+            "description": "Complete portable Agent Work Receipt, instead of report. Use v0.2 for identified criteria and evidence-linked results. Standard metadata and namespaced extensions carry producer data, never executable commands."
           },
           "idempotency_key": {
             "type": "string",
@@ -10975,7 +11031,6 @@
           }
         },
         "required": [
-          "receipt",
           "idempotency_key"
         ],
         "additionalProperties": false,
@@ -11010,11 +11065,67 @@
     {
       "id": "orgx_validate_work_receipt",
       "title": "Validate OrgX Work Receipt",
-      "description": "Check one portable Agent Work Receipt v0.1 or v0.2 for schema and reference conformance without storing it. Checks identified criteria, evidence references and known review extensions. Conformance validates the document, not whether its evidence is true or whether work was accepted. Import separately enforces hosted compatibility and admission policy.",
+      "description": "Check a report, or one portable Agent Work Receipt v0.1 or v0.2, for schema and reference conformance without storing it. Checks identified criteria, evidence references and known review extensions. Conformance validates the document, not whether its evidence is true or whether work was accepted. Import separately enforces hosted compatibility and admission policy.",
       "category": "Portable Work Receipts",
       "inputSchema": {
         "type": "object",
         "properties": {
+          "report": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "What was done, in one or two sentences."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "completed",
+                  "partly_completed",
+                  "failed",
+                  "blocked",
+                  "cancelled"
+                ],
+                "description": "How the work ended."
+              },
+              "finished_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the work ended, with a time zone, for example 2026-01-31T14:05:00Z."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000
+                },
+                "minItems": 1,
+                "maxItems": 50,
+                "description": "What shows the result, one item per string: a link, a file path, a command and its output, or a plain note."
+              },
+              "started_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the work began, if known. Not after finished_at."
+              },
+              "task_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "OrgX task this work belongs to. Filing a report does not complete the task."
+              }
+            },
+            "required": [
+              "summary",
+              "status",
+              "finished_at",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "description": "Short report, checked as the receipt OrgX would write from it."
+          },
           "receipt": {
             "type": "object",
             "properties": {
@@ -12361,12 +12472,10 @@
               "cost",
               "timestamps"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Complete portable Agent Work Receipt, instead of report."
           }
         },
-        "required": [
-          "receipt"
-        ],
         "additionalProperties": false,
         "$schema": "http://json-schema.org/draft-07/schema#"
       },

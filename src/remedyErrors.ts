@@ -441,7 +441,8 @@ function reconciliationCalls(toolId: string, args: Record<string, unknown> | und
     calls.push({ tool: 'orgx_read_plan', args: { session_id: sessionId } });
   } else if (toolId === 'orgx_submit_work_receipt') {
     const receipt = asRecord(args?.receipt);
-    const receiptId = boundedString(receipt?.receipt_id, 512);
+    // A receipt written from a report takes the idempotency key as its id.
+    const receiptId = boundedString(receipt?.receipt_id, 512) ?? (args?.report ? stringArg(args, 'idempotency_key') : undefined);
     if (receiptId) calls.push({ tool: 'orgx_get_work_receipt', args: { receipt_id: receiptId, ...scopeArgs(args) } });
   } else {
     calls.push(...inspectCall(args));
