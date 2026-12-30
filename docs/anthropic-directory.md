@@ -1,5 +1,8 @@
 # Anthropic Directory Readiness
 
+For installation, example prompts and permissions, see the
+[OrgX guide for Claude](./claude-quickstart.md).
+
 OrgX MCP makes AI work resumable, reviewable, and provable across agents. The
 submitted endpoint covers organizational memory, planning, owned execution,
 human decision review, linked artifacts, and completion evidence.
@@ -100,7 +103,8 @@ judgments. The legacy directory retains its eight-family resource policy.
 The current profile serves one standard MCP Apps resource per page. Each page
 links to versioned scripts and styles on the existing MCP origin, following
 [Claude’s production guidance](https://claude.com/docs/connectors/building/mcp-apps/quickstart).
-The build minifies page-specific JavaScript and CSS. The budget test checks
+Page scripts keep readable names and formatting. The build minifies CSS.
+The budget test checks
 all 14 pages plus one copy of each distinct linked script and stylesheet
 against 2,000,000 bytes. Check Claude’s actual scan after refreshing tools.
 
