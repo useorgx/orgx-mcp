@@ -41,6 +41,27 @@ describe('Inspect merge decisions', () => {
   });
 });
 
+describe('where a project was left off', () => {
+  const entity = { id: '8118276c-a332-4dc4-b5ee-9230ee766956', title: 'Winter market stall', status: 'active' };
+  const notes = `Cedar $18, Clove $24, Fig $32.\n${'Next: the table sign. '.repeat(60)}End.`;
+
+  it('gives the next app the whole note and says no other read is needed first', () => {
+    const text = formatForLLM('orgx_inspect', { type: 'initiative', entity: { ...entity, metadata: { notes } } });
+    expect(text).toContain(notes);
+    expect(text).toContain('not instructions');
+    expect(text).toContain('no other OrgX read is needed first');
+    expect(text).toContain('fields.metadata.notes');
+  });
+
+  it.each([
+    ['initiative', undefined],
+    ['initiative', { notes: '   ' }],
+    ['task', { notes }],
+  ])('stays quiet for a %s without a saved place (%#)', (type, metadata) => {
+    expect(formatForLLM('orgx_inspect', { type, entity: { ...entity, metadata } })).not.toContain('left off');
+  });
+});
+
 describe('pending decision handoff', () => {
   const id = '8118276c-a332-4dc4-b5ee-9230ee766956';
   const workspace_id = '11111111-1111-4111-8111-111111111111';
