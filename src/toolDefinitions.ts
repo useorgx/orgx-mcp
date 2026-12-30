@@ -400,71 +400,39 @@ const agentBudgetModeSchema = z.enum([
  * Client context schema for conversation tracking across MCP clients.
  * Added to all tool inputSchemas via `_context` parameter.
  * Underscore prefix indicates reserved system parameter.
+ * Every tool repeats this, so it describes only what a name does not already say.
  */
 export const CLIENT_CONTEXT_SCHEMA = z
   .object({
     client: z.object({
-      name: z
-        .string()
-        .describe(
-          'Client identifier: claude-code, chatgpt, cursor, web-ui, api'
-        ),
-      version: z.string().optional().describe('Client version, e.g., "1.2.3"'),
-      platform: z
-        .string()
-        .optional()
-        .describe('Platform: macos, windows, linux, web'),
+      name: z.string().describe('claude-code, chatgpt, cursor, web-ui or api'),
+      version: z.string().optional(),
+      platform: z.string().optional(),
     }),
     conversation: z
       .object({
-        id: z
-          .string()
-          .optional()
-          .describe('Client conversation/chat ID (client-specific format)'),
-        title: z
-          .string()
-          .optional()
-          .describe('Human-readable conversation title'),
-        parentId: z
-          .string()
-          .optional()
-          .describe('Parent conversation ID for branched/forked conversations'),
-        startedAt: z
-          .string()
-          .optional()
-          .describe('ISO timestamp when conversation began'),
+        id: z.string().optional(),
+        title: z.string().optional(),
+        parentId: z.string().optional(),
+        startedAt: z.string().optional().describe('ISO time'),
       })
       .optional(),
     user: z
       .object({
-        timezone: z
-          .string()
-          .optional()
-          .describe('User timezone, e.g., "America/Los_Angeles"'),
-        locale: z.string().optional().describe('User locale, e.g., "en-US"'),
-        workingDirectory: z
-          .string()
-          .optional()
-          .describe('Working directory for CLI tools'),
+        timezone: z.string().optional(),
+        locale: z.string().optional(),
+        workingDirectory: z.string().optional(),
       })
       .optional(),
     session: z
       .object({
-        orgxSessionId: z
-          .string()
-          .optional()
-          .describe('OrgX session ID (for resume)'),
-        previousRunIds: z
-          .array(z.string())
-          .optional()
-          .describe('Related previous run IDs in this conversation'),
+        orgxSessionId: z.string().optional().describe('To resume an OrgX session'),
+        previousRunIds: z.array(z.string()).optional(),
       })
       .optional(),
   })
   .optional()
-  .describe(
-    'Client context for conversation tracking (strongly recommended for cross-client continuity)'
-  );
+  .describe('Which app and conversation this call comes from, so work carries over between apps. Recommended.');
 
 /**
  * Helper to add _context parameter to any tool inputSchema.

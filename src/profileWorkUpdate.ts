@@ -1,5 +1,8 @@
 import { z } from 'zod';
+import { buildAppUrl, buildEntityLink } from './deepLinks';
 import { idempotencyKeySchema } from './idempotencyKeySchema';
+import { OrgXApiError } from './orgxApi';
+import { shapeInWords } from './shapeInWords';
 
 // Older app routes have strict bodies and reject these controls before writing.
 // Do not remove them to make an unsupported deployment accept the request.
@@ -12,7 +15,7 @@ const retryReceipt = z.object({
 
 const source = z.object({ kind: z.string().max(40), label: z.string().max(400) }).strict();
 /** Same draft edits as the app's barDraftSchemas; publication is not an edit. */
-const qualityBarPatch = z.union([
+export const qualityBarPatch = z.discriminatedUnion('part', [
   z.object({ part: z.literal('criteria'), decide: z.boolean().optional(),
     items: z.array(z.object({ key: z.string().min(1).max(120), name: z.string().max(120), weight: z.number().min(0).max(1), question: z.string().max(600), source }).strict()).max(12).optional(),
     checks: z.array(z.object({ id: z.string().min(1).max(120), label: z.string().min(1).max(160), description: z.string().min(1).max(600), blocking: z.boolean(), checkerId: z.string().min(1).max(160), checkerVersion: z.string().min(1).max(40), added: z.boolean(), source }).strict()).max(20).optional(),
@@ -24,7 +27,10 @@ const qualityBarPatch = z.union([
   z.object({ part: z.literal('reopen'), target: z.enum(['criteria', 'line', 'references', 'calibration', 'shipRule']) }).strict(),
 ]);
 
-export const qualityBarPatchFields = z.object({ patches: z.array(qualityBarPatch).min(1).max(8) }).strict();
+export const qualityBarPatchFields = z.object({
+  patches: z.array(shapeInWords(qualityBarPatch, { part: z.enum(['criteria', 'line', 'references', 'calibration', 'shipRule', 'reopen']) },
+    'criteria: items [{key, name, weight 0 to 1, question, source}] and checks [{id, label, description, blocking, checkerId, checkerVersion, added, source}], each source {kind, label}. line: value 30 to 100. references: pinned {id: true}. calibration: choice after_publish or not_now. shipRule: choice approve_every or clear_when_trusted. reopen: target, one of the other parts. decide: true settles a part.')).min(1).max(8),
+}).strict();
 /**
  * One thing every agent should know about the workspace (what we sell, who buys it...).
  * The app stores a written fact as derived, not confirmed, and never replaces a fact a
@@ -37,12 +43,38 @@ export const workspaceFactWrite = z.object({
   source: z.string().trim().min(1).max(120).optional(),
   remove: z.literal(true).optional(),
 }).strict().refine((fact) => fact.remove === true || fact.text !== undefined, 'Provide text, or remove: true.');
+// The app tidies and refuses the same entries (its ruleStops.ts). Refusing them
+// here first tells the calling AI which entry is wrong, before anything is saved.
+// Limits that a caller rarely meets are checks, not schema, so the tool stays small enough for ChatGPT to list.
+const oneToTwelve = [(list: unknown[]) => list.length >= 1 && list.length <= 12, 'Send 1 to 12 entries.'] as const;
+const stopEntry = (tidy: (entry: string) => string) => z.string().trim().overwrite(tidy)
+  .refine((entry) => entry.length >= 3 && entry.length <= 120, 'Use 3 to 120 characters.');
+const WORD = /[\p{L}\p{N}]/u;
+const hasTwoWords = (command: string) => command.split(' ').filter((part) => WORD.test(part)).length >= 2;
+const isInRepository = (path: string) => !/^(?:[/~]|[a-z]:)/i.test(path) && !path.split('/').includes('..');
+/** `*.sql` says a kind of file and `*` says nothing; `pricing*.json` and `migrations/**` say which ones. */
+const namesAPlace = (path: string) => path.split('/').some((part) => part.includes('*')
+  ? part.replace(/^\*+(?:\.[\p{L}\p{N}]+)+$/u, '').replace(/[^\p{L}\p{N}]/gu, '').length >= 3
+  : WORD.test(part));
+/** What a rule would block in the person's coding tools. OrgX only proposes it; the person signs it into force. */
+const ruleStops = z.object({
+  files: z.array(stopEntry((path) => path.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/(?<=.)\/+$/, ''))
+    .refine(isInRepository, 'Send a path inside the repository, such as pricing.json or migrations/**.')
+    .refine((path) => !/[{}?!]/.test(path), 'Only * and ** work as patterns. List each file or folder instead.')
+    .refine(namesAPlace, 'Too broad. Name a real file or folder, such as pricing.json or migrations/**.')).refine(...oneToTwelve).optional(),
+  commands: z.array(stopEntry((text) => text.replace(/\s+/g, ' '))
+    .refine(hasTwoWords, 'Too broad. Use at least two words of the command, such as drop table customers.')).refine(...oneToTwelve).optional(),
+}).strict().refine((stops) => stops.commands !== undefined || stops.files !== undefined, 'Send files, commands or both.');
 /** Something the person corrected, checked on later work. `about` limits it to one client or subject. */
 export const workspaceRuleWrite = z.object({
   statement: z.string().trim().min(8).max(240),
   about: z.string().trim().min(2).max(80).optional(),
   remove: z.literal(true).optional(),
-}).strict();
+  stops: ruleStops.optional()
+    .describe('Only for a rule a coding tool could break. files: repository paths (pricing.json, migrations/**). commands: text they contain, two words or more. Ask which, never guess. Not with about or remove.'),
+}).strict()
+  .refine((rule) => !rule.stops || rule.about === undefined, { path: ['stops'], message: 'A block cannot tell which client the work is for. Leave out stops, or leave out about if the rule holds for all work.' })
+  .refine((rule) => !rule.stops || rule.remove === undefined, { path: ['stops'], message: 'Leave out stops when dropping a rule. Only the person can turn a block off.' });
 export const workspaceProfileFields = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().max(2000).nullable().optional(),
@@ -62,16 +94,60 @@ function factsMessage(facts: z.infer<typeof savedFacts>): string {
     facts.not_saved_full?.length ? `Not saved, memory is full: ${facts.not_saved_full.join(', ')}. Ask the person which facts to drop, then send remove: true for those.` : '',
   ].filter(Boolean).join(' ');
 }
+const managePath = z.string().startsWith('/precedents/');
+const savedBlock = z.object({
+  status: z.enum(['needs_you', 'on', 'off', 'not_proposed']),
+  stops: z.object({ commands: z.array(z.string()).optional(), files: z.array(z.string()).optional() }),
+  approve_path: z.string().startsWith('/decisions/').optional().catch(undefined),
+  manage_path: managePath.optional().catch(undefined),
+}).passthrough();
 const savedRules = z.object({
-  saved: z.array(z.object({ statement: z.string(), about: z.string().nullish() }).passthrough()),
+  // A block this server cannot read must not make a saved rule look lost, or be reported as on.
+  saved: z.array(z.object({ statement: z.string(), about: z.string().nullish(), block: savedBlock.optional().catch(undefined) }).passthrough()),
   removed: z.array(z.string()), not_found: z.array(z.string()),
+  still_blocking: z.array(z.object({ statement: z.string(), manage_path: managePath })).optional().catch(undefined),
 });
-function rulesMessage(rules: z.infer<typeof savedRules>): string {
+const orList = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).join(', ')} or ${items.at(-1)}` : items.join('');
+/** Names what the answer covers, which can be less than what was asked for. Links come last: a chat app can take a full stop into one. */
+function blockMessage({ status, stops, approve_path, manage_path }: z.infer<typeof savedBlock>, webUrl?: string | null): string {
+  const named = [
+    stops.files?.length ? `changes to ${orList(stops.files)}` : '',
+    stops.commands?.length ? `commands containing ${orList(stops.commands.map((text) => `"${text}"`))}` : '',
+  ].filter(Boolean).join(', and ') + (stops.files?.length && stops.commands?.length ? ',' : '');
+  switch (status) {
+    case 'needs_you':
+      return `It can also stop ${named} in the person's connected coding tools, but nothing is stopped until they sign it. Give them this link to sign with their passkey, on a phone or a computer: ${buildAppUrl(approve_path ?? buildEntityLink('decision', '').path, webUrl)}`;
+    case 'on':
+      return `It already stops ${named} in the person's connected coding tools, and nothing more.${manage_path ? ` Only they can change that, at this link: ${buildAppUrl(manage_path, webUrl)}` : ''}`;
+    case 'off':
+      return 'The person already chose not to block this in their coding tools, so do not ask them again.';
+    case 'not_proposed':
+      return 'Only the rule was saved. It does not stop anything in the person\'s coding tools.';
+  }
+}
+function rulesMessage(rules: z.infer<typeof savedRules>, webUrl?: string | null): string {
   return [
-    ...rules.saved.map((rule) => `OrgX will check this from now on${rule.about ? ` for ${rule.about}` : ''}: ${rule.statement}`),
+    ...rules.saved.map((rule) => {
+      const checked = `OrgX will check this from now on${rule.about ? ` for ${rule.about}` : ''}: ${rule.statement}`;
+      return rule.block ? `${checked}${/\p{P}$/u.test(checked) ? '' : '.'} ${blockMessage(rule.block, webUrl)}` : checked;
+    }),
     rules.removed.length ? `${rules.removed.length} rule(s) dropped.` : '',
     rules.not_found.length ? `${rules.not_found.length} rule(s) to drop were not found.` : '',
+    ...(rules.still_blocking ?? []).map((rule) => `The rule "${rule.statement}" still blocks in the person's connected coding tools. Only they can turn it off, at this link: ${buildAppUrl(rule.manage_path, webUrl)}`),
   ].filter(Boolean).join(' ');
+}
+/**
+ * The app puts why it refused in details, and only its headline would reach the
+ * AI. An app deployed before blocks existed refuses stops and saves nothing.
+ */
+function explainRefusal(error: unknown): unknown {
+  if (!(error instanceof OrgXApiError) || error.statusCode !== 400) return error;
+  const details = z.object({ fieldErrors: z.record(z.string(), z.array(z.string())) }).safeParse(error.backendDetails);
+  const reasons = details.success ? [...new Set(Object.values(details.data.fieldErrors).flat())] : [];
+  if (reasons.some((reason) => /^Unrecognized key.*"stops"/.test(reason)))
+    error.message = 'Nothing was saved: this OrgX cannot take stops yet. Send the rule again without stops, and tell the person it is checked but not blocked.';
+  else if (reasons.length) error.message = `${error.message}. ${reasons.join(' ')}`;
+  return error;
 }
 /** One shared setting. The app decides what an agent may change; the rest becomes a suggestion. */
 export const settingFields = z.object({
@@ -120,6 +196,8 @@ export async function executeProfileWorkUpdate(
   request: (path: string, init: { method: string; body: string; headers: Record<string, string> }) => Promise<Record<string, unknown>>,
   /** How the connected app names itself. Kept beside what it saves; never proof of identity. */
   clientName?: string | null,
+  /** The OrgX web app this server belongs to (ORGX_WEB_URL), for links a person opens. */
+  webUrl?: string | null,
 ) {
   validateProfileWorkUpdate(args);
   const key = idempotencyKeySchema.parse(args.idempotency_key);
@@ -147,7 +225,7 @@ export async function executeProfileWorkUpdate(
     const savedBy = clientName?.replace(/[^\x20-\x7e]/g, '').trim().slice(0, 80);
     raw = await request('/api/v1/workspaces/profile', { method: 'PATCH', headers: savedBy ? { ...headers, 'X-OrgX-Client-Name': savedBy } : headers,
       body: JSON.stringify({ ...workspaceProfileFields.parse(args.fields), workspace_id: args.id, ...retry }),
-    });
+    }).catch((error: unknown) => { throw explainRefusal(error); });
     const saved = z.object({ workspace: z.object({ id: z.string().guid(), name: z.string(), description: z.string().nullable() }).passthrough(),
       facts: savedFacts.optional(),
       rules: savedRules.optional() }).parse(raw.data);
@@ -155,7 +233,7 @@ export async function executeProfileWorkUpdate(
     data = { ...saved.workspace, ...(saved.facts ? { facts: saved.facts } : {}), ...(saved.rules ? { rules: saved.rules } : {}) };
     message = [
       saved.facts && factsMessage(saved.facts),
-      saved.rules && rulesMessage(saved.rules),
+      saved.rules && rulesMessage(saved.rules, webUrl),
     ].filter(Boolean).join(' ') || 'Workspace updated.';
   } else if (args.type === 'setting') {
     const id = settingKey.parse(args.id);

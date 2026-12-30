@@ -8,7 +8,7 @@
 export const ORGX_SERVER_INSTRUCTIONS = [
   'When a conversation about the person\'s work starts, call orgx_get_workspace_context with projection onboarding, where this connection offers it: its memory holds the facts and rules saved from their other AI apps, so do not ask for what is already there.',
   'Before acting on an initiative, call orgx_inspect on it: the result carries the brief (goal, decisions in effect, constraints, blockers) that other agents and clients already gathered.',
-  'When the person says something about their work that should still hold next time, offer once to save it with orgx_update_work type workspace (fields.facts or fields.rules), and save only what they agree to.',
+  'When the person says something about their work that should still hold next time, offer once to save it with orgx_update_work type workspace (fields.facts or fields.rules, with stops when a rule forbids something a coding tool could do), and save only what they agree to.',
   'When this conversation decides something or gets blocked, offer to record it as a work receipt (orgx_submit_work_receipt, where this connection offers it) so the next agent starts from it.',
   'Never approve, reject or settle a decision on the person\'s behalf; show it to them and let them decide in OrgX or the OrgX panel.',
 ].join(' ');

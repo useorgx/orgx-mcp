@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { agentSlug, buildEntityLink, buildLiveUrl, entityLinkMarkdown } from '../src/deepLinks';
+import { agentSlug, buildAppUrl, buildEntityLink, buildLiveUrl, entityLinkMarkdown } from '../src/deepLinks';
 import { entityWebUrl } from '../src/entityCard';
 import { buildSurfaceMap, ORGX_SURFACES } from '../src/surfaceMap';
 import { buildBillingSettingsUrl, buildPricingUrl } from '../src/shared/billingLinks';
@@ -112,6 +112,9 @@ const CASES: Array<[string, string, string]> = [
   // was /live?workspace= (the live view reads ?center=)
   ['live url, workspace', buildLiveUrl(undefined, undefined, { workspace: ID }), '/runs'],
   ['live url, initiative with session', buildLiveUrl(INI, ID), '/live/[initiativeId]'],
+  // the paths a saved rule's block comes back with
+  ['block to sign', buildAppUrl(`/decisions/${ID}`), '/decisions/[id]'],
+  ['block to manage', buildAppUrl(`/precedents/${ID}`), '/precedents/[claimId]'],
 ];
 
 describe('server deep links', () => {
@@ -158,6 +161,12 @@ describe('server deep links', () => {
     expect(link('decision', '')).toBe('https://useorgx.com/decisions?status=pending');
     expect(agentSlug('design_codex')).toBe('dana');
     expect(agentSlug('Developer')).toBeNull();
+  });
+
+  it('keeps a link on the web app this server belongs to, and always gives a full address', () => {
+    const path = `/decisions/${ID}`;
+    expect(buildAppUrl(path, 'https://staging.useorgx.com')).toBe(`https://staging.useorgx.com${path}`);
+    for (const base of [undefined, null, '', 'not an address']) expect(buildAppUrl(path, base)).toBe(`https://useorgx.com${path}`);
   });
 
   it('keeps markdown links readable', () => {

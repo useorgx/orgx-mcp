@@ -1,16 +1,33 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { executeProfileWorkUpdate, PROFILE_WORK_RETRY_CONTRACT, validateProfileWorkUpdate } from '../src/profileWorkUpdate';
+import { executeProfileWorkUpdate, PROFILE_WORK_RETRY_CONTRACT, qualityBarPatch, qualityBarPatchFields, validateProfileWorkUpdate } from '../src/profileWorkUpdate';
 import { getWorkflowToolContract } from '../src/workflowTools';
 import { CANONICAL_OUTPUT_SCHEMAS } from '../src/openaiOutputSchemas/canonical';
+import { OrgXApiError } from '../src/orgxApi';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 const tool = getWorkflowToolContract('orgx_update_work')!;
 const args = (input: Record<string, unknown>) => tool.toCanonicalArgs(z.object(tool.inputSchema).strict().parse({ idempotency_key: 'profile:update:v1', ...input }));
 const bar = { type: 'quality_bar', id: 'marketing.content_pack', workspace_id: ID, fields: { patches: [{ part: 'line', value: 85 }] } };
+const criteria = qualityBarPatch.options[0];
 const retry = { retry_contract: PROFILE_WORK_RETRY_CONTRACT, idempotency_key: 'profile:update:v1' };
 const savedBar = { data: { draft: { id: OTHER, kindKey: bar.id, status: 'open', parts: {} }, created: false, publish: 'person_only', review_path: `/settings/quality/${bar.id}?tighten=criteria`, ...retry, idempotent_replay: false }, meta: { apiVersion: '1', workspaceId: ID } };
+
+const rule = { statement: 'Never drop the customers table.', stops: { commands: ['drop table customers', 'truncate customers'] } };
+const rulesInput = (...rules: unknown[]) => ({ type: 'workspace', id: ID, fields: { rules } });
+/** Saves one rule against an app that answers with these `data.rules`. */
+const saveRules = (rules: Record<string, unknown>, input: unknown = rule, webUrl?: string) => {
+  const request = vi.fn().mockResolvedValue({ data: { workspace: { id: ID, name: 'OrgX', description: null }, rules: { saved: [], removed: [], not_found: [], ...rules }, ...retry, idempotent_replay: false } });
+  return executeProfileWorkUpdate(args(rulesInput(input)), request, null, webUrl).then((result) => ({ result, request }));
+};
+/** What the calling AI reads when its arguments are refused, or null when they are accepted. */
+const refusal = (input: Record<string, unknown>) => {
+  const parsed = z.object(tool.inputSchema).safeParse({ idempotency_key: 'profile:update:v1', ...input });
+  return parsed.success ? null : parsed.error.issues.map((issue) => `${issue.message} at ${z.core.toDotPath(issue.path)}`).join('\n');
+};
+const savedWith = (block?: unknown) => ({ saved: [{ key: 'said_1', statement: rule.statement, about: null, ...(block === undefined ? {} : { block }) }] });
+const CHECKED = `OrgX will check this from now on: ${rule.statement}`;
 
 describe('quality bar drafts and workspace profile through update work', () => {
   it('posts bounded draft patches, retains the retry key and exposes the human publication gate', async () => {
@@ -68,6 +85,95 @@ describe('quality bar drafts and workspace profile through update work', () => {
     expect(() => args({ type: 'workspace', id: ID, fields: { rules: [{ statement: 'short' }] } })).toThrow();
   });
 
+  it('sends what a rule should stop, and hands back one full link to sign before anything is stopped', async () => {
+    const block = { status: 'needs_you', stops: rule.stops, approve_path: `/decisions/${OTHER}` };
+    const { result, request } = await saveRules(savedWith(block));
+    expect(JSON.parse(request.mock.calls[0]?.[1].body)).toMatchObject({ rules: [rule], workspace_id: ID });
+    expect(result.data).toMatchObject({ rules: { saved: [{ block }] } });
+    expect(result.message).toBe(`${CHECKED} It can also stop commands containing "drop table customers" or "truncate customers" in the person's connected coding tools, but nothing is stopped until they sign it. Give them this link to sign with their passkey, on a phone or a computer: https://useorgx.com/decisions/${OTHER}`);
+    expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(result).success).toBe(true);
+
+    const files = { files: ['pricing.json', 'migrations/**', 'billing/rates.csv'] };
+    const staging = await saveRules(savedWith({ ...block, stops: files }), { statement: rule.statement, stops: { files: ['./pricing.json', 'migrations\\**', 'billing/rates.csv/'] } }, 'https://staging.useorgx.com');
+    expect(JSON.parse(staging.request.mock.calls[0]?.[1].body).rules[0].stops).toEqual(files);
+    expect(staging.result.message).toContain('stop changes to pricing.json, migrations/** or billing/rates.csv in');
+    expect(staging.result.message).toMatch(new RegExp(`: https://staging\\.useorgx\\.com/decisions/${OTHER}$`));
+  });
+
+  it('names both when one rule covers a file and the command that changes it', async () => {
+    const both = { statement: 'Nobody changes our prices without asking me.', stops: { files: ['pricing.json'], commands: ['npm run prices', 'update prices'] } };
+    const { result, request } = await saveRules({ saved: [{ key: 'said_1', statement: both.statement, about: null, block: { status: 'needs_you', stops: both.stops, approve_path: `/decisions/${OTHER}` } }] }, both);
+    expect(JSON.parse(request.mock.calls[0]?.[1].body).rules).toEqual([both]);
+    expect(result.message).toContain('It can also stop changes to pricing.json, and commands containing "npm run prices" or "update prices", in the person\'s connected coding tools');
+  });
+
+  it('says only what is true for a block that is on, refused by the person, or could not be proposed', async () => {
+    const message = async (block: Record<string, unknown>) => (await saveRules(savedWith({ stops: { commands: ['drop table customers'] }, ...block }))).result.message;
+    // Names what the live block covers, not the longer list that was sent.
+    expect(await message({ status: 'on', manage_path: '/precedents/claim_1' })).toBe(`${CHECKED} It already stops commands containing "drop table customers" in the person's connected coding tools, and nothing more. Only they can change that, at this link: https://useorgx.com/precedents/claim_1`);
+    expect(await message({ status: 'off', manage_path: '/precedents/claim_1' })).toBe(`${CHECKED} The person already chose not to block this in their coding tools, so do not ask them again.`);
+    expect(await message({ status: 'not_proposed' })).toBe(`${CHECKED} Only the rule was saved. It does not stop anything in the person's coding tools.`);
+    // A rule said without a full stop still reads as its own sentence.
+    const [said] = savedWith({ status: 'not_proposed', stops: rule.stops }).saved;
+    expect((await saveRules({ saved: [{ ...said, statement: 'Never drop the customers table' }] })).result.message).toMatch(/^OrgX will check this from now on: Never drop the customers table\. Only the rule was saved\./);
+  });
+
+  it('says a dropped rule still blocks, and that only the person can turn it off', async () => {
+    const { result } = await saveRules({ removed: [rule.statement], still_blocking: [{ statement: rule.statement, manage_path: '/precedents/claim_1' }] }, { statement: rule.statement, remove: true });
+    expect(result.message).toBe(`1 rule(s) dropped. The rule "${rule.statement}" still blocks in the person's connected coding tools. Only they can turn it off, at this link: https://useorgx.com/precedents/claim_1`);
+    expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(result).success).toBe(true);
+  });
+
+  it('keeps a saved rule saved, and claims no block, when the answer has none it can read', async () => {
+    for (const block of [undefined, { status: 'paused', stops: rule.stops }, { status: 'on' }, 'on']) {
+      const { result } = await saveRules(savedWith(block));
+      expect(result.message, JSON.stringify(block)).toBe(CHECKED);
+    }
+    expect((await saveRules({ removed: [rule.statement], still_blocking: 'yes' }, { statement: rule.statement, remove: true })).result.message).toBe('1 rule(s) dropped.');
+    // Never a link to somewhere else: the list of waiting decisions holds the card too.
+    for (const approve_path of [undefined, '//example.com/decisions/1', 'https://example.com/decisions/1'])
+      expect((await saveRules(savedWith({ status: 'needs_you', stops: rule.stops, approve_path }))).result.message).toMatch(/: https:\/\/useorgx\.com\/decisions\?status=pending$/);
+  });
+
+  it('refuses a block that is too broad or cannot work, and says what to send instead', () => {
+    const { statement } = rule;
+    const commands = (...entries: unknown[]) => ({ statement, stops: { commands: entries } });
+    const files = (...entries: unknown[]) => ({ statement, stops: { files: entries } });
+    for (const [input, reason] of [
+      [{ statement, stops: {} }, 'Send files, commands or both. at fields.rules[0].stops'],
+      ...['git', 'git --', '&& git'].map((command) => [commands('drop table customers', command), 'Too broad. Use at least two words of the command, such as drop table customers. at fields.rules[0].stops.commands[1]'] as const),
+      ...['***', '**/*', '*.ts', '**/*.test.ts', './*'].map((path) => [files(path), 'Too broad. Name a real file or folder, such as pricing.json or migrations/**. at fields.rules[0].stops.files[0]'] as const),
+      ...['/etc/hosts', '~/pricing.json', 'C:\\pricing.json', '../pricing.json'].map((path) => [files(path), 'Send a path inside the repository, such as pricing.json or migrations/**. at fields.rules[0].stops.files[0]'] as const),
+      ...['src/{a,b}.ts', 'pricing?.json', '!pricing.json'].map((path) => [files(path), 'Only * and ** work as patterns. List each file or folder instead. at fields.rules[0].stops.files[0]'] as const),
+      [files(), 'Send 1 to 12 entries. at fields.rules[0].stops.files'],
+      [files(...Array.from({ length: 13 }, (_, i) => `file${i}.json`)), 'Send 1 to 12 entries. at fields.rules[0].stops.files'],
+      [files(' a '), 'Use 3 to 120 characters. at fields.rules[0].stops.files[0]'],
+      [files('a'.repeat(121)), 'Use 3 to 120 characters. at fields.rules[0].stops.files[0]'],
+      [{ statement, stops: ['pricing.json'] }, 'Invalid input: expected object, received array (rules[0].stops) at fields'],
+      [{ statement, stops: { paths: ['pricing.json'] } }, 'Unrecognized key: "paths" at fields.rules[0].stops'],
+      [{ ...rule, about: 'Northbeam' }, 'A block cannot tell which client the work is for. Leave out stops, or leave out about if the rule holds for all work. at fields.rules[0].stops'],
+      [{ ...rule, remove: true }, 'Leave out stops when dropping a rule. Only the person can turn a block off. at fields.rules[0].stops'],
+    ] as const) expect(refusal(rulesInput(input)), JSON.stringify(input)).toContain(reason);
+    for (const input of [{ statement, stops: { ...rule.stops, files: ['pricing.json'] } }, commands('rm -rf'), commands(...Array.from({ length: 12 }, (_, i) => `drop table t${i}`)), files('pricing.json', 'migrations/**', 'src/**/*.ts', '**/pricing.json', 'pricing*.json', './.env', 'app/[id]/page.tsx')])
+      expect(refusal(rulesInput(input)), JSON.stringify(input)).toBeNull();
+  });
+
+  it('gives the reason from the kind of fields that was sent, not from one that was not', () => {
+    const broken = rulesInput({ statement: rule.statement, stops: 'pricing.json' });
+    expect(refusal({ ...broken, fields: { description: 'Made-up lamps.', ...broken.fields } })).toBe('Invalid input: expected object, received string (rules[0].stops) at fields');
+    expect(refusal({ type: 'task', id: ID, fields: { description: 'Paint it.', priority: 'soon' } })).toMatch(/^Invalid option: expected one of "low".* \(priority\) at fields$/);
+    // Nothing says which kind was meant.
+    for (const fields of [{}, { colour: 'red' }]) expect(refusal({ type: 'task', id: ID, fields })).toBe('Invalid input at fields');
+  });
+
+  it('says why the app refused a rule, and what to send to an app that cannot take stops yet', async () => {
+    const refused = (reason: string) => executeProfileWorkUpdate(args(rulesInput(rule)), vi.fn().mockRejectedValue(new OrgXApiError('Invalid workspace profile edit', 'API 400', 400, {
+      backendCode: 'invalid_body', backendDetails: { formErrors: [], fieldErrors: { rules: [reason] } },
+    })));
+    await expect(refused('Unrecognized key: "stops"')).rejects.toMatchObject({ statusCode: 400, message: 'Nothing was saved: this OrgX cannot take stops yet. Send the rule again without stops, and tell the person it is checked but not blocked.' });
+    await expect(refused('This looks like a password, key or token.')).rejects.toThrow('Invalid workspace profile edit. This looks like a password, key or token.');
+  });
+
   it('changes one setting, and says plainly when it only became a suggestion', async () => {
     const setting = { type: 'setting', id: 'spend.daily_limit', workspace_id: ID, fields: { value: 4, why: 'Quiet week.' } };
     const answer = (status: string, message: string) => vi.fn().mockResolvedValue({ data: { results: [{ key: setting.id, status, message, value: 4, words: '$4 a day' }], ...retry, idempotent_replay: false } });
@@ -104,6 +210,23 @@ describe('quality bar drafts and workspace profile through update work', () => {
       { type: 'workspace', id: ID, fields: { description: 'x'.repeat(2001) } },
       { type: 'workspace', id: ID, artifact: { name: 'Output', artifact_type: 'product.report', location: { external_url: 'https://example.com' } } },
     ]) expect(() => args(input), JSON.stringify(input)).toThrow();
+  });
+
+  it('describes a quality bar edit in words that name every field, and still says exactly what is wrong with one', () => {
+    const { patches } = qualityBarPatchFields.shape;
+    const listed = z.toJSONSchema(patches.element) as { properties: { part: { enum: string[] } }; description: string };
+    // The words and the check are two places. A field added to one must be added to the other.
+    const checked = qualityBarPatch.options.flatMap((option) => Object.keys(option.shape));
+    const nested = [...Object.keys(criteria.shape.items.unwrap().element.shape), ...Object.keys(criteria.shape.checks.unwrap().element.shape), 'kind', 'label'];
+    for (const field of new Set([...checked, ...nested].filter((name) => name !== 'part'))) expect(listed.description, field).toMatch(new RegExp(`\\b${field}\\b`));
+    expect(listed.properties.part.enum).toEqual(qualityBarPatch.options.map((option) => option.shape.part.value));
+
+    const reason = (patch: unknown) => refusal({ ...bar, fields: { patches: [patch] } });
+    expect(reason({ part: 'line', value: 101 })).toBe('Too big: expected number to be <=100 at fields.patches[0].value');
+    expect(reason({ part: 'line', target: 'line' })).toBe('Unrecognized key: "target" at fields.patches[0]');
+    expect(reason({ part: 'reopen' })).toContain('at fields.patches[0].target');
+    expect(reason({ part: 'criteria', items: [{ key: 'truth', name: 'Truth', weight: 2, question: 'Is it true?', source: { kind: 'yours', label: 'Your rule' } }] })).toBe('Too big: expected number to be <=1 at fields.patches[0].items[0].weight');
+    expect(reason({ part: 'criteria', decide: true })).toBeNull();
   });
 
   it('does not turn missing, published or mismatched acknowledgements into success', async () => {

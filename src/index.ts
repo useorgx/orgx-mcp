@@ -8488,7 +8488,7 @@ export class OrgXMcp extends McpAgent<
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
         }, tool.id, effective);
         if (tool.id === 'orgx_update_work' && isProfileWorkType(canonicalArgs.type)) return this.withOrgx(async () => {
-          const payload = await executeProfileWorkUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }), this.resolveClientNameLabel(args._context));
+          const payload = await executeProfileWorkUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }), this.resolveClientNameLabel(args._context), this.env.ORGX_WEB_URL);
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
         }, tool.id, effective);
         if (tool.id === 'orgx_open_artifact_review' && typeof canonicalArgs.artifact_id === 'string') return this.withOrgx(async () => {
