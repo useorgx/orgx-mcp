@@ -278,7 +278,7 @@ import {
   buildSpawnGuardForwardArgs,
   validateSpawnContract,
 } from './spawnContract';
-import { validateDurableDelegationResponse } from './durableDelegationContract';
+import { queuedStartFields, validateDurableDelegationResponse } from './durableDelegationContract';
 import {
   applyDispatchContractToArgs,
   buildAcceptanceBinding,
@@ -4110,6 +4110,7 @@ export class OrgXMcp extends McpAgent<
         if (toolId === 'get_agent_status' || toolId === 'get_initiative_pulse') delete upstreamArgs.view;
         const signalsOnly = agentSignalsOnly(toolId, effectiveArgs);
         const { endpoint, body } = this.getToolEndpoint(resolvedToolId, upstreamArgs);
+        Object.assign(body, queuedStartFields(resolvedToolId, upstreamArgs));
         if (WIDGET_APPROVAL_SOURCE_TOOLS.has(resolvedToolId) && isWidgetTool) {
           // Ask the app for widget approval tokens; they are lifted into the
           // widget-only result _meta below and never reach the model.
@@ -7199,6 +7200,7 @@ export class OrgXMcp extends McpAgent<
                   tool_id: targetTool,
                   args: forwardedSpawnArgs,
                   user_id: resolvedUserId,
+                  ...queuedStartFields(targetTool, forwardedSpawnArgs),
                 }
               : {
                   ...forwardedSpawnArgs,

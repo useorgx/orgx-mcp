@@ -45,6 +45,16 @@ describe('conformSpawnPayload', () => {
     expect(out).not.toHaveProperty('task_id');
   });
 
+  it('tells a queued start by its status, inside the published schema', () => {
+    const out = conformSpawnPayload({ ...live, status: 'queued', message: 'The work is queued.',
+      delegation_contract: 'durable_delegation_queued_v1',
+      dispatch_receipt: { dispatch: 'cloud_enqueued', jobStatus: 'queued', eventIds: ['run_1'] } });
+    expect(() => CANONICAL_OUTPUT_SCHEMAS.orgx_spawn.parse(out)).not.toThrow();
+    expect(out).toMatchObject({ status: 'queued', message: 'The work is queued.', run_id: 'run-1', job_id: 'job-1' });
+    expect(out).not.toHaveProperty('dispatch_receipt');
+    expect(out).not.toHaveProperty('delegation_contract');
+  });
+
   it('leaves a payload without a receipt alone', () => {
     const out = conformSpawnPayload({ _v2_tool: 'orgx_spawn', _action: 'estimate', routed_tool: 'classify_task_model', estimate_only: true });
     expect(() => CANONICAL_OUTPUT_SCHEMAS.orgx_spawn.parse(out)).not.toThrow();
