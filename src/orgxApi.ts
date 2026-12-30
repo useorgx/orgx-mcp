@@ -278,6 +278,21 @@ function shouldTryFallbackForStatus(status: number): boolean {
   );
 }
 
+/** The app's own coded refusal in an error body, or null for a plain outage. */
+function codedRefusal(body: string, status: number): OrgXApiError | null {
+  try {
+    const parsed = JSON.parse(body) as { error?: unknown; message?: unknown };
+    const structure = parseBackendErrorStructure(parsed);
+    const message = [parsed?.error, parsed?.message]
+      .find((value): value is string => typeof value === 'string' && Boolean(value.trim()));
+    return structure.backendCode && message
+      ? createApiError(message.trim(), `API ${status}: ${structure.backendCode}`, status, structure)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function expectedResponseMediaType(accept: string | undefined): string | null {
   if (!accept) return null;
   const normalized = accept.toLowerCase();
@@ -415,9 +430,14 @@ async function callObservedOrgxApi(
   const headers = new Headers(init?.headers);
   const observation = new ApiRequestObservation(headers, path === '/api/v1/context-pack');
   return observation.run(async () => {
+    const held: { refusal: OrgXApiError | null } = { refusal: null };
     try {
-      return await callOrgxApiRawImplementation(env, path, { ...init, signal, headers }, opts, bufferJson);
-    } catch (error) {
+      return await callOrgxApiRawImplementation(env, path, { ...init, signal, headers }, opts, bufferJson, held);
+    } catch (caught) {
+      // The fallback only failed too: the primary's coded answer says more.
+      const outage = !(caught instanceof OrgXApiError) ||
+        (!caught.backendCode && (caught.statusCode === undefined || caught.statusCode >= 500));
+      const error = held.refusal && outage && !signal?.aborted ? held.refusal : caught;
       observation.failure(undefined, error instanceof OrgXApiError ? error.statusCode : undefined);
       throw error;
     }
@@ -427,7 +447,8 @@ async function callObservedOrgxApi(
 async function callOrgxApiRawImplementation(
   env: OrgxApiEnv, path: string, init: RequestInit,
   opts: Parameters<typeof callOrgxApiRaw>[3],
-  bufferJson: boolean
+  bufferJson: boolean,
+  held: { refusal: OrgXApiError | null }
 ): Promise<Response> {
   if (
     looksLikeDefaultPlaceholder(env.ORGX_SERVICE_KEY) ||
@@ -578,7 +599,19 @@ async function callOrgxApiRawImplementation(
       hasFallbackRemaining &&
       shouldTryFallbackForStatus(response.status)
     ) {
-      void response.body?.cancel('OrgX API retrying fallback').catch(() => undefined);
+      // OrgX answers 503 with a code when it holds work on purpose, such as a
+      // paused review queue. Keep that answer in case the fallback fails too.
+      if (response.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+        const heldBody = await readResponseTextWithTimeout(
+          response,
+          requestTimeoutMs - (performance.now() - attemptStarted),
+          url.toString(),
+          upstreamSignal
+        ).catch(() => '');
+        held.refusal = codedRefusal(heldBody, response.status) ?? held.refusal;
+      } else {
+        void response.body?.cancel('OrgX API retrying fallback').catch(() => undefined);
+      }
       lastRetryableFailure = `API ${response.status} from ${url.toString()}`;
       lastRetryableStatus = response.status;
       console.warn('[orgx-api] trying fallback', currentApiReferences());

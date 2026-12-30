@@ -594,6 +594,7 @@ describe('one public contract per profile', () => {
     const update = descriptions.get('orgx_update_work');
     expect.soft(update).toMatch(/delet\w* (?:prior|previous) readings/i);
     expect.soft(update).toMatch(/delet\w* workspace rules/i);
+    expect.soft(update).toMatch(/replace or delete workspace rules and unconfirmed facts.*every app connected/i);
     expect.soft(update).toMatch(/replace unsigned task acceptance criteria/i);
     expect.soft(update).toMatch(/spending limits.*tool (permissions|access)/i);
     expect.soft(update).toMatch(/evaluation.*cost/i);

@@ -319,6 +319,7 @@ import {
   resolveBootstrapSessionModel,
 } from './bootstrapPayload';
 import { buildSurfaceMap } from './surfaceMap';
+import { compactInspectedRun } from './runInspection';
 import { buildEntityCard } from './entityCard';
 import {
   buildClientSkillOnboarding,
@@ -4173,7 +4174,7 @@ export class OrgXMcp extends McpAgent<
               result.data ?? {}
             );
           }
-          const spawnBlock = resolvedToolId === 'spawn_agent_task' ? appSpawnBlock(result) : null;
+          const spawnBlock = resolvedToolId === 'spawn_agent_task' || resolvedToolId === 'handoff_task' ? appSpawnBlock(result) : null;
           if (spawnBlock) return this.toolError(spawnBlock.message, spawnBlock.options);
           return this.toolError(errorMessage);
         }
@@ -6220,7 +6221,7 @@ export class OrgXMcp extends McpAgent<
             _v2_tool: 'orgx_inspect',
             type: args.type,
             id: args.id,
-            entity,
+            entity: args.type === 'run' ? compactInspectedRun(entity) : entity,
             context_pack,
             ...(contextOmitted ? { context_omitted: 'Linked context needs read access to decisions, agents, initiatives and memory, and this connection does not have all four. Reconnect OrgX and allow them to include it.' } : {}),
             ...nextSteps,
@@ -7185,7 +7186,7 @@ export class OrgXMcp extends McpAgent<
           );
           const result = (await response.json()) as Record<string, unknown>;
           if (result.ok === false) {
-            const spawnBlock = targetTool === 'spawn_agent_task' ? appSpawnBlock(result) : null;
+            const spawnBlock = targetTool === 'spawn_agent_task' || targetTool === 'handoff_task' ? appSpawnBlock(result) : null;
             if (spawnBlock) return this.toolError(spawnBlock.message, spawnBlock.options);
             return this.toolError(
               typeof result.error === 'string'
@@ -8487,7 +8488,7 @@ export class OrgXMcp extends McpAgent<
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
         }, tool.id, effective);
         if (tool.id === 'orgx_update_work' && isProfileWorkType(canonicalArgs.type)) return this.withOrgx(async () => {
-          const payload = await executeProfileWorkUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }));
+          const payload = await executeProfileWorkUpdate(canonicalArgs, (path, init) => this.requestPublicOperation(path, init, { allowFallback: false }), this.resolveClientNameLabel(args._context));
           return { content: [{ type: 'text', text: JSON.stringify(payload) }], structuredContent: payload };
         }, tool.id, effective);
         if (tool.id === 'orgx_open_artifact_review' && typeof canonicalArgs.artifact_id === 'string') return this.withOrgx(async () => {
