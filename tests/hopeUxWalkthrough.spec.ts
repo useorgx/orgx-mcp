@@ -38,7 +38,7 @@ describe('Hope UX integration walkthrough', () => {
   it('uses OrgX visual primitives without nested-card language', () => {
     expect(html).toContain('--ox-primary-rgb: 99, 102, 241');
     expect(html).toContain('linear-gradient(');
-    expect(html).toContain('screenshots/orgx-mcp-og.png');
+    expect(html).toContain('screenshots/orgx-mcp-share.jpg');
     expect(html).not.toContain('card-within-card');
   });
 });
