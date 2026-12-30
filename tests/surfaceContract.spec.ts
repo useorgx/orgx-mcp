@@ -588,6 +588,41 @@ describe('one public contract per profile', () => {
     }
   }, 30000);
 
+  it('claude-directory: discloses consequential actions in the tool descriptions themselves', async () => {
+    const tools = await listProfile('claude-directory');
+    const descriptions = new Map(tools.map(t => [t.name, t.description]));
+    const update = descriptions.get('orgx_update_work');
+    expect.soft(update).toMatch(/delet\w* (?:prior|previous) readings/i);
+    expect.soft(update).toMatch(/delet\w* workspace rules/i);
+    expect.soft(update).toMatch(/replace or delete workspace rules and unconfirmed facts.*every app connected/i);
+    expect.soft(update).toMatch(/replace unsigned task acceptance criteria/i);
+    expect.soft(update).toMatch(/spending limits.*tool (permissions|access)/i);
+    expect.soft(update).toMatch(/evaluation.*cost/i);
+    expect.soft(descriptions.get('orgx_complete_plan')).toMatch(/confirmed operating agreement/i);
+    const proof = descriptions.get('orgx_complete_work_with_proof');
+    expect.soft(proof).toMatch(/send .*source excerpts.*model provider.*cost/i);
+    expect.soft(proof).toMatch(/in progress.*blocked/i);
+    const shared = await listProfile('chatgpt');
+    const effects = (profile: ListedTool[], name: string) =>
+      profile.find(t => t.name === name)?.inputSchema?.properties?.effects;
+    const withoutDescriptions = (value: unknown) =>
+      JSON.parse(JSON.stringify(value, (key, v) => key === 'description' ? undefined : v));
+    for (const name of ['orgx_start_agent_task', 'orgx_handoff_task']) {
+      expect(effects(tools, name), name).toMatchObject({
+        description: expect.stringMatching(/workspace defaults/i),
+        properties: { allowed: { description: expect.stringMatching(/human approvals/i) } },
+      });
+      expect(withoutDescriptions(effects(tools, name)), name).toEqual(withoutDescriptions(effects(shared, name)));
+    }
+    for (const name of ['orgx_start_agent_task', 'orgx_handoff_task', 'orgx_launch_initiative', 'orgx_resume_work', 'orgx_retry_work']) {
+      const description = descriptions.get(name);
+      expect.soft(description, name).toMatch(/model costs/i);
+      expect.soft(description, name).toMatch(/send email.*messages/i);
+      expect.soft(description, name).toMatch(/merge.*deploy.*publish packages/i);
+      expect.soft(description, name).toMatch(/approval/i);
+    }
+  }, 30000);
+
   it('claude-directory: keeps all 14 MCP Apps pages and 48 tools without ChatGPT Skybridge aliases', async () => {
     const { client } = await connectProfile('claude-directory', 'claude-ai');
     try {
