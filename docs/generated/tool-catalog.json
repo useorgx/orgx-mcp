@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T06:02:58.475Z",
-  "sourceHash": "4aaa5a42ea5e35ba",
+  "generatedAt": "2026-12-30T06:19:24.803Z",
+  "sourceHash": "b64920eaff633c67",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -679,6 +679,22 @@
               "local"
             ],
             "description": "Optional provider preference. Use auto unless the user requests a specific provider or the budget/capability comparison has selected one."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "deadline": {
             "type": "string",
@@ -4824,6 +4840,22 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+          },
           "autonomous": {
             "type": "boolean",
             "const": true,
@@ -6650,6 +6682,22 @@
               "local"
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "autonomous": {
             "type": "boolean",
@@ -15559,6 +15607,22 @@
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
           },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+          },
           "deadline": {
             "type": "string",
             "description": "Optional ISO-8601 instant by which the work must finish (e.g. \"2026-09-28T17:00:00Z\"). Validated and recorded; free text is rejected because a constraint that cannot be evaluated is not a constraint."
@@ -17365,6 +17429,22 @@
               "local"
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "deadline": {
             "type": "string",
@@ -19238,6 +19318,22 @@
               "local"
             ],
             "description": "Optional runtime OrgX runs the work on. Omit or auto to let OrgX choose. cloud_claude / cloud_openai: OrgX cloud on the Claude Agent SDK or OpenAI Responses. managed_openai / managed_anthropic: the OpenAI Agents API or Claude Managed Agents under OrgX governance. local: a paired local peer (Claude Code, Codex, OpenClaw) on the user machine."
+          },
+          "harness": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "claude_code",
+              "codex",
+              "pi",
+              "opencode",
+              "deepseek_harness",
+              "copilot",
+              "factory",
+              "cursor",
+              "devin"
+            ],
+            "description": "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
           },
           "deadline": {
             "type": "string",

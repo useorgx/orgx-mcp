@@ -128,6 +128,14 @@ export const BOUNDED_TEXT_PROFILE_SHAPE = {
     ),
 };
 
+/** Which coding tool does the work. OrgX checks the combination and refuses one that cannot run. */
+export const codingHarnessSchema = z
+  .enum(['auto', 'claude_code', 'codex', 'pi', 'opencode', 'deepseek_harness', 'copilot', 'factory', 'cursor', 'devin'])
+  .optional()
+  .describe(
+    "Optional exact coding tool for engineering work that opens a pull request. claude_code runs Anthropic models; codex runs OpenAI models; pi, opencode, deepseek_harness, copilot and factory run either, or an OpenRouter model on the person's own OpenRouter key; cursor and devin run on the person's own account key, saved in OrgX Settings. Combine with provider and model for an exact choice. Omit or auto to let OrgX choose. A combination that cannot run is refused with what can, never swapped."
+  );
+
 /**
  * The field group every dispatch verb declares. Spread into an inputSchema so
  * the four surfaces cannot drift apart again.

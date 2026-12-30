@@ -50,6 +50,12 @@ describe('validateSpawnContract', () => {
 });
 
 describe('buildOrgxSpawnForwardArgs', () => {
+  it('hands the exact coding tool, provider and model on unchanged', () => {
+    const exact = { harness: 'pi', provider: 'openrouter', model: 'deepseek/deepseek-v4.1-flash' };
+    for (const tool of ['spawn_agent_task', 'handoff_task'] as const)
+      expect(buildOrgxSpawnForwardArgs(tool, { task_id: 't1', agent_type: 'engineering', ...exact })).toMatchObject(exact);
+  });
+
   it('maps orgx_spawn ad-hoc spawn fields to spawn_agent_task args', () => {
     expect(
       buildOrgxSpawnForwardArgs('spawn_agent_task', {
