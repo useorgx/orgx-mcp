@@ -121,8 +121,9 @@ describe('server instructions', () => {
     expect(ORGX_SERVER_INSTRUCTIONS).toContain('save only what they agree to');
     expect(ORGX_SERVER_INSTRUCTIONS).toContain('orgx_inspect');
     expect(ORGX_SERVER_INSTRUCTIONS).toContain('orgx_submit_work_receipt');
+    expect(ORGX_SERVER_INSTRUCTIONS).toContain('where they left off');
     expect(ORGX_SERVER_INSTRUCTIONS).toMatch(/Never approve/);
-    expect(ORGX_SERVER_INSTRUCTIONS.split(/(?<=\.) /)).toHaveLength(5);
+    expect(ORGX_SERVER_INSTRUCTIONS.split(/(?<=\.) /)).toHaveLength(6);
   });
 });
 
