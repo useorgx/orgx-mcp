@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="shared/kit/ox-tokens.css" />
   <link rel="stylesheet" href="shared/interaction-kit.css" />
   <link rel="stylesheet" href="shared/widget-foundation.css" />
+  <link rel="stylesheet" href="shared/disclosure.css" />
   <link rel="stylesheet" href="shared/components/domain-accent.css" />
   <script src="shared/kit/ox-elements-core.js"></script>
   <script src="shared/kit/ox-elements-footer.js"></script>
@@ -16,6 +17,7 @@
   <script src="shared/orgx-icons.js"></script>
   <script src="shared/widget-runtime.js"></script>
   <script src="shared/interaction-kit.js"></script>
+  <script src="shared/disclosure.js"></script>
   <script src="shared/components/domain-accent.js"></script>
   <script src="shared/components/liveness-indicator.js"></script>
   <script src="shared/live-machine.js"></script>
@@ -1547,7 +1549,7 @@
           var taskUrl = window.OrgXLinks.normalize(artifact.task_url);
           var taskLink = taskUrl ? '<a class="pulse-artifact-task" ' + window.OrgXLinks.attrs(taskUrl) + '>Open task</a>' : '';
           return linkRow(artifact.primary_url || artifact.live_url || dashboardUrl || '', icon("artifact"), tone,
-            artifact.title, artifactStatusWord(artifact) + meta,
+            window.OrgXDisclosure.headline(artifact.title, 90), artifactStatusWord(artifact) + meta,
             artifactChip(artifact) + taskLink,
             "has-chip pulse-artifact-row" + (artifactReviewEligible(artifact, key === "in_review" || key === "draft") ? " is-review" : ""));
         }).join('') + '</div>';

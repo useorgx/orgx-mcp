@@ -67,7 +67,9 @@ describe('artifact review actions in the kit footer', () => {
     expect(approve.getAttribute('slot')).toBe('primary');
     expect(changes.getAttribute('slot')).toBe('action');
     expect(changes.getAttribute('aria-controls')).toBe('artifact-change-composer');
-    expect(doc.querySelector('.review-consequence')!.textContent).toContain('OrgX saves your note');
+    // Where the note goes is said beside the note, not on the card before anyone asks for changes.
+    expect(doc.querySelector('.review-consequence')).toBeNull();
+    expect(doc.querySelector('[data-composer-input]')!.getAttribute('placeholder')).toContain('OrgX saves this note with this version');
     (changes as HTMLButtonElement).click();
     expect(footer.getAttribute('detail')).toBe('save your note with this version');
   });

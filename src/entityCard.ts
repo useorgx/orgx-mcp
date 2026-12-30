@@ -145,6 +145,18 @@ function recordedArtifactReview(value: unknown): string | null {
   }
 }
 
+/**
+ * A run stores the whole assignment it was given as its description, and is
+ * often named after the first words of it. A person wants the task's own name
+ * and the goal; the assignment itself stays on the entity for the assistant.
+ */
+export function readAssignment(value: string | null): { goal: string | null; task: string | null } | null {
+  if (!value || !/^\s*#{1,3}\s+Your Assignment\b/i.test(value)) return null;
+  const goal = /\*\*Goal:\*\*\s*([\s\S]*?)(?=\n\s*(?:Context:|\*\*[A-Z][\w ]*:\*\*|#{1,3}\s)|$)/.exec(value)?.[1];
+  const task = /\*\*Task:\*\*[^\n]*?\s—\s+([^\n]+)/.exec(value)?.[1];
+  return { goal: text(goal), task: text(task) };
+}
+
 export function buildEntityCard(params: {
   type: string;
   id: string;
@@ -158,9 +170,11 @@ export function buildEntityCard(params: {
   const status = text(entity.status);
 
   const resolved = resolvedMergeCopy(params.type, entity);
-  const title = resolved?.title ??
+  const assignment = readAssignment(text(entity.description)) ?? readAssignment(text(entity.summary));
+  const title = resolved?.title ?? assignment?.task ??
     text(entity.title) ?? text(entity.name) ?? text(entity.summary) ?? `${params.type} ${params.id}`;
-  const summary = resolved?.summary ?? text(entity.description) ?? text(entity.summary);
+  const summary = resolved?.summary ??
+    (assignment ? assignment.goal : text(entity.description) ?? text(entity.summary));
 
   const facts: EntityCard['facts'] = [];
   const owner = text(entity.owner_name) ?? text(entity.assignee_name) ?? text(entity.agent_name);

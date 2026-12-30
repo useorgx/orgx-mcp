@@ -175,10 +175,13 @@ export async function normalizeAgentDispatchPayload(params: {
   const taskId =
     pickRecordString(next, ['task_id']) ?? pickRecordString(params.args, ['task_id']);
 
-  if (!workspaceId && taskId && lookupEntity) {
+  // The card is named after the task, never after the brief sent to the agent.
+  if (taskId && lookupEntity && (!workspaceId || !pickRecordString(next, ['task_title']))) {
     const task = await lookupEntity('task', taskId);
     if (task) {
-      workspaceId = pickRecordString(task, ['workspace_id', 'command_center_id']);
+      const taskTitle = pickRecordString(task, ['title', 'name']);
+      if (taskTitle && !pickRecordString(next, ['task_title'])) next.task_title = taskTitle;
+      workspaceId = workspaceId ?? pickRecordString(task, ['workspace_id', 'command_center_id']);
       workspaceName =
         workspaceName ??
         pickRecordString(task, ['workspace_name', 'command_center_name']);

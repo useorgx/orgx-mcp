@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="shared/kit/ox-tokens.css" />
   <link rel="stylesheet" href="shared/interaction-kit.css" />
   <link rel="stylesheet" href="shared/widget-foundation.css" />
+  <link rel="stylesheet" href="shared/disclosure.css" />
   <link rel="stylesheet" href="shared/expectations.css" />
   <script src="shared/kit/ox-elements-core.js"></script>
   <script src="shared/kit/ox-elements-footer.js"></script>
@@ -17,6 +18,7 @@
   <script src="shared/mcp-apps-sdk.umd.js"></script>
   <script src="shared/widget-runtime.js"></script>
   <script src="shared/interaction-kit.js"></script>
+  <script src="shared/disclosure.js"></script>
   <script src="shared/expectations.js"></script>
   <script src="shared/live-machine.js"></script>
   <script src="shared/live-store.js"></script>
@@ -1097,8 +1099,9 @@
         if (!items.every((x) => /^[-•]\s+\S/.test(x))) return true;
         parts.lists.push({ k: m[1], items: items.map((x) => x.replace(/^[-•]\s+/, '')) });
         return false;
-      }).join('\n');
-      sentencesOf(prose).forEach((line) => {
+      });
+      // Each block is read on its own: a question cut short upstream must not run into the next one.
+      prose.reduce((lines, block) => lines.concat(sentencesOf(block)), []).forEach((line) => {
         const bare = line.replace(/[.!]$/, '');
         const labelled = /^([A-Z][\w’' -]{2,28}?)\s*:\s+(.+)$/.exec(line);
         const label = labelled ? labelled[1].trim() : '';
@@ -1462,6 +1465,13 @@
       const ownSummary = firstString(decision.summary, decision.description);
       if (ownSummary && ownSummary !== summary && !summary.includes(ownSummary) && !String(head.body || '').includes(ownSummary)) {
         head.body = [head.body, ownSummary].filter(Boolean).join('\n\n');
+      }
+      // The card already says it needs you; the name is the question itself.
+      if (/^needs your answer:\s*\S/i.test(head.headline)) {
+        const asked = head.headline.replace(/^needs your answer:\s*/i, '');
+        const whole = summary.replace(/^needs your answer:\s*/i, '');
+        const stem = asked.replace(/…$/, '').trim().toLowerCase();
+        head.headline = window.OrgXDisclosure.headline(whole.toLowerCase().startsWith(stem) ? whole : asked, 90);
       }
       const impact =
         (packet && packet.consequences) ??
@@ -2626,6 +2636,17 @@
       // The body, sorted: lede, facts and commands here; what approving does and a stated
       // recommendation go to their own places on the card.
       const parts = structureBody(d.headline_body);
+      // Long passages wait in More context: the first sentence stays, along with every
+      // short fact, list and command a person needs before pressing a button.
+      const held = [];
+      const lede = parts.lede.join(' ');
+      const shortLede = window.OrgXDisclosure.lead(lede, 200);
+      if (lede.length > 280 && window.OrgXDisclosure.hasMore(lede, shortLede)) { held.push({ k: 'The full reason', v: lede }); parts.lede = [shortLede]; }
+      parts.facts = parts.facts.filter((fact) => {
+        if (fact.v.length <= 140 && !/^needs your answer$/i.test(fact.k)) return true;
+        held.unshift({ k: /^needs your answer$/i.test(fact.k) ? 'The full question' : fact.k, v: fact.v });
+        return false;
+      });
       const review = reviewFor(d.id);
       if (review) { parts.commands = [review.command]; parts.reviewId = d.id; }
       const recommendation = d.recommendation || parts.recommendation;
@@ -2672,12 +2693,13 @@
       const detailsOpen = Boolean(openDetails[d.id]);
       const raised = timeAgo(d.created_at);
       const cost = Number(d.expected_cost_usd) > 0 ? formatUsd(d.expected_cost_usd) : '';
-      const hint = [hasWhy ? 'why it matters' : '', hasTradeoffs ? 'trade-offs' : '', ignored ? 'if it waits' : ''].filter(Boolean).join(', ') || (raised ? 'raised ' + raised : 'how it was raised');
+      const hint = [...held.map((item) => item.k.charAt(0).toLowerCase() + item.k.slice(1)), hasWhy ? 'why it matters' : '', hasTradeoffs ? 'trade-offs' : '', ignored ? 'if it waits' : ''].filter(Boolean).join(', ') || (raised ? 'raised ' + raised : 'how it was raised');
       const detailsHtml = isOgDecisionEmbed ? '' : `
         <div class="decision-evidence">
           <button type="button" class="decision-evidence__toggle" data-action="toggle-details" data-decision-id="${escapeHtml(d.id)}" aria-expanded="${detailsOpen}" aria-controls="details-${escapeHtml(d.id)}">More context<span class="hint">· ${escapeHtml(hint)}</span>${oxIcon('expand', 16)}</button>
           <div class="ox-collapse" id="details-${escapeHtml(d.id)}" role="region" aria-label="More context"><div>
           <div class="decision-evidence__body">
+            ${held.map((item) => `<div class="decision-evidence__item"><div class="k">${escapeHtml(item.k)}</div><div class="decision-evidence__copy"><p>${inlineHtml(item.v)}</p></div></div>`).join('')}
             ${hasWhy ? `<div class="decision-evidence__item"><div class="k">Why it matters</div><div class="decision-evidence__copy">${d.context_lines.map((line) => `<p>${inlineHtml(line)}</p>`).join('')}</div></div>` : ''}
             ${ignored ? `<div class="decision-evidence__item"><div class="k">If it waits</div><div class="decision-evidence__copy">${inlineHtml(ignored)}</div></div>` : ''}
             ${hasTradeoffs ? `<div class="decision-evidence__item"><div class="k">Trade-offs</div><div class="decision-tradeoffs">${d.tradeoffs.map(t => `<div class="decision-tradeoff"><strong>${escapeHtml(t.option)}</strong>${escapeHtml(t.detail)}</div>`).join('')}</div></div>` : ''}
