@@ -1,4 +1,5 @@
 // Load the mocked worker before tests; cold module compilation is harness setup.
+import { OrgXApiError } from '../src/orgxApi';
 import { OrgXMcp } from '../src/index';
 import { LegacyBatchCapabilityCache } from '../src/legacyBatchCutover';
 import { LEGACY_SCAFFOLD_BATCH_CAPABILITY } from '../src/generated/legacyScaffoldBatchProfile';
@@ -583,6 +584,21 @@ async function expectNoWorkerLocalSideEffects(params: {
 }
 
 describe('submission profile worker-local side-effect suppression', () => {
+  it('gives the agent the ruling when it opens a decision that was already settled', async () => {
+    const { client, server, spies } = await createSubmissionProfileHarness('chatgpt');
+    try {
+      const message = 'This decision was already settled: approved on 2026-12-31. The answer: Ship it on Friday. There is nothing left to review.';
+      apiMocks.callOrgxApiJson.mockRejectedValueOnce(new OrgXApiError(message, 'settled', 409, { backendCode: 'decision_already_resolved' }));
+      const review = await client.callTool({ name: 'orgx_open_decision_review', arguments: { decision_id: PLAN_ID, workspace_id: WORKSPACE_ID } });
+      expect(JSON.stringify(review.content)).toContain(message);
+      expect(review.structuredContent).toMatchObject({ error: { code: 'decision_already_resolved', status: 409 } });
+      expect(JSON.stringify([review.content, review.structuredContent])).not.toContain('orgx_get_workspace_context');
+    } finally {
+      await Promise.allSettled([client.close(), server.close()]);
+      spies.consoleInfo.mockRestore(); spies.consoleWarn.mockRestore(); spies.consoleError.mockRestore();
+    }
+  });
+
   it.each([
     ['chatgpt', undefined, true],
     ['chatgpt', 'decisions:read', false],
