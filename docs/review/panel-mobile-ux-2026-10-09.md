@@ -230,3 +230,25 @@ phone rules now live in one block at the end of `panel.css`.
 - **A batch goes out four at a time**, refreshes once, and ends in one sentence
   with a way back to the ones that were not saved. Decisions that ask the same
   thing can be picked together.
+
+## Holding still, 2026-12-31
+
+A field opened on ChatGPT for iPhone sat behind the composer and the keyboard,
+and presses moved the page.
+
+- **The repaint was closing the field.** A keyboard changes the view's height;
+  the panel re-read the host on every resize and repainted, which removed the
+  field being typed in. The host module now reports only real changes, holds the
+  insets while someone types, and no background repaint runs over a field.
+- **A field sits just under the header.** That band is clear whether the host
+  resizes the view for the keyboard or draws over it without saying so. The
+  question, the field and its send button are placed together.
+- **Nothing floats while typing.** Pinned bars go back into the page.
+- **A pressed control stays under the finger** after a repaint. Cancel and send
+  return to the place the note was opened from.
+- **Send back several** opens at the top, quick reasons first, without raising
+  the keyboard.
+- The header keeps its height while a workspace opens, and its row moves 8pt
+  down in ChatGPT, whose title bar blurs what is right under it.
+
+`tests/panelPhoneKeyboard.spec.ts` runs both keyboard behaviours.

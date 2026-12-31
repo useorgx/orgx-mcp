@@ -1034,7 +1034,9 @@
     function switchingHtml() {
       var g = ui.wsGoing;
       var mark = Brand ? '<span class="pn-mark-slot' + (g.failed ? '' : ' pn-breathe') + '">' + Brand.mark(22) + '</span>' : '';
-      var top = '<header class="top is-going">' + mark + '<div class="top-id"><h1 class="ws-h"><span class="ws ws-btn"><span class="ws-n">' + esc(g.name) + '</span></span></h1></div></header>';
+      var top = '<header class="top has-tabs is-going">' + mark + '<div class="top-id"><h1 class="ws-h"><span class="ws ws-btn"><span class="ws-n">' + esc(g.name) + '</span></span></h1></div>' +
+        // The tabs hold their place, so nothing under them jumps when the workspace opens.
+        (Views ? '<div class="pn-tabs-hold" inert aria-hidden="true">' + Views.tabsHtml({ active: null }).replace(/ (id|role|aria-controls)="[^"]*"/g, '') + '</div>' : '') + '</header>';
       if (g.failed) {
         return top + '<div class="ws-going" role="alert"><p class="lede">Couldn’t open ' + esc(g.name) + '.</p>' +
           '<p class="sub">OrgX didn’t confirm the switch. Nothing was changed in either workspace.</p>' +
@@ -2299,6 +2301,8 @@
     var pushedFrom = {};
     function scrollY() { return window.scrollY || window.pageYOffset || 0; }
     function jumpTo(y) {
+      moved = true;
+      lastPress = null;
       try { if (typeof window.scrollTo === 'function') window.scrollTo({ top: Math.max(0, y), left: 0, behavior: 'instant' }); } catch (_) { try { window.scrollTo(0, y); } catch (__) { /* no scroll */ } }
     }
     function openedKey() {
@@ -2332,8 +2336,95 @@
       }
     }
 
+    // ── Holding still on a phone ──────────────────────────────────────────
+    // ChatGPT keeps its own bars over the panel and the keyboard takes the
+    // lower half, and neither says so reliably. So the page is moved in one
+    // place, here: what was pressed stays under the finger, and the field
+    // being typed in sits just under the header, the one part of the screen
+    // that is clear whatever the host draws.
+    var lastPress = null;
+    var acting = 0;
+    var moved = false;
+    var typing = null;
+    var tallest = window.innerHeight || 0;
+    function onPhone() { return document.documentElement.getAttribute('data-platform') === 'mobile'; }
+    function isField(el) {
+      return Boolean(el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|range|button)$/.test(el.type))));
+    }
+    var PRESS_KEYS = ['data-action', 'data-id', 'data-option', 'data-field', 'data-value', 'data-item', 'data-verdict', 'data-step'];
+    function notePress(el) {
+      // What is pinned to an edge is already still.
+      if (!onPhone() || !root.contains(el) || el.closest('.top, .pn-dock, .bulk, .oc-act, .composer, ox-footer')) { lastPress = null; return; }
+      lastPress = { at: Date.now(), top: el.getBoundingClientRect().top, sel: PRESS_KEYS.filter(function has(k) { return el.hasAttribute(k); })
+        .map(function pair(k) { return '[' + k + '="' + cssId(el.getAttribute(k)) + '"]'; }).join('') };
+    }
+    /** After a repaint: the pressed control back where it was, unless the press opened something else. */
+    function holdPress() {
+      var p = lastPress;
+      if (!p || Date.now() - p.at > 700 || moved) return;
+      var el = root.querySelector(p.sel);
+      var by = el && el.getClientRects().length ? el.getBoundingClientRect().top - p.top : 0;
+      if (Math.abs(by) > 1) { window.scrollBy({ top: by, left: 0, behavior: 'instant' }); moved = true; }
+    }
+    /** A repaint takes the field, and with it the keyboard, away. Only the person's own press may do that. */
+    function repaintWaits() {
+      return onPhone() && Date.now() > acting && isField(document.activeElement) && root.contains(document.activeElement);
+    }
+    ['click', 'input', 'change', 'keydown'].forEach(function own(type) {
+      document.addEventListener(type, function act() { acting = Math.max(acting, Date.now() + (type === 'click' ? 400 : 50)); }, true);
+    });
+    function headerBottom() {
+      var top = root.querySelector('.top');
+      return top ? top.getBoundingClientRect().bottom : 0;
+    }
+    /** The question over a field, down to the button that sends it, is what has to be seen. */
+    function fieldBlock(el) {
+      var label = el.id ? root.querySelector('label[for="' + cssId(el.id) + '"]:not(.sr-only)') : null;
+      var send = el.closest('.composer') ? el.closest('.composer').querySelector('.composer-row') : null;
+      return { top: (label || el).getBoundingClientRect().top, bottom: (send || el).getBoundingClientRect().bottom };
+    }
+    function alignField(el) {
+      if (!el || !el.isConnected || el.closest('.top')) return;
+      var vv = window.visualViewport;
+      var from = Math.max(headerBottom(), vv ? vv.offsetTop : 0);
+      var seen = vv ? Math.min(vv.offsetTop + vv.height, window.innerHeight) : window.innerHeight;
+      // No sign of the keyboard is not a sign there is none: a framed view is never told.
+      var to = tallest - seen > 120 ? seen - 8 : tallest * 0.55;
+      var block = fieldBlock(el);
+      if (block.top >= from + 4 && block.bottom <= to) return;
+      var by = block.top - from - 12;
+      if (Math.abs(by) > 2) window.scrollBy({ top: by, left: 0, behavior: 'instant' });
+    }
+    function realign() { if (typing && !typing.taken) alignField(typing.el); }
+    root.addEventListener('focusin', function onField(event) {
+      if (!onPhone() || !isField(event.target)) return;
+      var again = typing && document.documentElement.hasAttribute('data-typing');
+      typing = { el: event.target, taken: Boolean(again && typing.taken && typing.el === event.target) };
+      document.documentElement.setAttribute('data-typing', '');
+      realign();
+      // The keyboard slides in for about a third of a second, and iOS moves the page itself while it does.
+      [80, 350, 700].forEach(function settle(ms) { window.setTimeout(realign, ms); });
+    });
+    function stopTyping() {
+      if (!typing) return;
+      // Late enough that the tap which closed the keyboard lands on what it was aimed at.
+      window.setTimeout(function left() {
+        if (!typing || isField(document.activeElement)) return;
+        typing = null;
+        document.documentElement.removeAttribute('data-typing');
+      }, 400);
+    }
+    root.addEventListener('focusout', stopTyping);
+    // The person's own scroll wins until they go to another field.
+    window.addEventListener('touchmove', function takeOver() { if (typing) typing.taken = true; }, { passive: true });
+    window.addEventListener('resize', function sized() { tallest = Math.max(tallest, window.innerHeight || 0); realign(); }, { passive: true });
+    window.addEventListener('orientationchange', function turned() { tallest = 0; window.setTimeout(function again() { tallest = Math.max(tallest, window.innerHeight || 0); }, 500); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', realign, { passive: true });
+
     var bootLeaving = false;
     function render() {
+      if (repaintWaits()) { ui.renderPending = true; return; }
+      moved = false;
       // The first content after the cold start arrives as one move: the stage
       // falls away and the view rises in its place (reduced motion: a cut).
       if (!bootLeaving && ui.snapshot && root.querySelector('.pn-boot')) {
@@ -2378,13 +2469,19 @@
         var again = root.querySelector(selector);
         if (again && again.focus) again.focus({ preventScroll: true });
       }
+      if (onPhone()) {
+        holdPress();
+        if (!moved && Math.abs(scrollY() - wasAt) > 1) window.scrollTo({ top: wasAt, left: 0, behavior: 'instant' });
+      }
       if (ui.composer) {
         var area = root.querySelector('textarea[data-reason="' + ui.composer.id + '"]');
         if (area && document.activeElement !== area && ui.composer.focus) {
-          area.focus();
+          area.focus({ preventScroll: onPhone() });
           ui.composer.focus = false;
         }
       }
+      // A field that went with the repaint says nothing about leaving.
+      if (typing && !typing.el.isConnected) stopTyping();
       if (ui.snapshot && ui.snapshot.state === 'ok') {
         var seen = {};
         ui.snapshot.queue.forEach(function mark(item) { seen[item.id] = true; });
@@ -3342,6 +3439,7 @@
         : null;
       ui.actionError = null;
       delete ui.fieldErrors[id];
+      var writtenFrom = onPhone() && ui.composer && ui.composer.id === id ? ui.composer.from : null;
       ui.composer = null;
       ui.rulings[id] = {
         action: action, phase: 'saving', title: title, choice: choice || null, kind: c.kind,
@@ -3349,6 +3447,8 @@
       };
       delete ui.tokens[id]; // spent here; a refusal that leaves the item open hands it back
       render();
+      // The form is gone: back to the part of the decision it was opened from.
+      if (typeof writtenFrom === 'number') jumpTo(writtenFrom);
       var args = Object.assign({ decision_id: id, action: action, approval_token: token }, draft.args);
       var agreeing = isAgreementItem(item);
       function doneDetail(status) {
@@ -3553,6 +3653,7 @@
       if (!el || !(root.contains(el) || (sheetHost && sheetHost.contains(el)) || (popHost && popHost.contains(el)) || (toastHost && toastHost.contains(el))) || el.disabled) return;
       var action = el.getAttribute('data-action');
       var id = el.getAttribute('data-id');
+      notePress(el);
       // During the tour only the practice press is live; picks and send-back wait.
       if (tour && tour.active() && ['approve', 'option', 'toggle-option', 'reject-option', 'sendback', 'submit-sendback', 'q-pick', 'item-verdict'].indexOf(action) !== -1) return;
       switch (action) {
@@ -3915,8 +4016,20 @@
         case 'bulk-check': ui.bulkSel[id] = !ui.bulkSel[id]; keepScroll(render); break;
         case 'bulk-clear': ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; render(); focusFirst('[data-action="bulk-mode"]'); break;
         case 'bulk-approve': bulkStart('approve'); break;
-        case 'bulk-sendback': ui.bulkNote = { text: '' }; render(); focusFirst('#bulk-note'); break;
-        case 'bulk-note-cancel': ui.bulkNote = null; render(); focusFirst('[data-action="bulk-sendback"]'); break;
+        case 'bulk-sendback':
+          ui.bulkNote = { text: '', from: scrollY() };
+          render();
+          // On a phone the note takes the top of the view, reasons first; the keyboard comes when it is asked for.
+          if (onPhone()) { jumpTo(0); focusFirst('.bulk-pick'); } else focusFirst('#bulk-note');
+          break;
+        case 'bulk-note-cancel': {
+          var listAt = ui.bulkNote ? ui.bulkNote.from : 0;
+          ui.bulkNote = null;
+          render();
+          if (onPhone()) jumpTo(listAt || 0);
+          focusFirst('[data-action="bulk-sendback"]');
+          break;
+        }
         case 'bulk-reject': bulkStart('reject'); break;
         case 'bulk-undo': bulkUndo(); break;
         default: break;
@@ -4195,24 +4308,26 @@
       if (restore) focusFirst('[data-action="pop"][data-id="' + cssId(was) + '"]');
     }
     function openComposer(id, own) {
-      ui.composer = { id: id, draft: ui.backDrafts[id] || '', focus: true, opener: id };
+      ui.composer = { id: id, draft: ui.backDrafts[id] || '', focus: true, opener: id, from: scrollY() };
       if (own) ui.composer.own = true;
     }
     function closeComposer() {
       var opener = ui.composer && ui.composer.opener;
       // Cancel is the person throwing the words away.
       if (ui.composer) delete ui.backDrafts[ui.composer.id];
+      var from = ui.composer ? ui.composer.from : null;
       ui.composer = null;
       render();
+      if (onPhone() && typeof from === 'number') jumpTo(from);
       var back = opener ? root.querySelector('[data-action="sendback"][data-id="' + opener + '"]') : null;
-      if (back) back.focus();
+      if (back) back.focus({ preventScroll: onPhone() });
     }
     /** Re-render in place: a pick should not move the page under the finger. */
     function keepScroll(fn) {
       var scroller = document.scrollingElement || document.documentElement;
       var top = scroller ? scroller.scrollTop : 0;
       fn();
-      if (scroller && scroller.scrollTop !== top) scroller.scrollTop = top;
+      if (scroller && !(onPhone() && moved) && scroller.scrollTop !== top) scroller.scrollTop = top;
     }
     function focusFirst(selector) {
       var el = root.querySelector(selector) || (sheetHost ? sheetHost.querySelector(selector) : null) ||
@@ -4402,7 +4517,7 @@
       if (!ui.renderPending) return;
       window.setTimeout(function afterFocusMoves() {
         if (ui.renderPending && !typingInPanel()) { ui.renderPending = false; render(); }
-      }, 0);
+      }, onPhone() ? 450 : 0);
     });
 
     function shownQueue() {
