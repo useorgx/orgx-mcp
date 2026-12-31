@@ -260,6 +260,12 @@ const completionProofArtifactSchema = z.object({
 
 /** Mirrors the app's WorkCheckInputSchema (lib/server/expectations/workCheckInput.ts). */
 const WORK_SOURCE_TEXT_MAX = 60_000;
+/** An app still holding the tool list from before `check` existed sends it as JSON text. */
+const parseJsonText = (value: unknown): unknown => {
+  if (typeof value !== 'string') return value;
+  try { return JSON.parse(value); } catch { return value; }
+};
+
 const workCheckSchema = z.object({
   work: z.string().trim().min(1).max(25_000).describe('The work itself, as text. For code, use the test output or the diff.'),
   said: z.string().trim().min(1).max(2000).optional().describe('What you are about to tell the person about it, word for word.'),
@@ -547,7 +553,7 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
     'Check a draft against its source now, or queue a review of saved work. To check a draft, send check with the draft and the source text: a separate model reads both once, OrgX confirms every quote, and the riskiest claim comes back in this answer. It needs no saved work and stores nothing. If the person has not given the draft or its source, ask for them first. For work already saved in OrgX, send artifact_id instead: OrgX chooses the evaluator and keeps the assessment. Uses external model providers and may incur model costs. The producing agent cannot choose the score.',
     { ...project('request_independent_artifact_review', ['artifact_id', 'idempotency_key'], { idempotency_key: retryKey }),
       artifact_id: z.string().guid().optional().describe('Saved work to review. Leave out when sending check.'),
-      check: workCheckSchema.optional().describe('A draft and what it was made from, to check now. Copy both exactly. Nothing is stored.'),
+      check: z.preprocess(parseJsonText, workCheckSchema.optional()).describe('A draft and what it was made from, to check now. Copy both exactly. Nothing is stored.'),
     }, {
       executionKind: 'client', annotations: { ...appendOnly, openWorldHint: true },
     }),
@@ -558,7 +564,7 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
       artifact: completionProofArtifactSchema.optional().describe('Linked proof. Required unless check carries the finished work of a task.'),
       verification: z.array(z.string().trim().min(1).max(2000)).max(30).optional().describe('Verification notes. A client with a cached schema can encode one producer modality_proof as orgx:modality-proof:v1: followed by the same closed JSON envelope; OrgX validates it before recording.'),
       note: z.string().trim().max(4000).optional(),
-    }), check: workCheckSchema.optional().describe('Tasks only. The finished work and its source, to be compared. Source text is read once and not stored.'), workspace_id: workspaceId }, {
+    }), check: z.preprocess(parseJsonText, workCheckSchema.optional()).describe('Tasks only. The finished work and its source, to be compared. Source text is read once and not stored.'), workspace_id: workspaceId }, {
       fixedArgs: { action: 'complete_with_proof' },
       transformArgs: (args) => {
         const artifact = args.artifact as { description?: string } | undefined;
