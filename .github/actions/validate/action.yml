@@ -119,7 +119,7 @@ runs:
         headers_file="$(mktemp)"
         trap 'rm -f "$headers_file"' EXIT
         status="$(curl --silent --show-error \
-          --connect-timeout 10 --max-time 30 \
+          --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 5 \
           --dump-header "$headers_file" --output /dev/null \
           --write-out '%{http_code}' "$api_url/api/health" || true)"
 

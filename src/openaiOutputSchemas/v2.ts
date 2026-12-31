@@ -145,10 +145,19 @@ const requestIndependentArtifactReview = makeOpenErrorCompatibleSchema({
   rubric_version: z.string(),
   rating_scale: z.string(),
   independent_of_producer: z.boolean(),
-  // A draft checked in this call (src/draftCheck.ts).
+  // A draft checked in this call (src/draftCheck.ts). The published contract is
+  // closed, so a field returned there and missing here fails the whole answer.
   summary: z.string(),
   findings: z.array(z.record(z.string(), jsonValueSchema)),
   riskiest_claim: z.record(z.string(), jsonValueSchema).nullable(),
+  backed: z.array(z.record(z.string(), jsonValueSchema)),
+  compared_with: z.array(z.string()),
+  rules_checked: z.number(),
+  rules_loaded: z.boolean(),
+  read_by: z.string().nullable(),
+  seconds: z.number().nullable(),
+  human_reviewed: z.boolean(),
+  stored: z.boolean(),
   next_step: z.string(),
 });
 
