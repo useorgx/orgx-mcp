@@ -37,9 +37,9 @@ class PackageContractTests(unittest.TestCase):
     def listing(self, manifest: dict) -> dict:
         return manifest["extensions"]["com.openai"]["interface"]
 
-    def test_portable_package_keeps_all_three_skills_and_remote_server(self) -> None:
+    def test_portable_package_keeps_all_five_skills_and_remote_server(self) -> None:
         result = verify_package.verify()
-        self.assertEqual((result["files"], result["skills"], result["core_tool_references"]), (8, 3, 40))
+        self.assertEqual((result["files"], result["skills"], result["core_tool_references"]), (10, 5, 40))
 
     def test_former_hybrid_manifest_is_rejected(self) -> None:
         def hybrid(manifest):
@@ -86,6 +86,17 @@ class PackageContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "shortDescription.*30"):
             verify_package.verify()
 
+    def test_everyday_questions_have_a_skill_named_after_them(self) -> None:
+        shutil.rmtree(self.root / "skills" / "answer-questions-about-my-business")
+        with self.assertRaisesRegex(ValueError, "Unexpected skill component"):
+            verify_package.verify()
+
+    def test_skill_description_has_a_length_limit(self) -> None:
+        path = self.root / "skills" / "remember-for-all-my-ai-apps" / "SKILL.md"
+        path.write_text(path.read_text().replace("description: Save", "description: " + "x" * 1024 + " Save", 1))
+        with self.assertRaisesRegex(ValueError, "description of remember-for-all-my-ai-apps.*1024"):
+            verify_package.verify()
+
     def test_support_page_is_required_for_mcp_review(self) -> None:
         self.change_manifest(lambda manifest: self.listing(manifest).pop("supportURL"))
         with self.assertRaisesRegex(ValueError, "interface fields"):
@@ -126,7 +137,7 @@ class PackageContractTests(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(first)) as bundle:
             expected = [path.relative_to(self.root).as_posix() for path in verify_package.package_files()]
             self.assertEqual(bundle.namelist(), expected)
-            self.assertEqual(len(expected), 8)
+            self.assertEqual(len(expected), 10)
             for entry in bundle.infolist():
                 self.assertEqual(entry.date_time, (1980, 1, 1, 0, 0, 0))
                 self.assertEqual(entry.external_attr, 0o100644 << 16)

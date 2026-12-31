@@ -4,7 +4,7 @@
   "app_info": {
     "display_name": "OrgX",
     "subtitle": "Proof for AI-delivered work",
-    "description": "Proof for AI-delivered work. Agents in ChatGPT, Claude, Cursor, and Codex share one record of decisions and work receipts. The task outlives the chat: OrgX lets the next agent continue from the decisions, artifacts, approvals, owners, and proof the last agent left behind. Users can search company context, inspect initiatives, review pending decisions, scaffold work, delegate agent tasks, and view interactive widgets for status and follow-up actions.",
+    "description": "What you tell one AI app about your business, your other connected AI apps know too. OrgX answers questions about your own business or work, such as “When do we ship?”, from the facts and rules you saved in ChatGPT, Claude or another AI app, and remembers new ones for all of them. Proof for AI-delivered work. Agents in ChatGPT, Claude, Cursor, and Codex share one record of decisions and work receipts. The task outlives the chat: OrgX lets the next agent continue from the decisions, artifacts, approvals, owners, and proof the last agent left behind. Users can search company context, inspect initiatives, review pending decisions, scaffold work, delegate agent tasks, and view interactive widgets for status and follow-up actions.",
     "category": "PRODUCTIVITY"
   },
   "tools": {

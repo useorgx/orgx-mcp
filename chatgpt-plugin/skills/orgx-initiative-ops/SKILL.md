@@ -1,11 +1,19 @@
 ---
 name: orgx-initiative-ops
-description: Use OrgX context and explicit workflow tools to plan, organize, and execute authorized initiative work while preserving human review gates.
+description: Resume an OrgX project, find decisions and blockers, or plan tasks. Start agents only on an authorized request to run work.
 ---
 
-Use this skill when the user asks to create, plan, inspect, or operate OrgX initiative work. Act within the user's requested scope and inspect current workspace context before changing OrgX state. Reuse sufficient current context and existing authorization; do not request approval again at each step. Routine implementation choices and independent repo work do not need a new decision, receipt, or reporting call. If OrgX is unavailable, continue authorized work that does not depend on it and report the tracking gap.
+## Read the handoff first
 
-When run as onboarding, start with a read of the connected workspace and show one useful next step grounded in current work. Introduce OrgX as shared team context, quality criteria, evidence, and human review across connected AI clients. Suggest the exact first prompt: ‘OrgX, show my workspace and one useful next step.’ Keep setup read-only; do not create work, launch agents, or request broader permissions. If connection is missing, direct the person to the existing OrgX connection flow.
+For “Where did the last agent leave off?” report the last decision, linked deliverable, blocker, owner and next step. Distinguish a pending approval from a suggested review. If a date filter or partial result limits coverage, state the range. If several projects match, ask which one before taking action.
+
+Example: “The team chose a shorter onboarding flow. The design task links to the prototype. Engineering is waiting for the final copy. The product lead owns that decision.” Use actual sources and mark missing owners as unknown.
+
+A status request stays read-only. Use the runtime reporting skill for a comparison against the brief. For “plan this launch”, propose tasks, dependencies and owners in chat first unless the user requested a saved plan. Distinguish proposed assignments from saved ones. Confirm authorization for the target, scope and cost before dispatch. Reuse explicit permission already given for that work. If OrgX is unavailable, report the gap and continue any independent work.
+
+## First connection
+
+When run as onboarding, start with a read of the connected workspace and show one useful next step grounded in current work. Show how OrgX helps the team check agent work against its criteria. Link to the evidence when available and identify any missing checks. Suggest the exact first prompt: ‘OrgX, where did we leave off, what’s blocked, and what should I do next?’ When the workspace is still empty, offer one checked result instead: ask for a draft and the source it should match, then check it as in step 8. Keep setup read-only; do not create work, launch agents, or request broader permissions. If connection is missing, direct the person to the existing OrgX connection flow.
 
 1. Read `orgx_get_workspace_context`. Use `orgx_search` and `orgx_inspect` to find existing work and avoid duplicates. Read `orgx_get_operator_brief`, `orgx_get_next_actions`, or `orgx_get_initiative_progress` when their current context is useful. An explicit workspace argument is a resource request, not permission to switch session context.
 2. For a durable planning draft, use `orgx_start_plan`, `orgx_read_plan`, and `orgx_save_plan`. Saving requires the latest positive `expected_version`; reread on conflict. Start supports optional keyed replay only for an identical active revision-one plan; changed content or replay after editing conflicts. Unkeyed starts can create duplicates, and saves do not replay a stale version. Report a failed edit-history record even when the plan text was saved. `orgx_complete_plan` closes the planning session; it does not launch or complete initiative work.

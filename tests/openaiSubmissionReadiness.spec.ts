@@ -123,6 +123,9 @@ describe('OpenAI ChatGPT app submission readiness', () => {
       'Agents in ChatGPT, Claude, Cursor, and Codex share one record of decisions and work receipts.'
     );
     expect(submission.app_info.category).toBe('PRODUCTIVITY');
+    // ChatGPT repeats this text when asked what OrgX is for, and the page cuts it
+    // off early. So the question people ask comes first.
+    expect(submission.app_info.description.slice(0, 200)).toContain('When do we ship?');
   });
 
   it('covers every ChatGPT profile tool with matching explicit annotations', () => {

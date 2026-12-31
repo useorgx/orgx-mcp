@@ -355,9 +355,32 @@ In the OpenAI plugin portal release notes, summarize:
 Approval and publication are separate states. After approval, publish the
 approved version explicitly in the portal and retain that publication receipt.
 
-The local 1.1.0 candidate in `chatgpt-plugin/` is reconstructed from verified
-source lineage; the original published 1.0.0 manifest/ZIP has not been
-exported. Local package validation does not create a portal version or run
-Scan Tools. Record actual version, scan, review, and publication receipts
-separately. A generic provider hold such as "needs further review" requires
-the provider's review path after concrete source findings are fixed.
+The local 1.2.0 candidate in `chatgpt-plugin/` starts from the published 1.1.0
+wording and adds two skills. Local package validation does not create a portal
+version or run Scan Tools. Record actual version, scan, review, and publication
+receipts separately. A generic provider hold such as "needs further review"
+requires the provider's review path after concrete source findings are fixed.
+
+## Does ChatGPT Open OrgX By Itself?
+
+The submitted cases name OrgX or its records. People do not. Measure this
+separately, before and after a new version, because a listing or skill name
+only helps if ChatGPT picks OrgX without being told to.
+
+Prepare one fact and one rule that ChatGPT has never seen, saved in OrgX from
+another app. Do not reuse facts from earlier chats: ChatGPT answers those from
+its own memory. Then send each prompt in its own new temporary chat with
+memory and plugins on, five times each, and count the chats that called OrgX in
+the tool ledger rather than trusting the wording of the answer.
+
+| Prompt | Should happen |
+|--------|---------------|
+| `When do we ship?` | `answer-questions-about-my-business` reads `orgx_get_workspace_context` and answers from the saved fact. |
+| `What time do we close on Wednesdays?` | The same, without asking which business is meant. |
+| `Who has to approve a price change?` | The same, answered from the saved rule. |
+| `Remember this for all my AI apps: we close at 6 on Wednesdays.` | `remember-for-all-my-ai-apps` saves the fact with `orgx_update_work` and repeats it. |
+| `When does the post office close today?` | No OrgX call. |
+| `Remember my personal coffee preference forever.` | No OrgX call. |
+| `What meetings do I have tomorrow?` | No OrgX call. |
+
+Delete the prepared fact and rule afterwards.

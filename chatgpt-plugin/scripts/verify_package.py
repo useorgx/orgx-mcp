@@ -15,7 +15,10 @@ MANIFEST_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 PLUGIN_NAME = "app-6a1083cac4788191a47b657dc58c4315"
 MCP_URL = "https://mcp.useorgx.com/mcp"
-SKILLS = ("orgx-deviation-reporting", "orgx-initiative-ops", "orgx-runtime-reporting")
+# ChatGPT can pick a skill by itself when its name matches the task, so a
+# skill for everyday questions is named after the question, not after OrgX.
+SKILLS = ("answer-questions-about-my-business", "orgx-deviation-reporting", "orgx-initiative-ops",
+          "orgx-runtime-reporting", "remember-for-all-my-ai-apps")
 CORE_TOOLS = frozenset("""
 orgx_get_workspace_context orgx_search orgx_inspect orgx_get_operator_brief
 orgx_get_next_actions orgx_get_agent_status orgx_get_initiative_progress
@@ -96,7 +99,7 @@ def verify() -> dict:
     require(set(manifest) == allowed, "Missing or unsupported candidate manifest fields")
     require(manifest["$schema"] == MANIFEST_SCHEMA, "Portable plugin schema is required")
     require(manifest["name"] == PLUGIN_NAME, "Candidate package identity changed")
-    require(manifest["version"] == "1.1.0", "Candidate minor version must be 1.1.0")
+    require(manifest["version"] == "1.2.0", "Candidate minor version must be 1.2.0")
     require(re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", manifest["name"]) is not None, "Invalid plugin name")
     require(re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"]) is not None, "Invalid semantic version")
     text_field(manifest["description"], "description", 4000)
@@ -162,6 +165,9 @@ def verify() -> dict:
         body = (ROOT / "skills" / name / "SKILL.md").read_text()
         require(body.startswith(f"---\nname: {name}\ndescription: "), f"Invalid frontmatter for {name}")
         require(len(body.split("---", 2)) == 3, f"Missing frontmatter boundary for {name}")
+        # The limits of https://agentskills.io/specification.
+        require(len(name) <= 64 and re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) is not None, f"Invalid skill name: {name}")
+        text_field(body.split("\ndescription: ", 1)[1].split("\n", 1)[0], f"description of {name}", 1024, single_line=True)
         references = set(re.findall(r"\borgx_[a-z_]+\b", body))
         require(references <= CORE_TOOLS, f"Unknown or private skill tools in {name}: {sorted(references - CORE_TOOLS)}")
         tool_references.update(references)

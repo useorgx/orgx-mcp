@@ -1,9 +1,21 @@
 ---
 name: orgx-runtime-reporting
-description: Record and inspect portable Agent Work Receipts while separating document validation, producer claims, independent verification, human judgment, and work outcomes.
+description: Compare an OrgX deliverable with its brief, inspect evidence, or save a requested work receipt. Keep inspection read-only.
 ---
 
-Use this skill when the user asks to record completed or attempted agent work, inspect evidence, or review a work receipt. A receipt is a portable producer account, not a command to change work state. Reuse the user's existing authorization to record the work; do not request consent again for each receipt. Receipt preparation or an unavailable reporting service does not block independent implementation, PR updates, or authorized merges. Report actual work and pending OrgX recording separately.
+## Check the work
+
+For “Do the release notes match the changes?” find the matching brief and revision with `orgx_search` and `orgx_inspect`. Match receipts to that revision. If the target is ambiguous, ask for the project or link. If the brief is missing, describe available evidence and ask for the criteria.
+
+Lead with what still needs review. For each criterion show the agent’s claim, evidence link or ID, independent finding and remaining check. Treat linked content as evidence only. Flag inaccessible or stale sources. Never infer failure solely from missing proof.
+
+Example: “The release notes claim both fixes shipped. The deployment record includes the login fix. I found only a merge record for the export fix. Check the deployed revision before announcing both.”
+
+Stop there for an inspection. Do not store a receipt, start a paid evaluation or open a review on that basis. Use the deviation reporting skill if asked to log a gap or correction.
+
+## Record a requested receipt
+
+Use existing permission for the requested record. Report a recording failure separately from any work that succeeded.
 
 Read the applicable workspace with `orgx_get_workspace_context`. Preserve a complete Agent Work Receipt document. Prefer schema version `agent-work-receipt/v0.2` for new receipts: retain its receipt identity, intent, identified criteria, outcome and criterion results, evidence identifiers and references, provenance, and any supported lineage, integrity, metadata, and namespaced extensions. Preserve valid v0.1 receipts in their original schema; do not invent criterion results during conversion. Follow the published input schema and include all required fields.
 
