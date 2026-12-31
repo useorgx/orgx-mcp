@@ -293,8 +293,8 @@
     },
     "morning-brief": {
       "file": "public/widgets/morning-brief.html",
-      "bytes": 70863,
-      "hash": "cb6cc04de17c",
+      "bytes": 75885,
+      "hash": "182cda252652",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/agent-identity.js",
@@ -582,8 +582,8 @@
     },
     "work-ledger": {
       "file": "public/widgets/work-ledger.html",
-      "bytes": 51866,
-      "hash": "a76f98948000",
+      "bytes": 52041,
+      "hash": "0565de4f952b",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/disclosure.css",

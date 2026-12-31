@@ -14,6 +14,11 @@ const env = {
   ORGX_API_URL: 'https://primary.example.test',
   ORGX_API_FALLBACK_URL: 'https://fallback.example.test',
   ORGX_SERVICE_KEY: 'oxk-secret',
+};
+// Only for tests that advance a fake clock. On the real clock a busy runner can
+// spend 30ms between two mocked calls, which fails tests that are not about time.
+const shortDeadlineEnv = {
+  ...env,
   ORGX_API_TIMEOUT_MS: '30',
   ORGX_API_PRIMARY_TIMEOUT_MS: '10',
 };
@@ -310,7 +315,7 @@ describe('MCP API diagnostics', () => {
       )
     );
     const tool = wrapped(() =>
-      callOrgxApiJson(env, '/api/entities?token=secret')
+      callOrgxApiJson(shortDeadlineEnv, '/api/entities?token=secret')
     );
     const rejection = expect(tool.run({}, { requestId: 'slow-body' })).rejects.toThrow(
       'took too long'
@@ -333,7 +338,7 @@ describe('MCP API diagnostics', () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(new Response(new ReadableStream(), { headers: { 'content-type': 'application/json' } }))
       .mockResolvedValueOnce(Response.json({ ok: true })));
-    const tool = wrapped(() => callOrgxApiJson(env, '/api/entities'));
+    const tool = wrapped(() => callOrgxApiJson(shortDeadlineEnv, '/api/entities'));
 
     const result = tool.run({}, { requestId: 'recovered-body' });
     await vi.advanceTimersByTimeAsync(10);
