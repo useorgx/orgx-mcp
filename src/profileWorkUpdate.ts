@@ -31,6 +31,9 @@ export const qualityBarPatchFields = z.object({
   patches: z.array(shapeInWords(qualityBarPatch, { part: z.enum(['criteria', 'line', 'references', 'calibration', 'shipRule', 'reopen']) },
     'criteria: items [{key, name, weight 0 to 1, question, source}] and checks [{id, label, description, blocking, checkerId, checkerVersion, added, source}], each source {kind, label}. line: value 30 to 100. references: pinned {id: true}. calibration: choice after_publish or not_now. shipRule: choice approve_every or clear_when_trusted. reopen: target, one of the other parts. decide: true settles a part.')).min(1).max(8),
 }).strict();
+// Limits that a caller rarely meets are checks, not schema, so the tool stays small enough for ChatGPT to list.
+const sized = (min: number, max: number) => z.string().trim().refine((value) => value.length >= min && value.length <= max, `Use ${min} to ${max} characters.`);
+const oneToTwelve = [(list: unknown[]) => list.length >= 1 && list.length <= 12, 'Send 1 to 12 entries.'] as const;
 /**
  * One thing every agent should know about the workspace (what we sell, who buys it...).
  * The app stores a written fact as derived, not confirmed, and never replaces a fact a
@@ -38,15 +41,13 @@ export const qualityBarPatchFields = z.object({
  */
 export const workspaceFactWrite = z.object({
   key: z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_]{1,47}$/),
-  text: z.string().trim().min(1).max(320).optional(),
-  label: z.string().trim().min(1).max(60).optional(),
-  source: z.string().trim().min(1).max(120).optional(),
+  text: sized(1, 320).optional(),
+  label: sized(1, 60).optional(),
+  source: sized(1, 120).optional(),
   remove: z.literal(true).optional(),
 }).strict().refine((fact) => fact.remove === true || fact.text !== undefined, 'Provide text, or remove: true.');
 // The app tidies and refuses the same entries (its ruleStops.ts). Refusing them
 // here first tells the calling AI which entry is wrong, before anything is saved.
-// Limits that a caller rarely meets are checks, not schema, so the tool stays small enough for ChatGPT to list.
-const oneToTwelve = [(list: unknown[]) => list.length >= 1 && list.length <= 12, 'Send 1 to 12 entries.'] as const;
 const stopEntry = (tidy: (entry: string) => string) => z.string().trim().overwrite(tidy)
   .refine((entry) => entry.length >= 3 && entry.length <= 120, 'Use 3 to 120 characters.');
 const WORD = /[\p{L}\p{N}]/u;
@@ -67,24 +68,49 @@ const ruleStops = z.object({
 }).strict().refine((stops) => stops.commands !== undefined || stops.files !== undefined, 'Send files, commands or both.');
 /** Something the person corrected, checked on later work. `about` limits it to one client or subject. */
 export const workspaceRuleWrite = z.object({
-  statement: z.string().trim().min(8).max(240),
-  about: z.string().trim().min(2).max(80).optional(),
+  statement: sized(8, 240),
+  about: sized(2, 80).optional(),
   remove: z.literal(true).optional(),
   stops: ruleStops.optional()
     .describe('For a rule coding tools could break. files: paths the person named (pricing.json, migrations/**). None named? Leave stops out, OrgX looks. commands: text they contain, two words or more. Not with about or remove.'),
 }).strict()
   .refine((rule) => !rule.stops || rule.about === undefined, { path: ['stops'], message: 'A block cannot tell which client the work is for. Leave out stops, or leave out about if the rule holds for all work.' })
   .refine((rule) => !rule.stops || rule.remove === undefined, { path: ['stops'], message: 'Leave out stops when dropping a rule. Only the person can turn a block off.' });
+/** One text file or skill the people in a workspace share. */
+const fullFileWrite = z.object({
+  name: sized(1, 120),
+  skill: z.boolean().optional(),
+  /** What skill becomes below. Fields are checked twice, so the second pass must accept it. */
+  kind: z.enum(['file', 'skill']).optional(),
+  content: z.string().optional(),
+  expected_version: z.number().optional(),
+  remove: z.literal(true).optional(),
+}).strict().refine((file) => file.remove === true || Boolean(file.content), 'Provide content, or remove: true.');
+export const workspaceFileWrite = shapeInWords(fullFileWrite, { name: z.string() }, 'content: whole text. expected_version: the one you read, to replace or remove. skill, remove: true.')
+  .transform(({ skill, ...file }) => ({ ...file, ...(skill === undefined ? {} : { kind: skill ? 'skill' : 'file' }) }));
 export const workspaceProfileFields = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().max(2000).nullable().optional(),
-  facts: z.array(workspaceFactWrite).min(1).max(12).optional(),
-  rules: z.array(workspaceRuleWrite).min(1).max(12).optional(),
-}).strict().refine((fields) => fields.name !== undefined || fields.description !== undefined || fields.facts !== undefined || fields.rules !== undefined, 'Provide name, description, facts or rules.');
+  facts: z.array(workspaceFactWrite).refine(...oneToTwelve).optional(),
+  rules: z.array(workspaceRuleWrite).refine(...oneToTwelve).optional(),
+  files: z.array(workspaceFileWrite).optional(),
+}).strict().refine((fields) => Object.values(fields).some((value) => value !== undefined), 'Provide name, description, facts, rules or files.');
 const savedFacts = z.object({
   written: z.array(z.string()), skipped_confirmed: z.array(z.string()),
   removed: z.array(z.string()).optional(), not_found: z.array(z.string()).optional(), not_saved_full: z.array(z.string()).optional(),
 });
+const savedFiles = z.object({
+  saved: z.array(z.object({ name: z.string(), version: z.number() })), removed: z.array(z.string()), not_found: z.array(z.string()),
+  conflicts: z.array(z.object({ name: z.string(), current_version: z.number() })),
+});
+function filesMessage(files: z.infer<typeof savedFiles>): string {
+  return [
+    files.saved.length ? `Saved ${files.saved.map((file) => `${file.name} (version ${file.version})`).join(', ')}. Everyone in this workspace can read it from their own apps.` : '',
+    files.removed.length ? `Removed: ${files.removed.join(', ')}.` : '',
+    files.not_found.length ? `No file named: ${files.not_found.join(', ')}.` : '',
+    ...files.conflicts.map((file) => `Not saved: ${file.name} is already at version ${file.current_version}. Read it with orgx_get_workspace_context file, keep the other person's changes, then save with expected_version ${file.current_version}.`),
+  ].filter(Boolean).join(' ');
+}
 function factsMessage(facts: z.infer<typeof savedFacts>): string {
   return [
     facts.written.length || !facts.removed?.length ? `${facts.written.length} fact(s) saved as derived; a person confirms them. Every app connected to this workspace can read them.` : '',
@@ -229,12 +255,15 @@ export async function executeProfileWorkUpdate(
     }).catch((error: unknown) => { throw explainRefusal(error); });
     const saved = z.object({ workspace: z.object({ id: z.string().guid(), name: z.string(), description: z.string().nullable() }).passthrough(),
       facts: savedFacts.optional(),
-      rules: savedRules.optional() }).parse(raw.data);
+      rules: savedRules.optional(), files: savedFiles.optional() }).parse(raw.data);
     if (saved.workspace.id !== args.id) throw new Error('Workspace acknowledgement does not match the requested workspace.');
-    data = { ...saved.workspace, ...(saved.facts ? { facts: saved.facts } : {}), ...(saved.rules ? { rules: saved.rules } : {}) };
+    data = { ...saved.workspace, ...(saved.facts ? { facts: saved.facts } : {}), ...(saved.rules ? { rules: saved.rules } : {}), ...(saved.files ? { files: saved.files } : {}) };
+    // A save that only met a newer version changed nothing.
+    if (saved.files && !saved.files.saved.length && !saved.files.removed.length && !saved.facts && !saved.rules) updated = false;
     message = [
       saved.facts && factsMessage(saved.facts),
       saved.rules && rulesMessage(saved.rules, webUrl),
+      saved.files && filesMessage(saved.files),
     ].filter(Boolean).join(' ') || 'Workspace updated.';
   } else if (args.type === 'setting') {
     const id = settingKey.parse(args.id);

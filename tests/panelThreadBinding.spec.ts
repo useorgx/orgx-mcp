@@ -116,14 +116,15 @@ describe('the panel widget', () => {
 });
 
 describe('server instructions', () => {
-  it('name the shared memory, the brief, the receipt and the person deciding, in five sentences', () => {
+  it('name the shared memory, the brief, the handover, the receipt and the person deciding, in seven sentences', () => {
     expect(ORGX_SERVER_INSTRUCTIONS).toContain('orgx_get_workspace_context');
     expect(ORGX_SERVER_INSTRUCTIONS).toContain('save only what they agree to');
     expect(ORGX_SERVER_INSTRUCTIONS).toContain('orgx_inspect');
     expect(ORGX_SERVER_INSTRUCTIONS).toContain('orgx_submit_work_receipt');
     expect(ORGX_SERVER_INSTRUCTIONS).toContain('where they left off');
+    expect(ORGX_SERVER_INSTRUCTIONS).toContain('Where we are');
     expect(ORGX_SERVER_INSTRUCTIONS).toMatch(/Never approve/);
-    expect(ORGX_SERVER_INSTRUCTIONS.split(/(?<=\.) /)).toHaveLength(6);
+    expect(ORGX_SERVER_INSTRUCTIONS.split(/(?<=\.) /)).toHaveLength(7);
   });
 });
 

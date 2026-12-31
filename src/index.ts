@@ -2091,7 +2091,8 @@ export class OrgXMcp extends McpAgent<
   private delegationClaims(): GatewayDelegationClaims {
     const runId = this.props?.runId;
     if (this.props?.authSource !== 'run_token' || typeof runId !== 'string') {
-      return {};
+      const clientName = this.readHandshakeClientInfo()?.name ?? this.sessionContext?.clientName;
+      return clientName ? { clientName } : {};
     }
     return {
       runId,
@@ -8529,7 +8530,7 @@ export class OrgXMcp extends McpAgent<
         if (tool.backendRequest) return this.withOrgx(async () => {
           const request = tool.backendRequest!(effective);
           const onboarding = tool.id === 'orgx_get_workspace_context' && args.projection === 'onboarding';
-          if (onboarding && ['initiative_id', 'bars', 'settings', 'responsibility_id', 'since'].some(key => args[key] !== undefined)) {
+          if (onboarding && ['initiative_id', 'bars', 'settings', 'responsibility_id', 'since', 'file'].some(key => args[key] !== undefined)) {
             return this.toolError('For onboarding, supply only workspace_id if needed. Omit projection for detailed context.', { code: 'invalid_input', status: 400 });
           }
           const raw = await this.requestPublicOperation(request.path, {

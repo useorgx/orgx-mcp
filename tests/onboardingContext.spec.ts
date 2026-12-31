@@ -51,6 +51,17 @@ describe('first workspace read', () => {
     expect(projectOnboardingContext(raw).data).not.toHaveProperty('memory');
   });
 
+  it('shows who else works here and the latest handover, and stays silent for one person', () => {
+    const files = Array.from({ length: 40 }, (_, i) => ({ name: `File ${i}`, version: 1 }));
+    const shared = { people: [{ name: 'Sam' }], handover: { name: 'Where we are', content: 'Next: calls.' }, recent: Array.from({ length: 30 }, (_, i) => ({ what: `did ${i}` })), files, private: 'private' };
+    const output = projectOnboardingContext({ ...raw, data: { ...raw.data, shared } });
+    expect(output.data.shared).toMatchObject({ people: shared.people, handover: shared.handover, files_total: 40 });
+    expect(output.data.shared?.recent).toHaveLength(10);
+    expect(JSON.stringify(output)).not.toContain('private');
+    expect(WORKFLOW_OUTPUT_SCHEMAS.orgx_get_workspace_context.parse(output)).toEqual(JSON.parse(JSON.stringify(output)));
+    expect(projectOnboardingContext(raw).data).not.toHaveProperty('shared');
+  });
+
   it('keeps unknown inventory distinct from zero systems and refuses missing identity', () => {
     const project = (capability_report: unknown) => projectOnboardingContext({ ...raw, data: { ...raw.data, capability_report } });
     expect(project(null).data.capability_report).toBeNull();
