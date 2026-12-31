@@ -93,6 +93,7 @@ import {
   resolveSessionUserEmail,
   resolveSessionUserId,
 } from './sessionIdentity';
+import { readPanelWorkspaceChoice, savePanelWorkspaceChoice } from './panelWorkspaceChoice';
 import { formatInitiativeMarkdown, type OrgXInitiative } from './formatters';
 import { formatForLLM } from './responseSummarizer';
 import {
@@ -3567,6 +3568,9 @@ export class OrgXMcp extends McpAgent<
               name: this.sessionContext.workspaceName ?? null,
             }
           : null,
+      chosenWorkspace: () => this.isDirectoryReviewProfile()
+        ? Promise.resolve(null)
+        : readPanelWorkspaceChoice(this.env.OAUTH_STATE, userId()),
       sessionInitiative: () => this.sessionContext?.initiativeId ?? null,
       fetchInitiativeBrief: (initiativeId) =>
         fetchContextPack(
@@ -8733,7 +8737,15 @@ export class OrgXMcp extends McpAgent<
       }, async (args: Record<string, unknown>) => {
         const blocked = auth(tool.id, tool.securitySchemes);
         if (blocked) return blocked;
-        if (tool.id === 'orgx_widget_select_workspace') return this.executeContractTool('orgx_bootstrap', { workspace_id: args.workspace_id }, tool.securitySchemes, allowedTools);
+        if (tool.id === 'orgx_widget_select_workspace') {
+          const result = await this.executeContractTool('orgx_bootstrap', { workspace_id: args.workspace_id }, tool.securitySchemes, allowedTools);
+          // A name means the workspace was read as this person, so they may open it.
+          const { workspaceId, workspaceName } = this.sessionContext;
+          if (!result.isError && workspaceId && workspaceId === args.workspace_id && workspaceName && !this.isDirectoryReviewProfile()) {
+            await savePanelWorkspaceChoice(this.env.OAUTH_STATE, this.resolveUserId(), { id: workspaceId, name: workspaceName });
+          }
+          return result;
+        }
         return this.withOrgx(async () => {
           const { _context, artifact_id, ...input } = args;
           const verb = tool.id === 'orgx_widget_approve_artifact' ? 'approve' : 'request-changes';
@@ -14065,6 +14077,10 @@ export class OrgXMcp extends McpAgent<
                 workspaceName: workspace.name,
               };
               await this.saveSessionContext();
+              // Asked for in words, it moves the panel too: the last choice wins wherever it was made.
+              if (!this.isDirectoryReviewProfile()) {
+                await savePanelWorkspaceChoice(this.env.OAUTH_STATE, resolvedUserId, { id: workspace.id, name: workspace.name });
+              }
 
               const liveUrl = buildLiveUrl(undefined, undefined, { workspace: workspace.id });
 

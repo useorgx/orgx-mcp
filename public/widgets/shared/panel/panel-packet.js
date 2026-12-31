@@ -155,10 +155,15 @@
   }
 
   /** The bar under a selection of plain approvals. Nothing is sent from here without the undo window. */
+  var BACK_NOTES = [['Not needed', 'Not needed right now.'], ['Too risky', 'Too risky. Suggest a safer way.'], ['Explain why', 'Explain why this is needed first.']];
   function bulkBarHtml(n, opts) {
     opts = opts || {};
+    if (!n) return '<div class="bulk is-empty" role="status"><span class="bulk-n">Tap each decision you want to answer together.</span></div>';
     if (opts.note) {
-      return '<div class="bulk is-note" role="region" aria-label="Send back ' + n + '"><label for="bulk-note" class="bulk-l">What should change? Goes to each of the ' + n + '.</label>' +
+      return '<div class="bulk is-note" role="region" aria-label="Send back ' + n + '"><label for="bulk-note" class="bulk-l">What should change? Goes to ' + (n === 1 ? 'this one' : 'each of the ' + n) + '.</label>' +
+        '<div class="bulk-picks" role="group" aria-label="Quick notes">' + BACK_NOTES.map(function pick(t) {
+          return '<button type="button" class="bulk-pick" data-action="bulk-note-pick" data-value="' + esc(t[1]) + '" aria-pressed="' + (String(opts.text || '').trim() === t[1]) + '">' + esc(t[0]) + '</button>';
+        }).join('') + '</div>' +
         '<textarea id="bulk-note" data-action="bulk-note" maxlength="2000" placeholder="Tell the agents what to fix or do instead.">' + esc(opts.text || '') + '</textarea>' +
         '<div class="bulk-row"><button type="button" class="pn-btn ghost" data-action="bulk-note-cancel">Cancel</button>' +
         '<button type="button" class="pn-btn" data-action="bulk-reject"' + (String(opts.text || '').trim() ? '' : ' disabled') + '>Send ' + n + ' back</button></div></div>';
@@ -181,8 +186,24 @@
       '<span class="pn-toast-m" aria-hidden="true" style="--pn-undo:' + left + 'ms;--pn-undo-start:' + Math.min(1, left / (pending.window || 5000)).toFixed(3) + '"></span></div>';
   }
 
+  /** A batch in one sentence: while it goes out, then how it ended. */
+  function runText(run) {
+    var done = run.ok + run.failed.length;
+    if (!run.finished) return (run.action === 'approve' ? 'Approving ' : 'Sending back ') + Math.min(run.total, done + 1) + ' of ' + run.total + '…';
+    var did = run.action === 'approve' ? run.ok + ' approved.' : run.ok + ' sent back.';
+    if (!run.failed.length) return did;
+    var n = run.failed.length;
+    return (run.ok ? did + ' ' : '') + n + (n === 1 ? ' wasn’t' : ' weren’t') + ' saved and ' + (n === 1 ? 'is' : 'are') + ' still in your queue.';
+  }
+  function runHtml(run) {
+    return '<div class="pn-toast is-run" role="status" aria-live="polite"><span class="pn-toast-t">' + runText(run) + '</span>' +
+      (run.finished ? (run.failed.length ? '<button type="button" class="pn-toast-b" data-action="bulk-retry">Show ' + (run.failed.length === 1 ? 'it' : 'them') + '</button>' : '') +
+        '<button type="button" class="pn-toast-x" data-action="bulk-dismiss" aria-label="Dismiss"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>'
+        : '<span class="pn-toast-m" aria-hidden="true" style="animation:none;transform:scaleX(' + ((run.ok + run.failed.length) / run.total).toFixed(3) + ')"></span>') + '</div>';
+  }
+
   global.OrgXPanelPacket = {
     levelsOf: levelsOf, crumbsHtml: crumbsHtml, outsHtml: outsHtml, hasOuts: hasOuts,
-    evidenceRawHtml: evidenceRawHtml, hasRaw: hasRaw, bulkBarHtml: bulkBarHtml, toastHtml: toastHtml,
+    evidenceRawHtml: evidenceRawHtml, hasRaw: hasRaw, bulkBarHtml: bulkBarHtml, toastHtml: toastHtml, runHtml: runHtml, runText: runText,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

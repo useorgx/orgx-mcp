@@ -215,3 +215,18 @@ phone rules now live in one block at the end of `panel.css`.
 - **Fields are 16px**, so iOS does not zoom when one is focused.
 - The header keeps the workspace name and +. Refresh and "How OrgX works" are
   in the name's menu.
+
+### Workspace switching, tool marks and batches
+
+- **The picked workspace is kept per person**, in the `OAuthState` object
+  (`src/panelWorkspaceChoice.ts`). It used to live only in the MCP session, and
+  ChatGPT may run the next press on another one. The panel's reads use the
+  choice first, then the session, then the inferred workspace. It never decides
+  where an agent's tool call writes. `workspace action=set` updates it too.
+- **A switch is confirmed before it is believed.** The panel shows only the
+  workspace being opened, reads up to three times, then says it did not open.
+- **Tools wear their own mark** (Codex, ChatGPT, Claude, Cursor), from the same
+  set the home page uses. Copilot keeps its letters: the set has none.
+- **A batch goes out four at a time**, refreshes once, and ends in one sentence
+  with a way back to the ones that were not saved. Decisions that ask the same
+  thing can be picked together.

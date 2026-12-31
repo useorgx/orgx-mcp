@@ -718,6 +718,15 @@
 .ws-item-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ws-item-s { flex: none; font-size: 12.5px; color: var(--ox-text-muted); }
 .ws-item[aria-current="true"] .ws-item-s { color: var(--ox-teal, #00c9a7); }
+.ws-item-s svg { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; }
+.ws-item-i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--ox-border-strong); color: var(--ox-text-muted); font: 650 13px/1 var(--ox-font); }
+.ws-item-i::before { content: attr(data-i); }
+.ws-item[aria-current="true"] .ws-item-i { background: var(--ox-text); color: var(--ox-bg); box-shadow: none; }
+.ws-item .ws-item-n { flex: 1 1 auto; }
+.ws-note.is-error { color: var(--ox-text); font-weight: 600; }
+.ws-going { padding: 20px var(--pn-gutter, 16px); }
+.ws-going-t { margin: 0 0 16px; font-size: 15px; font-weight: 600; color: var(--ox-text); }
+.ws-going-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .ws-note { margin: 6px 10px; font-size: 12.5px; line-height: 1.4; color: var(--ox-text-muted); }
 
 
@@ -1903,6 +1912,9 @@ html[data-platform="mobile"] .gl-init-t { min-height: 44px; margin: -8px 0; }
 
 /* A connected client is a tool: a square tile with its code, never a portrait. */
 .cl-av { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--ox-border-strong); background: var(--ox-surface-subtle, rgba(127, 127, 127, 0.06)); color: var(--ox-text-2, var(--ox-text)); font: 650 11px/1 var(--ox-mono, ui-monospace, SFMono-Regular, Menlo, monospace); letter-spacing: -0.02em; }
+.cl-av svg { display: block; width: 64%; height: 64%; }
+.cl-av[data-mark="codex"] { box-shadow: none; background: none; }
+.cl-av[data-mark="codex"] svg { width: 100%; height: 100%; border-radius: inherit; }
 .cl-av[data-size="inline"], .md-av .cl-av, .oc-m .cl-av { width: 22px; height: 22px; border-radius: 6px; font-size: 9.5px; }
 
 /* Outputs: a title may take two lines before it is cut; the stage is one word with one mark. */
@@ -2205,3 +2217,28 @@ html[data-platform="mobile"] .pn-empty-p { font-size: 15px; line-height: 1.5; }
 @media (max-width: 374px) {
   html[data-platform="mobile"] .pn-tab { font-size: 13px; padding: 0 2px; }
 }
+
+/* Choosing several */
+.bulk-g { list-style: none; }
+.bulk-gh { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.bulk-gt { margin: 0; min-width: 0; font-size: 13px; font-weight: 650; color: var(--ox-text); }
+.bulk-gb { flex: none; min-height: 36px; }
+.bulk-gl { list-style: none; margin: 0; padding: 0; }
+.row.is-check .row-sub { display: block; }
+.row.is-check.is-in .row-title { white-space: normal; }
+.bulk-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.bulk-pick { appearance: none; min-height: 36px; padding: 6px 12px; border: 1px solid var(--ox-border-strong); border-radius: 18px; background: none; color: var(--ox-text); font: 500 13px/1.25 var(--ox-font); text-align: left; cursor: pointer; }
+.bulk-pick[aria-pressed="true"] { background: var(--ox-text); color: var(--ox-bg); }
+.pn-toast-x { appearance: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -4px -6px -4px 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.bulk-pick:focus-visible, .pn-toast-x:focus-visible { outline: 2px solid var(--ox-primary); outline-offset: 2px; }
+html[data-platform="mobile"] .pn-jump.is-pick { margin: 0 auto 0 4px; padding: 0 8px; text-decoration: underline; text-underline-offset: 3px; }
+html[data-platform="mobile"] .bulk-gt { font-size: 15px; }
+html[data-platform="mobile"] .bulk-gb { min-height: 44px; font-size: 15px; }
+html[data-platform="mobile"] .bulk-pick { min-height: 44px; font-size: 15px; border-radius: 22px; }
+html[data-platform="mobile"] .bulk.is-note textarea { min-height: 76px; }
+html[data-platform="mobile"] .pn-toast-b { flex: none; white-space: nowrap; }
+html[data-platform="mobile"] .ws-going-acts .pn-btn { flex: 1 1 100%; min-height: 50px; justify-content: center; font-size: 16px; border-radius: 14px; }
+html[data-platform="mobile"] .row.is-check.is-in .row-title, html[data-platform="mobile"] .row.is-check.is-in .row-sub { font-size: 16px; line-height: 1.35; font-weight: 600; color: var(--ox-text); }
+/* The message sits over the content, never over the two answers under it. */
+html[data-platform="mobile"] body:has(.pn-dock) .pn-toast { bottom: calc(92px + var(--pn-under)); }
+.row.is-check .row-chk > .cl-av { visibility: hidden; }
