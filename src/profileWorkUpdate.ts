@@ -135,6 +135,8 @@ const savedRules = z.object({
   still_blocking: z.array(z.object({ statement: z.string(), manage_path: managePath })).optional().catch(undefined),
 });
 const orList = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).join(', ')} or ${items.at(-1)}` : items.join('');
+/** For a page the person has to press on. ChatGPT can turn an address into a button of its own, and those have opened nothing. */
+const WRITTEN_LINK = 'Write this out as a link in your answer, not as a button';
 /** Names what the answer covers, which can be less than what was asked for. Links come last: a chat app can take a full stop into one. */
 function blockMessage({ status, stops, approve_path, manage_path }: z.infer<typeof savedBlock>, webUrl?: string | null): string {
   const named = [
@@ -143,7 +145,7 @@ function blockMessage({ status, stops, approve_path, manage_path }: z.infer<type
   ].filter(Boolean).join(', and ') + (stops.files?.length && stops.commands?.length ? ',' : '');
   switch (status) {
     case 'needs_you':
-      return `It can also stop ${named} in the person's connected coding tools, but nothing is stopped until they approve it. Give them this link to approve it, on a phone or a computer: ${buildAppUrl(approve_path ?? buildEntityLink('decision', '').path, webUrl)}`;
+      return `It can also stop ${named} in the person's connected coding tools, but nothing is stopped until they approve it. ${WRITTEN_LINK}, so they can approve it on a phone or a computer: ${buildAppUrl(approve_path ?? buildEntityLink('decision', '').path, webUrl)}`;
     case 'on':
       return `It already stops ${named} in the person's connected coding tools, and nothing more.${manage_path ? ` Only they can change that, at this link: ${buildAppUrl(manage_path, webUrl)}` : ''}`;
     case 'off':
@@ -160,7 +162,7 @@ function rulesMessage(rules: z.infer<typeof savedRules>, webUrl?: string | null)
     }),
     rules.removed.length ? `${rules.removed.length} rule(s) dropped.` : '',
     rules.not_found.length ? `${rules.not_found.length} rule(s) to drop were not found.` : '',
-    ...(rules.still_blocking ?? []).map((rule) => `The rule "${rule.statement}" still blocks in the person's connected coding tools. Only they can turn it off, at this link: ${buildAppUrl(rule.manage_path, webUrl)}`),
+    ...(rules.still_blocking ?? []).map((rule) => `The rule "${rule.statement}" still blocks in the person's connected coding tools. Only they can turn it off. ${WRITTEN_LINK}: ${buildAppUrl(rule.manage_path, webUrl)}`),
   ].filter(Boolean).join(' ');
 }
 /**
