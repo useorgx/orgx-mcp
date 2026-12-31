@@ -2757,6 +2757,10 @@ export class OrgXMcp extends McpAgent<
         mutating: isMutatingOperation(toolId),
       });
       const typed = isRemedyCode(diagnostic.code);
+      // The message already carries the ruling. This is an answer, not a fault.
+      if (error instanceof OrgXApiError && error.backendCode === 'decision_already_resolved') {
+        return this.toolError(message, { code: 'decision_already_resolved', status: error.statusCode, details: { retryable: false } });
+      }
       if (error instanceof OrgXApiError) {
         return this.toolError(message, {
           code: typed

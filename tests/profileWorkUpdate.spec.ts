@@ -167,6 +167,8 @@ describe('quality bar drafts and workspace profile through update work', () => {
     const broken = rulesInput({ statement: rule.statement, stops: 'pricing.json' });
     expect(refusal({ ...broken, fields: { description: 'Made-up lamps.', ...broken.fields } })).toBe('Invalid input: expected object, received string (rules[0].stops) at fields');
     expect(refusal({ type: 'task', id: ID, fields: { description: 'Paint it.', priority: 'soon' } })).toMatch(/^Invalid option: expected one of "low".* \(priority\) at fields$/);
+    expect(refusal({ type: 'task', id: ID, fields: { metadata: { owner: 'Dana', stage: 2 } } }))
+      .toBe('Unrecognized keys: "owner", "stage". metadata takes only notes, tags and, on a task, acceptance_criteria. Anything else belongs in description or notes at fields.metadata');
     // Nothing says which kind was meant.
     for (const fields of [{}, { colour: 'red' }]) expect(refusal({ type: 'task', id: ID, fields })).toBe('Invalid input at fields');
   });

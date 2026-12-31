@@ -199,16 +199,24 @@ function retryHeaders(args: Record<string, unknown>): Record<string, string> | u
   return typeof args.idempotency_key === 'string' ? { 'Idempotency-Key': args.idempotency_key } : undefined;
 }
 
-const contentMetadataSchema = z.object({
+/** A refused key should come with the ones that work, so the next call is right. */
+const metadataKeys = (accepted: string) => ({
+  error: (issue: { code?: string; keys?: unknown }) => issue.code === 'unrecognized_keys'
+    ? `Unrecognized key${(issue.keys as string[]).length > 1 ? 's' : ''}: ${(issue.keys as string[]).map((key) => `"${key}"`).join(', ')}. metadata takes only ${accepted}. Anything else belongs in description or notes`
+    : undefined,
+});
+const contentMetadataFields = {
   notes: z.string().max(8000).optional(),
   tags: z.array(z.string().min(1).max(100)).max(50).optional(),
-}).strict();
+};
+const contentMetadataSchema = z.strictObject(contentMetadataFields, metadataKeys('notes and tags'));
 
 /** The task's finish line. The app holds each run and its checks to this list. */
-const updateMetadataSchema = contentMetadataSchema.extend({
+const updateMetadataSchema = z.strictObject({
+  ...contentMetadataFields,
   acceptance_criteria: z.array(z.string().trim().min(8).max(240)).min(1).max(8).optional()
     .describe('type task only. What finished work must show, as the person confirmed it. Replaces the whole list; refused once the owner has signed it.'),
-});
+}, metadataKeys('notes, tags and, on a task, acceptance_criteria'));
 
 export const WORK_CONTENT_PATCH_SCHEMA = z.object({
   title: z.string().min(1).max(240).optional(),
