@@ -33,7 +33,8 @@
 
   /** The type's own word, from the artifact type OrgX recorded. */
   function typeLabel(o) {
-    var t = String(o.type || '').replace(/[_-]+/g, ' ').trim();
+    // "eng.document" is how OrgX files it; "Document" is what it is.
+    var t = String(o.type || '').replace(/^.*\.(?=[^.]+$)/, '').replace(/[_-]+/g, ' ').trim();
     return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'Output';
   }
 
@@ -94,6 +95,15 @@
     if (chain[1].s === 'wait') return 'To review';
     if (chain[1].s === 'back') return 'Sent back';
     return chain[at].name;
+  }
+  /** On a phone: how far it got, in one line. What nobody recorded is said once, not four times. */
+  function statusLine(chain) {
+    var got = chain.slice(1).filter(function on(c) { return c.s !== 'off'; });
+    var line = got.length
+      ? got.map(function say(c) { return c.s === 'wait' ? 'Waiting on your review' : c.s === 'back' ? 'Sent back' : c.name + (/^Not/.test(c.line) ? '' : ': ' + c.line.replace(/^B/, 'b')); }).join(' · ')
+      : chain[1].line === 'Not reviewed' ? 'Made. Nobody has reviewed it yet.' : 'Made. Nothing else is recorded yet.';
+    var kind = chain[1].s === 'wait' || chain[1].s === 'back' ? chain[1].s : got.length ? 'on' : 'made';
+    return '<p class="oc-status" data-k="' + kind + '"><i class="oc-stage-i" aria-hidden="true"></i>' + esc(line) + '</p>';
   }
   function dotsHtml(o) {
     var chain = chainOf(o);
@@ -183,6 +193,7 @@
       (o.made_by ? '<span class="md-av">' + avatar(o.made_by) + '</span><span>' + esc(maker(o.made_by)) + '</span>' : '') + (o.made_at ? '<span>· ' + esc(ago(o.made_at)) + '</span>' : '') + '</p>' +
       '<h3 class="md-title">' + esc(o.title) + '</h3>' + crumbs +
       frontDoor +
+      statusLine(chain) +
       '<ol class="oc-chain" aria-label="What happened">' + chain.map(function step(c) {
         return '<li data-s="' + c.s + '"><span class="oc-cd" aria-hidden="true"></span><span class="oc-cn">' + c.name + '</span><span class="oc-cl">' + esc(c.line) + '</span></li>';
       }).join('') + '</ol>' +

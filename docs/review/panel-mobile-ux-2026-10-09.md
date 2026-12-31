@@ -194,3 +194,24 @@ Every capture: no horizontal overflow, no page errors, both themes.
   breakpoints and was not changed.
 - The older Decisions and Artifact Review widgets still say "ChatGPT" in a few
   places and do not use the host module yet.
+
+## Second pass, 2026-12-31
+
+Four captures from ChatGPT on an iPhone showed what the first pass missed. The
+phone rules now live in one block at the end of `panel.css`.
+
+- **The composer is taller than the floor.** Its top edge is 129pt above the
+  bottom of the view (the app's own tab bar sits under it), and a host that
+  reports only a top inset used to turn the floor off. The floor is 140 and the
+  larger of it and the reported bottom wins.
+- **The answer is two full-size buttons** (`.pn-dock`), sticky above the
+  composer. They replace the kit footer on a phone, and the floating clone of
+  that footer is gone.
+- **Choosing several is its own screen.** "Select none" clears and stays;
+  Cancel leaves.
+- **Rows** give the title the full width, with one line under it. State is a
+  mark and a word; no state is told by colour alone.
+- **An opened piece is the page**: list filters and the card's frame step aside.
+- **Fields are 16px**, so iOS does not zoom when one is focused.
+- The header keeps the workspace name and +. Refresh and "How OrgX works" are
+  in the name's menu.

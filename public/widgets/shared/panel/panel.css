@@ -1440,21 +1440,6 @@ html[data-touch="true"] .cm-prompt:hover, html[data-touch="true"] .st-idea:hover
 @container pn (max-width: 560px) {
   .pn-asks, .cm-rail, .st-try { -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 36px), transparent); }
 }
-/* Decide without scrolling: on a phone a live clone of the open packet's
-   footer floats at the bottom of the view, above the host's composer, while
-   the real footer is below the view (panel-app.js floatFooter). The host
-   lives on <body>: the panel is a size container, so nothing fixed inside it
-   can reach the viewport. */
-.pn-float {
-  position: fixed; left: 0; right: 0; z-index: 2147482000;
-  bottom: max(var(--pn-float-bottom, 0px), env(safe-area-inset-bottom, 0px));
-  padding: 0 calc(var(--pn-gutter, 16px) + var(--pn-inset-right, 0px)) 0 calc(var(--pn-gutter, 16px) + var(--pn-inset-left, 0px));
-  background: var(--ox-bg); color: var(--ox-text); font-family: var(--ox-font);
-  box-shadow: 0 -14px 28px -14px rgba(0, 0, 0, 0.65);
-}
-.pn-float ox-footer { margin: 0; }
-@media (prefers-reduced-motion: no-preference) { .pn-float { animation: vt-rise 220ms var(--pn-ease); } }
-
 /* The who-takes-it menu on a phone: a sheet that rises above the host's
    composer (the floor the footer uses), with the page dimmed behind it.
    panel-app.js moves the menu itself in here, so it keeps its buttons. */
@@ -2023,3 +2008,200 @@ html[data-platform="mobile"] .gl-init-t { min-height: 44px; margin: -8px 0; }
 /* A task title reads in full before it is cut: two lines, not an ellipsis at three words. */
 .wk-t { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.35; }
 .steer-hint + .md-acts, .steer-ok + .md-acts { margin-top: 12px; }
+
+/* ══ The phone ═══════════════════════════════════════════════════════════════
+   One thumb, one column, and a host that draws its composer over the bottom.
+   Everything here is scoped to a phone; a sidebar or a desktop never sees it.
+   Row: a title on its own line, one quiet line under it. Buttons: full size,
+   side by side, above the composer. State: a shape and a word, never a colour
+   alone. Type in a field is 16px, or iOS zooms the whole page on focus. */
+.pn-dock, .pn-jump, .pn-tab-b, .wk-line, .oc-status, .ws-more { display: none; }
+html[data-platform="mobile"] { --pn-under: max(var(--pn-safe-bottom), env(safe-area-inset-bottom, 0px)); --pn-over: calc(max(var(--pn-safe-top), env(safe-area-inset-top, 0px)) + 112px);
+  scroll-padding-top: var(--pn-over); scroll-padding-bottom: calc(var(--pn-under) + 24px); -webkit-text-size-adjust: 100%; }
+html[data-platform="mobile"] .panel { --pn-gutter: 16px; padding-bottom: calc(24px + var(--pn-under)); }
+/* What scrolls under the host's composer fades out instead of showing through it. */
+html[data-platform="mobile"][data-display-mode="fullscreen"] body::after { content: ""; position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; height: calc(var(--pn-under) + 12px); pointer-events: none; background: linear-gradient(180deg, transparent, var(--ox-bg) 28px); }
+html[data-platform="mobile"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), html[data-platform="mobile"] textarea, html[data-platform="mobile"] select { font-size: 16px !important; }
+html[data-platform="mobile"] button, html[data-platform="mobile"] a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+/* Header: whose work this is, and one way to start more. */
+html[data-platform="mobile"] .panel .top.has-tabs { padding-top: 0; }
+html[data-platform="mobile"] .top.has-tabs .top-id { flex: 1 1 0; }
+html[data-platform="mobile"] .top.has-tabs .sync, html[data-platform="mobile"] .top.has-tabs .pn-refresh, html[data-platform="mobile"] .top.has-tabs .pn-help { display: none; }
+html[data-platform="mobile"] .ws-btn { min-height: 44px; padding: 0 8px; margin: 0; gap: 6px; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; color: var(--ox-text); }
+html[data-platform="mobile"] .ws-btn::after { inset: 0; }
+html[data-platform="mobile"] .pn-plus { width: 44px; min-width: 44px; height: 44px; padding: 0; margin-right: -6px; }
+html[data-platform="mobile"] .pn-plus .pn-ic { box-sizing: content-box; width: 16px; height: 16px; padding: 8px; border-radius: 50%; background: var(--ox-hover, rgba(127,127,127,.14)); color: var(--ox-text); }
+html[data-platform="mobile"] .ws-menu { position: absolute; top: calc(max(var(--pn-safe-top), env(safe-area-inset-top, 0px)) + 48px); left: 8px; right: 8px; width: auto; max-height: calc(100dvh - var(--pn-under) - var(--pn-safe-top) - 64px); }
+html[data-platform="mobile"] .ws-item, html[data-platform="mobile"] .ws-act { min-height: 48px; font-size: 16px; }
+html[data-platform="mobile"] .ws-act { appearance: none; display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--ox-text); font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+html[data-platform="mobile"] .ws-item-n { white-space: normal; }
+html[data-platform="mobile"] .ws-more { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--ox-border); }
+
+/* Tabs: five words that never move. Only what waits on the person carries a number. */
+html[data-platform="mobile"] .pn-tab { min-height: 46px; padding: 0 4px; font-size: 14px; font-weight: 550; letter-spacing: -0.01em; }
+html[data-platform="mobile"] .pn-tab[aria-selected="true"] { font-weight: 650; }
+html[data-platform="mobile"] .pn-tab:not(#pn-tab-needs) .pn-tab-n, html[data-platform="mobile"] .pn-tab-n[data-tone=""] { display: none; }
+html[data-platform="mobile"] .pn-tab-n[data-tone] { background: var(--ox-text); color: var(--ox-bg); padding: 3px 6px; }
+html[data-platform="mobile"] .pn-tab-b { display: inline-flex; flex: none; color: var(--ox-text); }
+
+/* Needs you: where you are in the queue, then the question. */
+html[data-platform="mobile"] .pn-att { justify-content: space-between; min-height: 44px; margin-top: 4px; }
+html[data-platform="mobile"] .pn-att:has(.pn-step) ox-attention-line { display: none; }
+html[data-platform="mobile"] .pn-att:not(:has(.pn-step)):has(+ .pn-detail > .packet) { display: none; }
+html[data-platform="mobile"] .pn-jump { appearance: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px 0 0; border: 0; background: none; color: var(--ox-text-2, var(--ox-text-muted)); font: 600 14px/1 var(--ox-font); cursor: pointer; }
+html[data-platform="mobile"] .pn-step-n { font-size: 14px; min-width: 7ch; text-align: center; }
+html[data-platform="mobile"] .pn-detail { padding-top: 4px; }
+html[data-platform="mobile"] .packet { font-size: 16px; }
+html[data-platform="mobile"] .meta { font-size: 13.5px; }
+html[data-platform="mobile"] .meta .urgency, html[data-platform="mobile"] .meta .blocked-tag { color: var(--ox-text); }
+html[data-platform="mobile"] .pn-split { align-content: start; }
+html[data-platform="mobile"] .meta .ox-open { width: 44px; height: 44px; min-width: 44px; margin-right: -10px; padding: 0; justify-content: center; font-size: 0; gap: 0; color: var(--ox-text-muted); }
+html[data-platform="mobile"] .meta .ox-open svg, html[data-platform="mobile"] .meta .ox-open::after { color: var(--ox-text-muted); }
+html[data-platform="mobile"] .q { font-size: 21px; line-height: 1.25; letter-spacing: -0.015em; margin-bottom: 12px; text-wrap: pretty; }
+html[data-platform="mobile"] .q-body, html[data-platform="mobile"] .q-list, html[data-platform="mobile"] .fact dd, html[data-platform="mobile"] .outs li { font-size: 16px; line-height: 1.5; }
+html[data-platform="mobile"] .q-body { margin-bottom: 16px; }
+html[data-platform="mobile"] .q-body code, html[data-platform="mobile"] .fact code { line-height: 1.5; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+html[data-platform="mobile"] .q-cmd span, html[data-platform="mobile"] .fact dt, html[data-platform="mobile"] .outs-k { font-size: 13px; }
+html[data-platform="mobile"] .q-cmd pre { font-size: 14px; padding: 12px; }
+html[data-platform="mobile"] .facts { gap: 14px; }
+html[data-platform="mobile"] .evidence { margin-top: 18px; }
+html[data-platform="mobile"] .ev-item { font-size: 15px; }
+html[data-platform="mobile"] .why-t { min-height: 48px; font-size: 15px; }
+html[data-platform="mobile"] .why-l > div { grid-template-columns: minmax(0, 1fr); gap: 2px; font-size: 15px; }
+html[data-platform="mobile"] .opt { font-size: 16px; min-height: 52px; }
+html[data-platform="mobile"] .share-hint { display: none; }
+
+/* The answer: two full buttons, pinned above the composer until the packet has scrolled by. */
+html[data-platform="mobile"] .actions:has(> .pn-dock) > ox-footer { display: none; }
+html[data-platform="mobile"] .pn-dock { position: sticky; z-index: 5; bottom: var(--pn-under); display: flex; flex-wrap: wrap; gap: 10px; margin: 18px calc(-1 * var(--pn-gutter)) 16px; padding: 12px var(--pn-gutter) 8px; background: var(--ox-bg); border-top: 1px solid var(--ox-border); }
+html[data-platform="mobile"] .pn-dock-h { flex: 1 1 100%; margin: 0; font-size: 14px; color: var(--ox-text-2, var(--ox-text-muted)); }
+html[data-platform="mobile"] .pn-dock-h:empty { display: none; }
+html[data-platform="mobile"] .pn-dock-b { appearance: none; flex: 1 1 0; min-width: 0; min-height: 50px; padding: 8px 12px; border: 1px solid var(--ox-border-strong); border-radius: 14px; background: transparent; color: var(--ox-text); font: 650 16px/1.2 var(--ox-font); overflow-wrap: anywhere; cursor: pointer; }
+html[data-platform="mobile"] .pn-dock-b.is-primary { flex-grow: 1.35; background: var(--ox-action); color: var(--ox-action-fg); border-color: transparent; }
+html[data-platform="mobile"] .pn-dock-b[hidden] { display: none; }
+html[data-platform="mobile"] .pn-dock-b[disabled] { background: var(--ox-hover, rgba(127,127,127,.14)); color: var(--ox-text-muted); cursor: default; }
+html[data-platform="mobile"] .pn-dock-b:active:not([disabled]) { transform: scale(0.98); }
+html[data-platform="mobile"] .pn-detail .actions > ox-footer { bottom: var(--pn-under); }
+html[data-platform="mobile"] .pn-detail .actions > .primary-btn { bottom: calc(8px + var(--pn-under)); min-height: 50px; font-size: 16px; border-radius: 14px; }
+html[data-platform="mobile"] .composer label { font-size: 15px; }
+html[data-platform="mobile"] .composer textarea { min-height: 112px; padding: 12px; border-radius: 14px; }
+html[data-platform="mobile"] .composer .bar-add textarea.bar-text { min-height: 72px; }
+html[data-platform="mobile"] .composer-row > .secondary-btn { flex: 1 1 0; min-height: 50px; font-size: 16px; border-radius: 14px; justify-content: center; }
+html[data-platform="mobile"] .composer-row > .secondary-btn[data-action="submit-sendback"] { flex-grow: 1.35; background: var(--ox-text); color: var(--ox-bg); border-color: transparent; }
+
+html[data-platform="mobile"] .pn-dock::after, html[data-platform="mobile"] .bulk::after, html[data-platform="mobile"] .oc-act::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 16px; background: var(--ox-bg); pointer-events: none; }
+/* Nothing to press yet but a way back: the options come first, so the bar waits under them. */
+html[data-platform="mobile"] .pn-dock:has(> .is-primary[hidden]) { position: static; }
+html[data-platform="mobile"] .pn-dock:has(> .is-primary[hidden])::after { display: none; }
+html[data-platform="mobile"] .pn-dock:has(> .is-primary[hidden]) > .pn-dock-h { display: none; }
+
+/* The queue: a title gets the whole width, its buttons their own line. */
+html[data-platform="mobile"] .queue-head { min-height: 48px; margin-top: 20px; font-size: 15px; font-weight: 650; color: var(--ox-text); }
+html[data-platform="mobile"] .queue-sel { min-height: 44px; font-size: 15px; }
+html[data-platform="mobile"] .queue-sel.is-done { margin-left: 14px; }
+html[data-platform="mobile"] .pn-list:has(.bulk.is-note) .queue-sel { display: none; }
+html[data-platform="mobile"] .row-title { font-size: 16px; line-height: 1.35; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+html[data-platform="mobile"] .row-meta { font-size: 13.5px; }
+html[data-platform="mobile"] .row-acts .mini { min-height: 44px; font-size: 14.5px; }
+/* Beside its two buttons a row says how pressing and how old; where it belongs is on the decision itself. */
+html[data-platform="mobile"] .row:not(.is-check):has(.row-acts .mini) .row-meta .row-init { display: none; }
+html[data-platform="mobile"] .queue-more { font-size: 15px; min-height: 48px; }
+
+/* Choosing several is its own screen: the open decision steps aside, the bar stays in reach. */
+html[data-platform="mobile"] .pn-split.is-selecting .pn-detail, html[data-platform="mobile"] .pn-split.is-selecting .pn-att { display: none; }
+html[data-platform="mobile"] .pn-split.is-selecting .queue-head { margin-top: 4px; }
+html[data-platform="mobile"] .row.is-check .row-meta { padding-right: 0; min-height: 0; }
+html[data-platform="mobile"] .row.is-check .row-main { min-height: 64px; width: calc(100% + 16px); max-width: none; padding: 10px 8px; margin: 0 -8px; }
+html[data-platform="mobile"] .row-chk .chk { opacity: 1; transform: none; color: transparent; background: var(--ox-bg); box-shadow: inset 0 0 0 1.6px var(--ox-text-muted); }
+html[data-platform="mobile"] .row.is-check .row-main[aria-checked="true"] .chk { background: var(--ox-action); color: var(--ox-action-fg); box-shadow: none; }
+html[data-platform="mobile"] .bulk { position: sticky; bottom: var(--pn-under); gap: 10px; margin: 12px calc(-1 * var(--pn-gutter)) 16px; padding: 12px var(--pn-gutter) 8px; border: 0; border-top: 1px solid var(--ox-border); border-radius: 0; background: var(--ox-bg); box-shadow: none; }
+html[data-platform="mobile"] .bulk-n { flex: 1 1 100%; font-size: 15px; }
+html[data-platform="mobile"] .bulk > [data-action="bulk-clear"] { display: none; }
+html[data-platform="mobile"] .bulk .pn-btn { flex: 1 1 0; min-height: 50px; font-size: 16px; font-weight: 650; border-radius: 14px; justify-content: center; }
+html[data-platform="mobile"] .bulk .pn-btn.is-primary { flex-grow: 1.35; }
+html[data-platform="mobile"] .bulk-l { font-size: 16px; line-height: 1.35; }
+html[data-platform="mobile"] .bulk textarea { min-height: 112px; padding: 12px; border-radius: 14px; }
+html[data-platform="mobile"] .bulk-row > [data-action="bulk-reject"] { flex-grow: 1.35; background: var(--ox-text); color: var(--ox-bg); }
+html[data-platform="mobile"] .pn-toast { bottom: calc(12px + var(--pn-under)); font-size: 15px; }
+
+/* Lists: the tab already names the view, so the view opens on its rows. */
+html[data-platform="mobile"] .pn-work > .pn-view-head, html[data-platform="mobile"] .pn-outputs > .pn-view-head, html[data-platform="mobile"] .pn-goals > .pn-view-head, html[data-platform="mobile"] .pn-done .pn-view-h { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; overflow: hidden; clip: rect(0 0 0 0); }
+html[data-platform="mobile"] .pn-work-summary, html[data-platform="mobile"] .pn-goals .pn-scope { display: none; }
+html[data-platform="mobile"] .pn-tools, html[data-platform="mobile"] .pn-scope { margin: 12px 0 8px; }
+html[data-platform="mobile"] .seg { padding: 3px; border-radius: 13px; }
+html[data-platform="mobile"] .seg-b { min-height: 40px; padding: 0 12px; font-size: 14.5px; border-radius: 10px; }
+html[data-platform="mobile"] .seg-b[data-s] .seg-n { color: inherit; }
+html[data-platform="mobile"] .pn-tok { min-height: 44px; font-size: 14.5px; }
+html[data-platform="mobile"] .pn-chip { font-size: 14.5px; }
+html[data-platform="mobile"] .text-btn { min-height: 44px; font-size: 14.5px; }
+html[data-platform="mobile"] .pn-done-sum { font-size: 14px; }
+html[data-platform="mobile"] .pn-done .pn-view-head { margin-top: 12px; }
+html[data-platform="mobile"] .pn-done .dn-ctl { width: 100%; }
+html[data-platform="mobile"] .pn-done .dn-ctl .seg { display: flex; flex: 1 1 100%; }
+html[data-platform="mobile"] .pn-done .dn-ctl .seg .seg-b { flex: 1 1 0; justify-content: center; }
+html[data-platform="mobile"] .ag { padding-top: 10px; }
+html[data-platform="mobile"] .ag-h { min-height: 36px; font-size: 14px; }
+html[data-platform="mobile"] .ag-c { display: none; }
+html[data-platform="mobile"] .wk-row { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 4px; min-height: 60px; padding: 10px 8px; }
+html[data-platform="mobile"] .wk-t, html[data-platform="mobile"] .oc-t, html[data-platform="mobile"] .dn-t { font-size: 16px; line-height: 1.35; font-weight: 550; }
+html[data-platform="mobile"] .wk-row .wk-m, html[data-platform="mobile"] .wk-row .wk-s { display: none; }
+html[data-platform="mobile"] .wk-line { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13.5px; color: var(--ox-text-muted); }
+html[data-platform="mobile"] .wk-line b { font-weight: 550; }
+html[data-platform="mobile"] .wk-line[data-s="blocked"] b, html[data-platform="mobile"] .wk-line[data-s="stalled"] b, html[data-platform="mobile"] .wk-line[data-s="held"] b, html[data-platform="mobile"] .wk-line[data-s="blocked"] .wk-g, html[data-platform="mobile"] .wk-line[data-s="stalled"] .wk-g { color: var(--ox-text); font-weight: 650; }
+html[data-platform="mobile"] .wk-line[data-s="running"] .wk-g { color: var(--ox-teal); }
+html[data-platform="mobile"] .wk-line b + span::before { content: "· "; }
+html[data-platform="mobile"] .ag-more { margin-left: 8px; }
+html[data-platform="mobile"] .oc-row { padding: 10px 0; min-height: 64px; }
+html[data-platform="mobile"] .oc-m, html[data-platform="mobile"] .dn-m { font-size: 13.5px; }
+html[data-platform="mobile"] .dn-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; min-height: 60px; padding: 10px 8px; }
+html[data-platform="mobile"] .dn-row .dn-t { grid-column: 1 / -1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; grid-row: 1; }
+html[data-platform="mobile"] .dn-row .dn-m { grid-row: 2; grid-column: 1; }
+html[data-platform="mobile"] .dn-row .dn-chip { grid-row: 2; grid-column: 2; }
+
+/* An opened piece is the page: no list tools above it, no card around it. */
+html[data-platform="mobile"] .pn-work:has(.pn-md.has-sel) > .pn-tools, html[data-platform="mobile"] .pn-outputs:has(.pn-md.has-sel) > .pn-scope, html[data-platform="mobile"] .pn-outputs:has(.pn-md.has-sel) > .pn-done-sum,
+html[data-platform="mobile"] .pn-done:has(.pn-md.has-sel) > .pn-view-head, html[data-platform="mobile"] .pn-done:has(.pn-md.has-sel) > .pn-done-sum,
+html[data-platform="mobile"] .pn-work:has(.pn-md.has-sel) > .st-link, html[data-platform="mobile"] .pn-done:has(.pn-md.has-sel) > .st-link { display: none; }
+html[data-platform="mobile"] .pn-md.has-sel .pn-md-detail > .md-card { padding: 4px 0 0; border: 0; border-radius: 0; background: none; }
+html[data-platform="mobile"] .pn-md.is-push .md-close { height: 48px; margin: 0 0 4px -4px; }
+html[data-platform="mobile"] .md-close .md-back { font-size: 16px; gap: 6px; }
+html[data-platform="mobile"] .md-title { font-size: 21px; line-height: 1.25; letter-spacing: -0.015em; margin-bottom: 12px; text-wrap: pretty; }
+html[data-platform="mobile"] .md-text, html[data-platform="mobile"] .md-block, html[data-platform="mobile"] .md-who, html[data-platform="mobile"] .md-wait-t, html[data-platform="mobile"] .pv-doc, html[data-platform="mobile"] .std li, html[data-platform="mobile"] .oc-quiet, html[data-platform="mobile"] .steps li, html[data-platform="mobile"] .steer-ok { font-size: 15px; line-height: 1.5; }
+html[data-platform="mobile"] .md-block b { color: var(--ox-text); }
+html[data-platform="mobile"] .md-kicker, html[data-platform="mobile"] .oc-kind { font-size: 13.5px; }
+html[data-platform="mobile"] .oc-chain { display: none; }
+html[data-platform="mobile"] .oc-status { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; font-size: 15px; color: var(--ox-text-2, var(--ox-text-muted)); }
+html[data-platform="mobile"] .oc-status[data-k="on"] .oc-stage-i { background: var(--ox-teal); box-shadow: none; }
+html[data-platform="mobile"] .oc-status[data-k="wait"] .oc-stage-i { background: var(--ox-warning); box-shadow: none; border-radius: 1px; transform: rotate(45deg); }
+html[data-platform="mobile"] .oc-status[data-k="back"] .oc-stage-i { border-radius: 0; box-shadow: inset 0 0 0 1.6px var(--ox-text); }
+html[data-platform="mobile"] .md-acts { gap: 10px; }
+html[data-platform="mobile"] .md-acts > .pn-btn { flex: 1 1 auto; }
+html[data-platform="mobile"] .md-acts .pn-btn, html[data-platform="mobile"] .fix-row .pn-btn, html[data-platform="mobile"] .oc-act .pn-btn, html[data-platform="mobile"] .md-wait .pn-btn { min-height: 50px; font-size: 16px; border-radius: 14px; justify-content: center; text-align: center; }
+html[data-platform="mobile"] .fix-row .pn-btn, html[data-platform="mobile"] .md-wait .pn-btn { flex: 1 1 0; }
+html[data-platform="mobile"] .pn-btn.is-danger { color: var(--ox-text); }
+html[data-platform="mobile"] .oc-act { position: sticky; z-index: 5; bottom: var(--pn-under); margin: 0 calc(-1 * var(--pn-gutter)) 16px; padding: 12px var(--pn-gutter) 8px; background: var(--ox-bg); }
+html[data-platform="mobile"] .oc-act-t { font-size: 14px; }
+html[data-platform="mobile"] .steer { min-height: 54px; border-radius: 16px; }
+html[data-platform="mobile"] .steer-in { min-height: 44px; }
+
+/* Goals: the switcher is the heading; each initiative keeps its words on one line. */
+html[data-platform="mobile"] .goalswitch { margin-top: 12px; }
+html[data-platform="mobile"] .gl-init { grid-template-columns: 20px minmax(0, 1fr); padding: 12px 0; row-gap: 0; }
+html[data-platform="mobile"] .gl-init-t { font-size: 16px; }
+html[data-platform="mobile"] .gl-init-m { font-size: 13.5px; white-space: nowrap; }
+html[data-platform="mobile"] .gl-init-m .gl-bar { flex: 1 1 auto; max-width: 96px; }
+html[data-platform="mobile"] .gl-init-r { grid-column: 2; justify-content: flex-start; }
+html[data-platform="mobile"] .gl-init-r:empty { display: none; }
+html[data-platform="mobile"] .gl-init-r .pn-btn, html[data-platform="mobile"] .gl-find input { min-height: 44px; }
+html[data-platform="mobile"] .gl-init-r .pn-btn { min-width: 88px; }
+html[data-platform="mobile"] .gl-form-row .pn-btn { flex: 1 1 100%; min-height: 50px; font-size: 16px; }
+html[data-platform="mobile"] .gl-form-row input { flex-basis: 100%; min-height: 50px; border-radius: 14px; }
+html[data-platform="mobile"] .gl-of, html[data-platform="mobile"] .gl-needs, html[data-platform="mobile"] .gl-moves li, html[data-platform="mobile"] .gl-bars li { font-size: 14.5px; }
+
+html[data-platform="mobile"] .pn-pop-o { min-height: 52px; font-size: 16px; }
+html[data-platform="mobile"] .pn-empty-h { font-size: 19px; }
+html[data-platform="mobile"] .pn-empty-p { font-size: 15px; line-height: 1.5; }
+@media (max-width: 374px) {
+  html[data-platform="mobile"] .pn-tab { font-size: 13px; padding: 0 2px; }
+}

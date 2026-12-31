@@ -425,7 +425,22 @@
         return false;
       }).join('\n');
     }
+    /**
+     * Some asks quote themselves: a line cut short with "…", then the same
+     * line in full. Keep the full one. A command cut inside its backticks is
+     * closed where it was cut, so the sentence after it is not read as code.
+     */
+    function mendCut(text) {
+      var full = String(text || '');
+      var cut = /^([^\n…]{12,240})…`?\s+/.exec(full);
+      if (cut) {
+        var rest = full.slice(cut[0].length);
+        if (rest.indexOf(cut[1]) !== -1) return rest;
+      }
+      return full.replace(/`([^`\n…]{1,200}…)(?=\s|$)/g, '`$1`');
+    }
     function structureBody(text) {
+      text = mendCut(text);
       var parts = { lede: [], facts: [], commands: [], lists: [], ifApproved: '' };
       sentences(takeBlocks(text, parts)).forEach(function sort(line) {
         var bare = line.replace(/[.!]$/, '');
@@ -444,8 +459,8 @@
           if (split.tail) sort(split.tail);
           return;
         }
-        if (!parts.ifApproved && /^(?:approve|approving)\b.{0,40}\b(?:to|lets?|will|runs?)\b/i.test(line)) {
-          parts.ifApproved = line.replace(/^(?:approve|approving)\s+(?:to\s+)?/i, '').replace(/^\w/, function up(c) { return c.toUpperCase(); });
+        if (!parts.ifApproved && /^(?:approve|approving)\b(?: and\b|.{0,40}\b(?:to|lets?|will|runs?)\b)/i.test(line)) {
+          parts.ifApproved = line.replace(/^(?:approve|approving)\s+(?:to\s+|and\s+)?/i, '').replace(/^\w/, function up(c) { return c.toUpperCase(); });
           return;
         }
         if (m && label.length <= 24) { parts.facts.push({ k: label, v: m[2].replace(/^[a-z]/, function up(c) { return c.toUpperCase(); }) }); return; }
@@ -885,7 +900,11 @@
           (ui.wsError ? '<p class="ws-note" role="alert">' + esc(ui.wsError) + '</p>' : '') +
           '<p class="ws-note">' + hostFill('You can also ask {assistant} to switch your OrgX workspace.') + '</p>';
       }
-      return '<div id="pn-ws-menu" class="ws-menu" role="dialog" aria-label="Switch workspace">' + body + '</div>';
+      // On a phone the header keeps only the name and +; what sat beside them lives here, in words.
+      var more = tabsHtml() ? '<div class="ws-more">' + (syncLabel() ? '<p class="ws-note">' + esc(ui.live === 'live' ? 'Updating live' : syncLabel()) + '</p>' : '') +
+        '<button type="button" class="ws-act" data-action="refresh">Refresh</button>' +
+        '<button type="button" class="ws-act" data-action="tour">How OrgX works</button></div>' : '';
+      return '<div id="pn-ws-menu" class="ws-menu" role="dialog" aria-label="Switch workspace">' + body + more + '</div>';
     }
 
     function openWorkspaces() {
@@ -993,12 +1012,21 @@
       ui.lastCounts = counts;
       return Views.tabsHtml({
         changed: ui.countChanged,
+        alerts: blocked ? { work: 'Has blocked work' } : null,
         active: ui.tab,
         counts: counts,
         tones: { needs: s.attention.pending ? (s.attention.blocking ? 'red' : 'amber') : '', work: blocked ? 'red' : '', outputs: toReview ? 'amber' : '', done: ui.session.length ? 'teal' : '' },
       });
     }
 
+    /** From the open decision to the list under it, landing below the pinned header. */
+    function jumpToQueue() {
+      var head = root.querySelector('.queue-head');
+      var top = root.querySelector('.top');
+      if (!head) return;
+      jumpTo(scrollY() + head.getBoundingClientRect().top - (top ? top.getBoundingClientRect().bottom : 0) - 8);
+      focusFirst('.queue-sel, .queue .row-main');
+    }
     var QUEUE_SHORT = 5;
     var foldedRows = {};
     function foldClass(ids) { return ids.every(function on(id) { return foldedRows[id]; }) ? ' is-folded' : ''; }
@@ -1018,7 +1046,8 @@
         return '<button type="button" class="pn-step-b" data-action="step" data-value="' + (to > at ? 'next' : 'prev') + '"' + (item ? ' data-id="' + esc(item.id) + '"' : '') +
           (!item || busy ? ' disabled' : '') + ' aria-label="' + label + '"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg></button>';
       };
-      return '<div class="pn-step" role="group" aria-label="Move through your queue">' + step(at - 1, 'Previous decision', 'M10 3.5L5.5 8l4.5 4.5') +
+      return '<button type="button" class="pn-jump" data-action="queue-jump"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7"/></svg>See all ' + s.attention.pending + '</button>' +
+        '<div class="pn-step" role="group" aria-label="Move through your queue">' + step(at - 1, 'Previous decision', 'M10 3.5L5.5 8l4.5 4.5') +
         '<span class="pn-step-n">' + (at + 1) + ' of ' + items.length + '</span>' + step(at + 1, 'Next decision', 'M6 3.5L10.5 8 6 12.5') + '</div>';
     }
     function attentionLine(s) {
@@ -1237,6 +1266,32 @@
       if (isAgreementItem(f)) return { heading: 'Agree on done', detail: ready ? 'agents start when you agree' : detail, primary: c.approve.label, disabled: !ready };
       return { heading: 'Decide here', detail: detail, primary: c.approve.label, disabled: !ready };
     }
+    /**
+     * On a phone the same two answers are full-size buttons, side by side,
+     * pinned above the host's composer while the packet scrolls (CSS shows
+     * this or the footer, never both). The line over them speaks only when
+     * the person still has something to choose or fill in.
+     */
+    function dockHint(spec) {
+      if (spec.heading === 'Decide here' && spec.detail === 'recorded in OrgX') return '';
+      return spec.heading === 'Decide here' ? spec.detail.replace(/^[a-z]/, function up(ch) { return ch.toUpperCase(); }) : spec.heading + (spec.detail && spec.detail !== 'recorded in OrgX' ? ' · ' + spec.detail : '');
+    }
+    function dockHtml(id, spec, c) {
+      var back = c.reject && !c.items;
+      if (!back && !spec.primary) return '';
+      return '<div class="pn-dock" data-dock="' + esc(id) + '"><p class="pn-dock-h" role="status">' + esc(dockHint(spec)) + '</p>' +
+        (back ? '<button type="button" class="pn-dock-b" data-action="sendback" data-id="' + esc(id) + '">' + esc(c.reject.label) + '</button>' : '') +
+        '<button type="button" class="pn-dock-b is-primary" data-action="dock-go" data-id="' + esc(id) + '"' + (spec.primary ? '' : ' hidden') + (spec.disabled ? ' disabled' : '') + '>' + esc(spec.primary) + '</button></div>';
+    }
+    function syncDock(id, spec) {
+      var dock = root.querySelector('.pn-dock[data-dock="' + id + '"]');
+      if (!dock) return;
+      dock.querySelector('.pn-dock-h').textContent = dockHint(spec);
+      var go = dock.querySelector('[data-action="dock-go"]');
+      go.textContent = spec.primary;
+      go.hidden = !spec.primary;
+      go.disabled = spec.disabled;
+    }
     function syncFooter(id) {
       var item = findItem(id);
       var footer = root.querySelector('ox-footer[data-id="' + id + '"]');
@@ -1246,6 +1301,7 @@
         footer.setAttribute('detail', spec.detail);
         footer.setAttribute('primary-label', spec.primary);
         footer.toggleAttribute('disabled', spec.disabled);
+        syncDock(id, spec);
       }
       var submit = root.querySelector('[data-action="submit-sendback"][data-id="' + id + '"]');
       if (submit && item) submit.disabled = draftFor(item, 'reject').missing.length > 0;
@@ -1274,7 +1330,7 @@
             detail: 'confirming in a moment',
             primary: (ruling.action === 'approve' ? ruling.approveLabel : ruling.rejectLabel) || '',
           },
-          waiting: { state: 'waiting', heading: 'Recorded', detail: 'checking status in OrgX', action: 'Check now' },
+          waiting: { state: 'waiting', heading: (ruling.action === 'approve' ? approvedLabel : rejectedLabel) + ' by you', detail: 'Saved. OrgX is confirming it.', action: 'Check now' },
           recorded: { state: 'stale', heading: 'Decision recorded', detail: 'Status is unconfirmed. Check the receipt before continuing.', action: 'Receipt ↗' },
           failed: { state: 'failed', heading: 'Could not continue', detail: 'OrgX reports the next step failed or was cancelled. Check the receipt.', action: 'Receipt ↗' },
           confirmed: { state: 'confirmed', heading: ruling.choice ? 'You chose ' + ruling.choice : approvedLabel + ' by you', detail: ruling.detail || 'the agent can continue', action: 'Receipt ↗' },
@@ -1319,7 +1375,7 @@
         body += fieldErrorHtml(f.id, 'form');
         var spec = footerSpec(f);
         return body + '<ox-footer variant="confirms-in-orgx" state="needs-you" heading="' + esc(spec.heading) + '" detail="' + esc(spec.detail) +
-          '" primary-label="' + esc(spec.primary) + '"' + (spec.disabled ? ' disabled' : '') + ' data-id="' + esc(f.id) + '">' + sendBack + '</ox-footer>';
+          '" primary-label="' + esc(spec.primary) + '"' + (spec.disabled ? ' disabled' : '') + ' data-id="' + esc(f.id) + '">' + sendBack + '</ox-footer>' + dockHtml(f.id, spec, c);
       }
       var reason = f.decide_in_orgx_reason;
       return '<button type="button" class="primary-btn" data-action="open" data-url="' + esc(f.url) + '">' +
@@ -1470,7 +1526,7 @@
       var meta = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since), placeOf(item), item.initiative_title].filter(Boolean).join(' · ');
       var metaLead = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since), placeOf(item)].filter(Boolean).join(' · ');
       var metaHtml = function metaLine(prefix) {
-        return esc(prefix + metaLead) + (item.initiative_title ? (prefix + metaLead ? ' · ' : '') + initiativeHtml(item.initiative_title) : '');
+        return esc(prefix + metaLead) + (item.initiative_title ? '<span class="row-init">' + (prefix + metaLead ? ' · ' : '') + initiativeHtml(item.initiative_title) + '</span>' : '');
       };
       var acts = '';
       var opening = ui.readState.phase === 'loading' && ui.readState.focusId === item.id;
@@ -1769,7 +1825,8 @@
       if (ui.bulkMode && eligible.length < 2) { ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; }
       var picked = eligible.filter(function on(item) { return ui.bulkSel[item.id]; });
       var selectBtn = eligible.length >= 2 && !ui.bulkPending
-        ? '<button type="button" class="text-btn queue-sel" data-action="bulk-mode" aria-pressed="' + ui.bulkMode + '">' + (ui.bulkMode ? (picked.length === eligible.length ? 'Select none' : 'Select all ' + eligible.length) : 'Select') + '</button>' : '';
+        ? '<button type="button" class="text-btn queue-sel" data-action="bulk-mode" aria-pressed="' + ui.bulkMode + '">' + (ui.bulkMode ? (picked.length === eligible.length ? 'Select none' : 'Select all ' + eligible.length) : 'Select') + '</button>' +
+          (ui.bulkMode ? '<button type="button" class="text-btn queue-sel is-done" data-action="bulk-clear">Cancel</button>' : '') : '';
       // A phone reads the decision first; a long queue under it folds after five.
       var others = shownQueueItems(s).filter(function other(item) { return !(s.focus && s.focus.id === item.id); }).map(function id(item) { return item.id; });
       var longQueue = !ui.bulkMode && others.length > QUEUE_SHORT + 1;
@@ -1779,7 +1836,7 @@
       html += '<div class="pn-split' + (ui.bulkMode ? ' is-selecting' : '') + '">' +
         '<div class="pn-att">' + attentionLine(s) + stepperHtml(s) + '</div>' +
         '<div class="pn-detail">' + (s.focus && !(ui.bulkPending && ui.bulkPending.ids.indexOf(s.focus.id) !== -1) ? packetHtml(s.focus, 'h2') : '') + '</div>' +
-        (s.queue.length > 1 || !s.focus ? '<div class="pn-list' + (stepAt(s) !== -1 && !ui.bulkMode ? ' has-open' : '') + (longQueue && !ui.queueAll ? ' is-short' : '') + '"><h2 class="queue-head"><span class="qh-all">Your queue <span class="queue-n">' + s.attention.pending + '</span></span>' +
+        (s.queue.length > 1 || !s.focus ? '<div class="pn-list' + (stepAt(s) !== -1 && !ui.bulkMode ? ' has-open' : '') + (longQueue && !ui.queueAll ? ' is-short' : '') + '"><h2 class="queue-head"><span class="qh-all">' + (ui.bulkMode ? 'Choose decisions' : 'Your queue <span class="queue-n">' + s.attention.pending + '</span>') + '</span>' +
           '<span class="qh-rest">Also waiting <span class="queue-n">' + Math.max(0, s.attention.pending - 1) + '</span></span>' + selectBtn + '</h2><ul class="queue">' + queueList + '</ul>' +
           (longQueue ? '<button type="button" class="text-btn queue-more" data-action="queue-all" aria-expanded="' + ui.queueAll + '">' + (ui.queueAll ? 'Show fewer' : 'Show ' + (others.length - QUEUE_SHORT) + ' more') + '</button>' : '') +
           (ui.bulkMode && picked.length && Packet ? Packet.bulkBarHtml(picked.length, ui.bulkNote ? { note: true, text: ui.bulkNote.text } : null) : '') +
@@ -2057,69 +2114,10 @@
     }
 
     /**
-     * On a phone, keep Approve and Send back in reach. While the open
-     * packet's own footer is below the view (and the packet is on screen), a
-     * live clone of it floats at the bottom of the view, above the host's
-     * composer, in a host outside the panel (the panel is a size container,
-     * so nothing fixed inside it can reach the viewport). Every press on the
-     * clone is forwarded to the real footer, so the controller's handlers
-     * run unchanged and the real footer shows the ruling's progress. Once
-     * the real footer scrolls into view, the clone goes.
-     */
-    var floatHost = null;
-    function realFooter() { return root.querySelector('.pn-detail ox-footer[variant="confirms-in-orgx"]'); }
-    function forwardFooterEvent(event) {
-      var real = realFooter();
-      if (!real) return;
-      event.stopPropagation();
-      real.dispatchEvent(new CustomEvent(event.type, { bubbles: true, composed: true, detail: event.detail }));
-    }
-    function forwardFooterClick(event) {
-      var el = event.target.closest('[data-action]');
-      if (!el) return;
-      var action = el.getAttribute('data-action'), id = el.getAttribute('data-id');
-      var sel = '[data-action="' + action + '"]' + (id ? '[data-id="' + id + '"]' : '');
-      var real = root.querySelector('.pn-detail ox-footer ' + sel) || root.querySelector('.pn-detail ' + sel);
-      event.preventDefault();
-      event.stopPropagation();
-      if (real) real.click();
-    }
-    function floatFooter() {
-      if (!Host || !Host.isMobile()) return;
-      var detail = root.querySelector('.pn-detail');
-      var footer = detail && detail.querySelector('ox-footer[variant="confirms-in-orgx"]');
-      var safe = Host.safeArea();
-      var viewBottom = window.innerHeight - Math.max(safe.bottom || 0, 0);
-      var show = false;
-      if (footer && !(tour && tour.active())) {
-        var fr = footer.getBoundingClientRect();
-        var dr = detail.getBoundingClientRect();
-        show = fr.height > 0 && fr.bottom > viewBottom + 1 && dr.top < viewBottom - fr.height;
-      }
-      if (!show) { if (floatHost) { floatHost.remove(); floatHost = null; } return; }
-      if (!floatHost) {
-        floatHost = document.createElement('div');
-        floatHost.id = 'pn-float';
-        floatHost.className = 'pn-float';
-        floatHost.setAttribute('aria-hidden', 'true');
-        ['ox-primary', 'ox-action', 'ox-undo'].forEach(function on(type) { floatHost.addEventListener(type, forwardFooterEvent); });
-        floatHost.addEventListener('click', forwardFooterClick);
-        document.body.appendChild(floatHost);
-      }
-      var sig = footer.outerHTML;
-      if (floatHost.getAttribute('data-sig') !== sig) {
-        floatHost.innerHTML = '';
-        var clone = footer.cloneNode(true);
-        clone.setAttribute('data-float', 'true');
-        floatHost.appendChild(clone);
-        floatHost.setAttribute('data-sig', sig);
-      }
-      floatHost.style.setProperty('--pn-float-bottom', Math.max(safe.bottom || 0, 0) + 'px');
-    }
-    /**
      * On a phone the who-takes-it menu opens as a sheet above the host's own
      * composer instead of a dropdown that runs under it. It lives on <body>
-     * for the same reason the floating footer does; the menu element itself
+     * because nothing fixed inside the panel (a size container) can reach the
+     * viewport; the menu element itself
      * moves there, so its buttons keep their actions and the shared handler.
      */
     var sheetHost = null;
@@ -2176,19 +2174,6 @@
       var safe = Host ? Host.safeArea() : { bottom: 0 };
       popHost.style.setProperty('--pn-float-bottom', Math.max(safe.bottom || 0, 0) + 'px');
     }
-    var floatQueued = false;
-    function queueFloat() {
-      if (floatQueued) return;
-      floatQueued = true;
-      window.requestAnimationFrame(function run() { floatQueued = false; floatFooter(); });
-    }
-    window.addEventListener('scroll', queueFloat, { passive: true });
-    window.addEventListener('resize', queueFloat, { passive: true });
-    // The real footer's state changes (saving, practice, disabled) without a render: the clone follows.
-    if (typeof MutationObserver === 'function') {
-      new MutationObserver(queueFloat).observe(root, { attributes: true, subtree: true, attributeFilter: ['state', 'heading', 'detail', 'disabled', 'primary-label', 'hold'] });
-    }
-
     /**
      * What the person opens starts at its own top. Opening decision six from
      * the bottom of a phone's queue used to leave the page where the row was,
@@ -2292,7 +2277,6 @@
         ui.seenRows = seen;
       }
       window.requestAnimationFrame(fitQuestion);
-      window.requestAnimationFrame(floatFooter);
       sheetMenu();
       floatLayers();
       if (R && R.reportSize) R.reportSize();
@@ -3486,6 +3470,7 @@
           break;
         }
         case 'step': selectDecision(id); break;
+        case 'queue-jump': jumpToQueue(); break;
         case 'queue-all': ui.queueAll = !ui.queueAll; keepScroll(render); focusFirst('[data-action="queue-all"]'); break;
         case 'evidence': toggleEvidence(!ui.evidenceOpen); break;
         case 'whole-q': ui.wholeQ = id; render(); focusFirst('#pk-q'); break;
@@ -3751,12 +3736,13 @@
         case 'bulk-mode': {
           var all = bulkEligible(ui.snapshot);
           if (!ui.bulkMode) { ui.bulkMode = true; ui.bulkSel = {}; }
-          else if (all.every(function on(x) { return ui.bulkSel[x.id]; })) { ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; }
+          else if (all.every(function on(x) { return ui.bulkSel[x.id]; })) { ui.bulkSel = {}; ui.bulkNote = null; }
           else all.forEach(function pick(x) { ui.bulkSel[x.id] = true; });
           render();
           focusFirst('[data-action="bulk-mode"]');
           break;
         }
+        case 'dock-go': goAhead(id); break;
         case 'bulk-check': ui.bulkSel[id] = !ui.bulkSel[id]; keepScroll(render); break;
         case 'bulk-clear': ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; render(); focusFirst('[data-action="bulk-mode"]'); break;
         case 'bulk-approve': bulkStart('approve'); break;
@@ -3915,6 +3901,10 @@
       var footer = event.target.closest('ox-footer');
       var id = footer && footer.getAttribute('data-id');
       if (!id || footer.getAttribute('state') !== 'needs-you') return;
+      goAhead(id);
+    });
+    /** The primary press, from the footer or from the phone's own button. */
+    function goAhead(id) {
       var item = findItem(id);
       var c = item ? choicesFor(item) : null;
       if (c && c.questions) {
@@ -3929,7 +3919,7 @@
         return;
       }
       rule(id, 'approve');
-    });
+    }
     function cssId(value) { return window.CSS && CSS.escape ? CSS.escape(value) : String(value).replace(/"/g, '\\"'); }
     /** Move a question form to step k, sliding the way the person is going. */
     function stepForm(id, k) {

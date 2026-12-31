@@ -71,7 +71,8 @@
       var on = opts.active === t[0];
       var n = counts[t[0]];
       return '<button type="button" class="pn-tab" role="tab" id="pn-tab-' + t[0] + '" aria-selected="' + on + '" aria-controls="pn-view" tabindex="' + (on ? '0' : '-1') + '" data-action="tab" data-tab="' + t[0] + '">' +
-        '<span>' + t[1] + '</span>' + (on ? '<span class="pn-ink" aria-hidden="true"></span>' : '') + (typeof n === 'number' ? '<span class="pn-tab-n' + (opts.changed && opts.changed[t[0]] ? ' tick' : '') + '" data-tone="' + esc(tones[t[0]] || '') + '">' + n + '</span>' : '') + '</button>';
+        '<span>' + t[1] + '</span>' + (on ? '<span class="pn-ink" aria-hidden="true"></span>' : '') + (opts.alerts && opts.alerts[t[0]] ? '<span class="pn-tab-b"><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M6 1.6 11 10.4H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6 5v2.2M6 8.7v.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span class="sr-only">' + esc(opts.alerts[t[0]]) + '</span></span>' : '') +
+        (typeof n === 'number' ? '<span class="pn-tab-n' + (opts.changed && opts.changed[t[0]] ? ' tick' : '') + '" data-tone="' + esc(tones[t[0]] || '') + '">' + n + '</span>' : '') + '</button>';
     }).join('') + '</div>';
   }
 
@@ -174,6 +175,19 @@
     return order.map(function get(k) { return by[k]; }).sort(function rank(a, b) {
       return (Number(b.named) - Number(a.named)) || (b.n.blocked - a.n.blocked) || (b.items.length - a.items.length);
     });
+  }
+
+  /** One mark per state, told apart by shape alone: colour only repeats it. */
+  var STATE_GLYPH = {
+    blocked: '<path d="M8 2.2 14.4 13.4H1.6Z"/><path d="M8 6.4v3.2M8 11.4v.1"/>',
+    held: '<circle cx="8" cy="8" r="5.6"/><path d="M6.4 6v4M9.6 6v4"/>',
+    stalled: '<circle cx="8" cy="8" r="5.6"/><path d="M8 4.9V8l2.1 1.3"/>',
+    running: '<circle cx="8" cy="8" r="5.6" stroke-dasharray="26 9.2"/><circle cx="8" cy="8" r="1.9" fill="currentColor" stroke="none"/>',
+    queued: '<circle cx="8" cy="8" r="5.6"/>',
+    planned: '<circle cx="8" cy="8" r="5.6" stroke-dasharray="2.4 2.2"/>',
+  };
+  function stateGlyph(s) {
+    return '<svg class="wk-g" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (STATE_GLYPH[s] || STATE_GLYPH.queued) + '</svg>';
   }
 
   function stateCounts(n) {
@@ -373,7 +387,9 @@
           '<span class="wk-t">' + esc(i.title) + (byInit ? '<span class="wk-who">' + esc(i.agent) + '</span>' : '') + '</span>' +
           // A stalled row's chip already says how long; saying it twice costs the title its room.
           (i.stale ? '' : '<span class="wk-m">' + esc(i.updated_at ? ago(i.updated_at) : STATE_NAME[i.state]) + '</span>') +
-          '<span class="wk-s">' + workChip(i) + '</span></button></li>';
+          '<span class="wk-s">' + workChip(i) + '</span>' +
+          // A phone reads the title across the row, then one line under it: a mark, the word, how long.
+          '<span class="wk-line" data-s="' + stateKey(i) + '">' + stateGlyph(stateKey(i)) + '<b>' + STATE_NAME[stateKey(i)] + '</b>' + (i.updated_at && ago(i.updated_at) ? '<span>' + esc(i.stale ? silence(i).replace(/^nothing has been reported/, 'no update') : ago(i.updated_at)) + '</span>' : '') + '</span></button></li>';
       }).join('');
       var more = g.items.length > ROWS_PER_AGENT
         ? '<button type="button" class="text-btn ag-more" data-action="agent-expand" data-id="' + esc(gkey) + '" aria-expanded="' + Boolean(open) + '">' + (open ? 'Show fewer' : 'Show ' + (g.items.length - ROWS_PER_AGENT) + ' more') + '</button>' : '';
