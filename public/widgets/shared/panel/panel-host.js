@@ -58,11 +58,14 @@
    * safeArea.insets as device notches and gesture areas; whether a given
    * build also reports the composer is not documented. When the panel is
    * inside ChatGPT on a phone, fills the screen, and no insets are reported,
-   * this floor keeps the last row and the tour's buttons above the composer
-   * (80pt plus the home indicator, measured on an iPhone with a Dynamic
-   * Island). The top is the host's: never padded unless it reports an inset.
+   * this floor keeps the last row, the decision's buttons and the tour's
+   * buttons above them (measured on an iPhone with a Dynamic Island, December
+   * 2026: the composer's top edge is 129pt above the bottom of the view, with
+   * the app's own tab bar under it). A smaller reported bottom is the device's
+   * gesture area, not the composer, so the larger of the two wins. The top is
+   * the host's: never padded unless it reports an inset.
    */
-  var CHATGPT_PHONE_FLOOR = { top: 0, right: 0, bottom: 92, left: 0 };
+  var CHATGPT_PHONE_FLOOR = { top: 0, right: 0, bottom: 140, left: 0 };
   var state = {
     kind: 'unknown',
     kindSource: null,
@@ -211,6 +214,9 @@
       var floor = chatGptPhoneFloor();
       state.safe = floor || { top: 0, right: 0, bottom: 0, left: 0 };
       state.safeSource = floor ? 'floor' : 'none';
+    } else if (state.safeSource === 'host') {
+      var under = chatGptPhoneFloor();
+      if (under) state.safe.bottom = Math.max(state.safe.bottom, under.bottom);
     }
     paint();
     emit();

@@ -277,3 +277,18 @@ describe('counts say their scope', () => {
     expect(source).not.toContain("' for acceptance</span>'");
   });
 });
+
+describe('an ask that quotes itself', () => {
+  it('reads the full line once, with its command closed, and says what approving does', async () => {
+    const base = snapshot();
+    const m = await mountPanel({}, {});
+    mounted.push(m);
+    m.app().ontoolresult({ structuredContent: snapshot({ focus: { ...base.focus, consequence_if_approved: null,
+      question: 'Make this a rule for every agent? Ask before running `cat /work/scheduled-tasks/pr-verifi… You told agents this 11 times: Ask before running `cat /work/scheduled-tasks/pr-verifier/reviewed.md`. Approve and every agent is given it at session start.' } }) });
+    await m.flush();
+    const packet = doc(m).querySelector('.packet')!;
+    expect(packet.querySelector('.q-body')!.textContent).toBe('You told agents this 11 times: Ask before running cat /work/scheduled-tasks/pr-verifier/reviewed.md.');
+    expect([...packet.querySelectorAll('.q-body code')].map((c) => c.textContent)).toEqual(['cat /work/scheduled-tasks/pr-verifier/reviewed.md']);
+    expect(packet.textContent).toContain('Every agent is given it at session start.');
+  });
+});

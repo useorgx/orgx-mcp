@@ -550,6 +550,26 @@
           });
           if (params.get('open') === '1') ui.composer = { id: IDS.d1, draft: 'Wednesday 14:00 UTC, after the billing freeze lifts', focus: false, opener: IDS.d1, own: true };
           break;
+        case 'switching':
+        case 'switch-failed':
+          ui.wsGoing = { id: IDS.d4, name: 'Northbeam Studio', from: s.workspace ? s.workspace.name : null, failed: name === 'switch-failed' };
+          break;
+        case 'bulk-many':
+        case 'bulk-run':
+        case 'bulk-failed': {
+          place(s);
+          s.queue.forEach(function plain(item) { item.widget_actions = galleryActions({ reject_requires_reason: false }); });
+          ['Claude Code', 'Codex', 'Cursor', 'Codex', 'ChatGPT'].forEach(function rule(tool, i) {
+            var rid = 'ab12cd34-0000-4000-8000-00000000be0' + i;
+            s.queue.push({ id: rid, version: isoAgo((3 + i) * H), title: 'Make this a rule? ' + ['Run the billing tests before a release.', 'Ask before changing prices.', 'Use the shared date helper.', 'Keep pull requests under 400 lines.', 'Link the source for every claim.'][i], urgency: 'low', waiting_since: isoAgo((3 + i) * H), initiative_title: 'Billing hardening', initiative_id: IDS.billing, blocked: false, decide_in_orgx_reason: null, option_count: 0, kind: 'decision', widget_actions: galleryActions({ reject_requires_reason: false }), asker: tool, asker_kind: 'agent', url: decisionUrl(rid) });
+          });
+          s.attention.pending = s.queue.length;
+          s.focus.widget_actions = s.queue[0].widget_actions;
+          tokens = allTokens(s);
+          if (name === 'bulk-many') ui.bulkMode = true;
+          else ui.bulkRun = { action: 'approve', note: '', queue: [], active: {}, ok: name === 'bulk-run' ? 3 : 6, failed: name === 'bulk-run' ? [] : [IDS.d2, IDS.d3], total: 8, finished: name === 'bulk-failed' };
+          break;
+        }
         case 'bulk':
         case 'bulk-undo':
         case 'bulk-note': {

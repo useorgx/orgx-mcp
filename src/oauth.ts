@@ -5,8 +5,10 @@
  * The OAuthProvider from @cloudflare/workers-oauth-provider now handles all
  * OAuth flows, token management, and client registration via KV storage.
  *
- * This DO is no longer actively used. It can be removed in a future migration
- * once the "v2" migration tag is superseded.
+ * Its OAuth tables are unused. The class still has one job: an instance named
+ * `panel-workspace:<user>` keeps the workspace that person last picked in the
+ * OrgX panel (src/panelWorkspaceChoice.ts). It was already bound in every
+ * environment and is strongly consistent, which KV is not.
  */
 
 import { DurableObject } from 'cloudflare:workers';
@@ -85,6 +87,14 @@ export class OAuthState extends DurableObject {
         window_start INTEGER NOT NULL
       );
     `);
+  }
+
+  async readPanelWorkspace(): Promise<unknown> {
+    return (await this.ctx.storage.get('panel_workspace')) ?? null;
+  }
+
+  async writePanelWorkspace(choice: { id: string; name: string | null }): Promise<void> {
+    await this.ctx.storage.put('panel_workspace', { id: choice.id, name: choice.name });
   }
 
   async fetch(request: Request): Promise<Response> {

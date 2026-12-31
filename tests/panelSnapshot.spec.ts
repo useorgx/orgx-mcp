@@ -999,6 +999,20 @@ describe('initiative brief', () => {
   });
 });
 
+describe('the workspace a person picked in the panel', () => {
+  const PICKED = '55555555-5555-4555-8555-555555555555';
+  it('wins over the session, which ChatGPT may have replaced since the switch', async () => {
+    const host = fakeHost({ chosenWorkspace: async () => ({ id: PICKED, name: 'Labs' }) });
+    const snap = (await handlePanelSnapshot(host, {})).structuredContent as unknown as PanelSnapshot;
+    expect(snap.workspace).toMatchObject({ id: PICKED, name: 'Labs' });
+  });
+  it.each([['nothing was picked', async () => null], ['the store fails', async () => { throw new Error('down'); }]])('falls back to the session when %s', async (_l, chosenWorkspace) => {
+    const plain = (await handlePanelSnapshot(fakeHost({}), {})).structuredContent as unknown as PanelSnapshot;
+    const snap = (await handlePanelSnapshot(fakeHost({ chosenWorkspace }), {})).structuredContent as unknown as PanelSnapshot;
+    expect(snap.workspace).toEqual(plain.workspace);
+  });
+});
+
 describe('parallel panel sources', () => {
   it.each([
     ['goals', 'fetchGoalProgress'], ['history', 'fetchDecisionHistory'],

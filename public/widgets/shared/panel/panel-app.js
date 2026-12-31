@@ -135,6 +135,8 @@
       wsPhase: 'idle',
       workspaces: null,
       wsError: null,
+      // { id, name, from, failed }: the workspace being opened, until a read confirms it.
+      wsGoing: null,
       // Outputs: what agents made, read on first open; its range, type, goal and the open one.
       outputs: null,
       outputsPhase: 'idle',
@@ -173,6 +175,8 @@
       bulkNote: null,
       bulkPending: null,
       bulkNotes: {},
+      // A batch being sent, then its result: { action, note, queue, active, ok, failed, total, finished }.
+      bulkRun: null,
     };
     // Who takes it and how are the person's own settings: they survive the host
     // re-creating the widget (ChatGPT does after every send).
@@ -425,7 +429,22 @@
         return false;
       }).join('\n');
     }
+    /**
+     * Some asks quote themselves: a line cut short with "…", then the same
+     * line in full. Keep the full one. A command cut inside its backticks is
+     * closed where it was cut, so the sentence after it is not read as code.
+     */
+    function mendCut(text) {
+      var full = String(text || '');
+      var cut = /^([^\n…]{12,240})…`?\s+/.exec(full);
+      if (cut) {
+        var rest = full.slice(cut[0].length);
+        if (rest.indexOf(cut[1]) !== -1) return rest;
+      }
+      return full.replace(/`([^`\n…]{1,200}…)(?=\s|$)/g, '`$1`');
+    }
     function structureBody(text) {
+      text = mendCut(text);
       var parts = { lede: [], facts: [], commands: [], lists: [], ifApproved: '' };
       sentences(takeBlocks(text, parts)).forEach(function sort(line) {
         var bare = line.replace(/[.!]$/, '');
@@ -444,8 +463,8 @@
           if (split.tail) sort(split.tail);
           return;
         }
-        if (!parts.ifApproved && /^(?:approve|approving)\b.{0,40}\b(?:to|lets?|will|runs?)\b/i.test(line)) {
-          parts.ifApproved = line.replace(/^(?:approve|approving)\s+(?:to\s+)?/i, '').replace(/^\w/, function up(c) { return c.toUpperCase(); });
+        if (!parts.ifApproved && /^(?:approve|approving)\b(?: and\b|.{0,40}\b(?:to|lets?|will|runs?)\b)/i.test(line)) {
+          parts.ifApproved = line.replace(/^(?:approve|approving)\s+(?:to\s+|and\s+)?/i, '').replace(/^\w/, function up(c) { return c.toUpperCase(); });
           return;
         }
         if (m && label.length <= 24) { parts.facts.push({ k: label, v: m[2].replace(/^[a-z]/, function up(c) { return c.toUpperCase(); }) }); return; }
@@ -871,21 +890,24 @@
         var all = ui.workspaces ? ui.workspaces.items : [];
         var wq = String(ui.wsQuery || '').trim().toLowerCase();
         var items = wq ? all.filter(function match(w) { return w.name.toLowerCase().indexOf(wq) !== -1; }) : all;
-        var filter = all.length > 8
+        var filter = all.length > 6
           ? '<label class="ws-filter"><span class="sr-only">Find a workspace</span><input type="search" data-action="ws-query" placeholder="Find a workspace" value="' + esc(ui.wsQuery || '') + '" autocomplete="off"></label>' : '';
         body = filter + (items.length ? '' : '<p class="ws-note">No workspace matches “' + esc(ui.wsQuery) + '”.</p>') + '<ul class="ws-list" role="list">' + items.map(function item(w) {
           var busy = ui.wsPhase === 'switching' && ui.wsSwitchingTo === w.id;
           return '<li><button type="button" class="ws-item" data-action="switch-workspace" data-id="' + esc(w.id) + '"' +
             (w.current ? ' aria-current="true"' : '') + (busy ? ' aria-busy="true"' : '') +
             (ui.wsPhase === 'switching' ? ' disabled' : '') + '>' +
-            '<span class="ws-item-n">' + esc(w.name) + '</span>' +
-            (w.current ? '<span class="ws-item-s">Current</span>' : busy ? '<span class="ws-item-s">Switching…</span>' : '') +
+            '<span class="ws-item-i" aria-hidden="true" data-i="' + esc((String(w.name).match(/[a-z0-9]/i) || ['·'])[0].toUpperCase()) + '"></span><span class="ws-item-n">' + esc(w.name) + '</span>' +
+            (w.current ? '<span class="ws-item-s">' + ICON.check + 'Current</span>' : busy ? '<span class="ws-item-s">Switching…</span>' : '') +
             '</button></li>';
         }).join('') + '</ul>' +
-          (ui.wsError ? '<p class="ws-note" role="alert">' + esc(ui.wsError) + '</p>' : '') +
-          '<p class="ws-note">' + hostFill('You can also ask {assistant} to switch your OrgX workspace.') + '</p>';
+          (ui.wsError ? '<p class="ws-note is-error" role="alert">' + esc(ui.wsError) + '</p>' : '');
       }
-      return '<div id="pn-ws-menu" class="ws-menu" role="dialog" aria-label="Switch workspace">' + body + '</div>';
+      // On a phone the header keeps only the name and +; what sat beside them lives here, in words.
+      var more = tabsHtml() ? '<div class="ws-more">' + (syncLabel() ? '<p class="ws-note">' + esc(ui.live === 'live' ? 'Updating live' : syncLabel()) + '</p>' : '') +
+        '<button type="button" class="ws-act" data-action="refresh">Refresh</button>' +
+        '<button type="button" class="ws-act" data-action="tour">How OrgX works</button></div>' : '';
+      return '<div id="pn-ws-menu" class="ws-menu" role="dialog" aria-label="Switch workspace">' + body + more + '</div>';
     }
 
     function openWorkspaces() {
@@ -942,30 +964,84 @@
         announce('Switched to ' + target.name + '.');
         return;
       }
+      // Decisions on their way belong to this workspace; leaving now would lose them.
+      if (ui.bulkPending || (ui.bulkRun && !ui.bulkRun.finished)) {
+        ui.wsError = 'Your decisions here are still being sent. Switch when they are done.';
+        render();
+        return;
+      }
+      var from = ui.snapshot && ui.snapshot.workspace ? ui.snapshot.workspace.name : null;
       ui.wsPhase = 'switching';
       ui.wsSwitchingTo = id;
       ui.wsError = null;
+      ui.wsOpen = false;
+      ui.wsGoing = { id: id, name: target.name, from: from, failed: false };
+      announce('Opening ' + target.name + '.');
       render();
+      jumpTo(0);
+      sendSwitch();
+    }
+
+    /** Ask OrgX to keep the choice, then read until the panel really is in that workspace. */
+    function sendSwitch() {
+      var going = ui.wsGoing;
+      if (!going) return;
       var gen = ui.generation;
       var switchStarted = performance.now();
-      R.callWidgetToolResult('orgx_widget_select_workspace', { workspace_id: id }).then(function onSwitched() {
-        track('panel_workspace_switched', { ok: true, latency_ms: performance.now() - switchStarted });
-        if (gen !== ui.generation) return;
-        ui.wsPhase = 'idle';
-        ui.wsSwitchingTo = null;
-        ui.workspaces = null;
-        ui.wsOpen = false;
-        announce('Switched to ' + target.name + '.');
-        fetchSnapshot(null, 'switch');
-        focusFirst('[data-action="workspaces"]');
+      withDeadline(R.callWidgetToolResult('orgx_widget_select_workspace', { workspace_id: going.id }), READ_DEADLINE_MS).then(function onSwitched() {
+        if (gen !== ui.generation || ui.wsGoing !== going) return;
+        // Reads that left before the switch answer for the old workspace: drop them.
+        dispose();
+        if (live) live.stop();
+        inflight = null; pendingFocus = undefined; liveAgain = false;
+        ui.readState = { phase: 'idle' };
+        confirmSwitch(going, 0, switchStarted);
       }, function onSwitchFailed(error) {
         track('panel_workspace_switched', { ok: false, latency_ms: performance.now() - switchStarted, error_code: errorCodeOf(error) });
-        if (gen !== ui.generation) return;
-        ui.wsPhase = 'ready';
+        if (gen !== ui.generation || ui.wsGoing !== going) return;
+        ui.wsGoing = null;
+        ui.wsPhase = ui.workspaces ? 'ready' : 'idle';
         ui.wsSwitchingTo = null;
-        ui.wsError = safeErrorText(error, hostFill('Couldn’t switch. Try again, or ask {assistant} to switch your OrgX workspace.'), 160);
+        ui.wsOpen = true;
+        ui.wsError = safeErrorText(error, 'Couldn’t switch. You’re still in ' + (going.from || 'the same workspace') + '. Try again.', 160);
         render();
+        focusFirst('.ws-item[data-id="' + cssId(going.id) + '"], [data-action="workspaces-retry"]');
       });
+    }
+    function confirmSwitch(going, tries, startedAt) {
+      fetchSnapshot(null, 'switch').then(function check() {
+        if (ui.wsGoing !== going) return;
+        if (ui.auth) { ui.wsGoing = null; render(); return; }
+        if (workspaceId() === going.id) {
+          track('panel_workspace_switched', { ok: true, latency_ms: performance.now() - startedAt });
+          ui.wsGoing = null;
+          ui.wsPhase = 'idle'; ui.wsSwitchingTo = null; ui.workspaces = null;
+          announce('Switched to ' + going.name + '.');
+          render();
+          focusFirst('[data-action="workspaces"]');
+          return;
+        }
+        if (tries < 2) { later(function again() { if (ui.wsGoing === going) confirmSwitch(going, tries + 1, startedAt); }, 600 * (tries + 1)); return; }
+        track('panel_workspace_switched', { ok: false, latency_ms: performance.now() - startedAt, error_code: 'server_error' });
+        going.failed = true;
+        ui.wsPhase = 'idle'; ui.wsSwitchingTo = null;
+        announce('Couldn’t open ' + going.name + '.');
+        render();
+        focusFirst('[data-action="switch-again"]');
+      });
+    }
+    /** While a workspace opens: its name and nothing of the old one, so no one decides in the wrong place. */
+    function switchingHtml() {
+      var g = ui.wsGoing;
+      var mark = Brand ? '<span class="pn-mark-slot' + (g.failed ? '' : ' pn-breathe') + '">' + Brand.mark(22) + '</span>' : '';
+      var top = '<header class="top is-going">' + mark + '<div class="top-id"><h1 class="ws-h"><span class="ws ws-btn"><span class="ws-n">' + esc(g.name) + '</span></span></h1></div></header>';
+      if (g.failed) {
+        return top + '<div class="ws-going" role="alert"><p class="lede">Couldn’t open ' + esc(g.name) + '.</p>' +
+          '<p class="sub">OrgX didn’t confirm the switch. Nothing was changed in either workspace.</p>' +
+          '<div class="ws-going-acts"><button type="button" class="pn-btn is-primary" data-action="switch-again">Try again</button>' +
+          (g.from ? '<button type="button" class="pn-btn ghost" data-action="switch-stay">Stay in ' + esc(g.from) + '</button>' : '') + '</div></div>';
+      }
+      return top + '<div class="ws-going" role="status"><p class="ws-going-t">Opening ' + esc(g.name) + '…</p><div class="ws-going-sk">' + (Views ? Views.skeletonRows(4) : '') + '</div></div>';
     }
 
     /** "Live" while the feed is attached; otherwise when the panel last synced. */
@@ -993,12 +1069,21 @@
       ui.lastCounts = counts;
       return Views.tabsHtml({
         changed: ui.countChanged,
+        alerts: blocked ? { work: 'Has blocked work' } : null,
         active: ui.tab,
         counts: counts,
         tones: { needs: s.attention.pending ? (s.attention.blocking ? 'red' : 'amber') : '', work: blocked ? 'red' : '', outputs: toReview ? 'amber' : '', done: ui.session.length ? 'teal' : '' },
       });
     }
 
+    /** From the open decision to the list under it, landing below the pinned header. */
+    function jumpToQueue() {
+      var head = root.querySelector('.queue-head');
+      var top = root.querySelector('.top');
+      if (!head) return;
+      jumpTo(scrollY() + head.getBoundingClientRect().top - (top ? top.getBoundingClientRect().bottom : 0) - 8);
+      focusFirst('.queue-sel, .queue .row-main');
+    }
     var QUEUE_SHORT = 5;
     var foldedRows = {};
     function foldClass(ids) { return ids.every(function on(id) { return foldedRows[id]; }) ? ' is-folded' : ''; }
@@ -1018,7 +1103,9 @@
         return '<button type="button" class="pn-step-b" data-action="step" data-value="' + (to > at ? 'next' : 'prev') + '"' + (item ? ' data-id="' + esc(item.id) + '"' : '') +
           (!item || busy ? ' disabled' : '') + ' aria-label="' + label + '"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg></button>';
       };
-      return '<div class="pn-step" role="group" aria-label="Move through your queue">' + step(at - 1, 'Previous decision', 'M10 3.5L5.5 8l4.5 4.5') +
+      return '<button type="button" class="pn-jump" data-action="queue-jump"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h7"/></svg>See all ' + s.attention.pending + '</button>' +
+        (bulkEligible(s).length >= 2 && !bulkBusy() ? '<button type="button" class="pn-jump is-pick" data-action="bulk-mode">Select</button>' : '') +
+        '<div class="pn-step" role="group" aria-label="Move through your queue">' + step(at - 1, 'Previous decision', 'M10 3.5L5.5 8l4.5 4.5') +
         '<span class="pn-step-n">' + (at + 1) + ' of ' + items.length + '</span>' + step(at + 1, 'Next decision', 'M6 3.5L10.5 8 6 12.5') + '</div>';
     }
     function attentionLine(s) {
@@ -1237,6 +1324,32 @@
       if (isAgreementItem(f)) return { heading: 'Agree on done', detail: ready ? 'agents start when you agree' : detail, primary: c.approve.label, disabled: !ready };
       return { heading: 'Decide here', detail: detail, primary: c.approve.label, disabled: !ready };
     }
+    /**
+     * On a phone the same two answers are full-size buttons, side by side,
+     * pinned above the host's composer while the packet scrolls (CSS shows
+     * this or the footer, never both). The line over them speaks only when
+     * the person still has something to choose or fill in.
+     */
+    function dockHint(spec) {
+      if (spec.heading === 'Decide here' && spec.detail === 'recorded in OrgX') return '';
+      return spec.heading === 'Decide here' ? spec.detail.replace(/^[a-z]/, function up(ch) { return ch.toUpperCase(); }) : spec.heading + (spec.detail && spec.detail !== 'recorded in OrgX' ? ' · ' + spec.detail : '');
+    }
+    function dockHtml(id, spec, c) {
+      var back = c.reject && !c.items;
+      if (!back && !spec.primary) return '';
+      return '<div class="pn-dock" data-dock="' + esc(id) + '"><p class="pn-dock-h" role="status">' + esc(dockHint(spec)) + '</p>' +
+        (back ? '<button type="button" class="pn-dock-b" data-action="sendback" data-id="' + esc(id) + '">' + esc(c.reject.label) + '</button>' : '') +
+        '<button type="button" class="pn-dock-b is-primary" data-action="dock-go" data-id="' + esc(id) + '"' + (spec.primary ? '' : ' hidden') + (spec.disabled ? ' disabled' : '') + '>' + esc(spec.primary) + '</button></div>';
+    }
+    function syncDock(id, spec) {
+      var dock = root.querySelector('.pn-dock[data-dock="' + id + '"]');
+      if (!dock) return;
+      dock.querySelector('.pn-dock-h').textContent = dockHint(spec);
+      var go = dock.querySelector('[data-action="dock-go"]');
+      go.textContent = spec.primary;
+      go.hidden = !spec.primary;
+      go.disabled = spec.disabled;
+    }
     function syncFooter(id) {
       var item = findItem(id);
       var footer = root.querySelector('ox-footer[data-id="' + id + '"]');
@@ -1246,6 +1359,7 @@
         footer.setAttribute('detail', spec.detail);
         footer.setAttribute('primary-label', spec.primary);
         footer.toggleAttribute('disabled', spec.disabled);
+        syncDock(id, spec);
       }
       var submit = root.querySelector('[data-action="submit-sendback"][data-id="' + id + '"]');
       if (submit && item) submit.disabled = draftFor(item, 'reject').missing.length > 0;
@@ -1274,7 +1388,7 @@
             detail: 'confirming in a moment',
             primary: (ruling.action === 'approve' ? ruling.approveLabel : ruling.rejectLabel) || '',
           },
-          waiting: { state: 'waiting', heading: 'Recorded', detail: 'checking status in OrgX', action: 'Check now' },
+          waiting: { state: 'waiting', heading: (ruling.action === 'approve' ? approvedLabel : rejectedLabel) + ' by you', detail: 'Saved. OrgX is confirming it.', action: 'Check now' },
           recorded: { state: 'stale', heading: 'Decision recorded', detail: 'Status is unconfirmed. Check the receipt before continuing.', action: 'Receipt ↗' },
           failed: { state: 'failed', heading: 'Could not continue', detail: 'OrgX reports the next step failed or was cancelled. Check the receipt.', action: 'Receipt ↗' },
           confirmed: { state: 'confirmed', heading: ruling.choice ? 'You chose ' + ruling.choice : approvedLabel + ' by you', detail: ruling.detail || 'the agent can continue', action: 'Receipt ↗' },
@@ -1319,7 +1433,7 @@
         body += fieldErrorHtml(f.id, 'form');
         var spec = footerSpec(f);
         return body + '<ox-footer variant="confirms-in-orgx" state="needs-you" heading="' + esc(spec.heading) + '" detail="' + esc(spec.detail) +
-          '" primary-label="' + esc(spec.primary) + '"' + (spec.disabled ? ' disabled' : '') + ' data-id="' + esc(f.id) + '">' + sendBack + '</ox-footer>';
+          '" primary-label="' + esc(spec.primary) + '"' + (spec.disabled ? ' disabled' : '') + ' data-id="' + esc(f.id) + '">' + sendBack + '</ox-footer>' + dockHtml(f.id, spec, c);
       }
       var reason = f.decide_in_orgx_reason;
       return '<button type="button" class="primary-btn" data-action="open" data-url="' + esc(f.url) + '">' +
@@ -1470,7 +1584,7 @@
       var meta = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since), placeOf(item), item.initiative_title].filter(Boolean).join(' · ');
       var metaLead = [item.blocked && calmUrgency ? 'Blocking work' : urgencyLabel(item.urgency), ago(item.waiting_since), placeOf(item)].filter(Boolean).join(' · ');
       var metaHtml = function metaLine(prefix) {
-        return esc(prefix + metaLead) + (item.initiative_title ? (prefix + metaLead ? ' · ' : '') + initiativeHtml(item.initiative_title) : '');
+        return esc(prefix + metaLead) + (item.initiative_title ? '<span class="row-init">' + (prefix + metaLead ? ' · ' : '') + initiativeHtml(item.initiative_title) + '</span>' : '');
       };
       var acts = '';
       var opening = ui.readState.phase === 'loading' && ui.readState.focusId === item.id;
@@ -1561,7 +1675,7 @@
      */
     function distinguisherOf(item) {
       var head = splitHeadline(item.detail || '');
-      var source = head.body || (head.headline !== splitHeadline(item.title).headline ? head.headline : '');
+      var source = head.body || (head.headline !== splitHeadline(item.title).headline ? head.headline : '') || splitHeadline(item.title).body;
       if (!source) return null;
       var body = structureBody(source);
       var text = body.commands[0] || body.lede[0] || (body.facts[0] ? body.facts[0].v : '') || source;
@@ -1768,8 +1882,9 @@
       var eligible = bulkEligible(s);
       if (ui.bulkMode && eligible.length < 2) { ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; }
       var picked = eligible.filter(function on(item) { return ui.bulkSel[item.id]; });
-      var selectBtn = eligible.length >= 2 && !ui.bulkPending
-        ? '<button type="button" class="text-btn queue-sel" data-action="bulk-mode" aria-pressed="' + ui.bulkMode + '">' + (ui.bulkMode ? (picked.length === eligible.length ? 'Select none' : 'Select all ' + eligible.length) : 'Select') + '</button>' : '';
+      var selectBtn = eligible.length >= 2 && !bulkBusy()
+        ? '<button type="button" class="text-btn queue-sel" data-action="bulk-mode" aria-pressed="' + ui.bulkMode + '">' + (ui.bulkMode ? (picked.length === eligible.length ? 'Select none' : 'Select all ' + eligible.length) : 'Select') + '</button>' +
+          (ui.bulkMode ? '<button type="button" class="text-btn queue-sel is-done" data-action="bulk-clear">Cancel</button>' : '') : '';
       // A phone reads the decision first; a long queue under it folds after five.
       var others = shownQueueItems(s).filter(function other(item) { return !(s.focus && s.focus.id === item.id); }).map(function id(item) { return item.id; });
       var longQueue = !ui.bulkMode && others.length > QUEUE_SHORT + 1;
@@ -1779,10 +1894,10 @@
       html += '<div class="pn-split' + (ui.bulkMode ? ' is-selecting' : '') + '">' +
         '<div class="pn-att">' + attentionLine(s) + stepperHtml(s) + '</div>' +
         '<div class="pn-detail">' + (s.focus && !(ui.bulkPending && ui.bulkPending.ids.indexOf(s.focus.id) !== -1) ? packetHtml(s.focus, 'h2') : '') + '</div>' +
-        (s.queue.length > 1 || !s.focus ? '<div class="pn-list' + (stepAt(s) !== -1 && !ui.bulkMode ? ' has-open' : '') + (longQueue && !ui.queueAll ? ' is-short' : '') + '"><h2 class="queue-head"><span class="qh-all">Your queue <span class="queue-n">' + s.attention.pending + '</span></span>' +
+        (s.queue.length > 1 || !s.focus ? '<div class="pn-list' + (stepAt(s) !== -1 && !ui.bulkMode ? ' has-open' : '') + (longQueue && !ui.queueAll ? ' is-short' : '') + '"><h2 class="queue-head"><span class="qh-all">' + (ui.bulkMode ? 'Choose decisions' : 'Your queue <span class="queue-n">' + s.attention.pending + '</span>') + '</span>' +
           '<span class="qh-rest">Also waiting <span class="queue-n">' + Math.max(0, s.attention.pending - 1) + '</span></span>' + selectBtn + '</h2><ul class="queue">' + queueList + '</ul>' +
           (longQueue ? '<button type="button" class="text-btn queue-more" data-action="queue-all" aria-expanded="' + ui.queueAll + '">' + (ui.queueAll ? 'Show fewer' : 'Show ' + (others.length - QUEUE_SHORT) + ' more') + '</button>' : '') +
-          (ui.bulkMode && picked.length && Packet ? Packet.bulkBarHtml(picked.length, ui.bulkNote ? { note: true, text: ui.bulkNote.text } : null) : '') +
+          (ui.bulkMode && Packet ? Packet.bulkBarHtml(picked.length, ui.bulkNote ? { note: true, text: ui.bulkNote.text } : null) : '') +
           (hidden ? '<p class="sub">' + hidden + ' more in OrgX. <button type="button" class="text-btn" data-action="open" data-url="' + esc(window.OrgXLinks.decisions({ status: 'pending' })) + '">All decisions ↗</button></p>' : '') + '</div>' : '') +
         '</div>';
       return html;
@@ -1812,25 +1927,48 @@
       if (!ui.bulkPending) return s.queue;
       return s.queue.filter(function pending(item) { return ui.bulkPending.ids.indexOf(item.id) === -1; });
     }
+    function bulkBusy() { return Boolean(ui.bulkPending || (ui.bulkRun && !ui.bulkRun.finished)); }
+    /** The same question asked about different things is one group: it can be ticked in one press. */
+    function bulkGroups(items) {
+      var order = [];
+      var groups = {};
+      items.forEach(function bucket(item) {
+        var key = splitHeadline(item.title).headline;
+        if (!groups[key]) { groups[key] = { title: key, items: [] }; order.push(key); }
+        groups[key].items.push(item);
+      });
+      return order.map(function get(key) { return groups[key]; });
+    }
     function bulkRowsHtml(s, eligible) {
       var ids = eligible.map(function id(x) { return x.id; });
       var rest = shownQueueItems(s).filter(function own(item) { return ids.indexOf(item.id) === -1; });
-      var row = function check(item) {
+      var row = function check(item, line, cut, grouped) {
         var on = Boolean(ui.bulkSel[item.id]);
         var c = choicesFor(item);
         var meta = [urgencyLabel(item.urgency), ago(item.waiting_since)].filter(Boolean).join(' · ');
-        return '<li class="row is-check" data-row="' + esc(item.id) + '"><button type="button" class="row-main" role="checkbox" aria-checked="' + on + '" data-action="bulk-check" data-id="' + esc(item.id) + '">' +
+        var sub = distinguisherHtml(item, line, cut);
+        return '<li class="row is-check' + (grouped ? ' is-in' : '') + '" data-row="' + esc(item.id) + '"><button type="button" class="row-main" role="checkbox" aria-checked="' + on + '" data-action="bulk-check" data-id="' + esc(item.id) + '">' +
           '<span class="row-av row-chk" aria-hidden="true">' + askerAvatar(item.asker_kind, item.asker, 'row') + '<span class="chk">✓</span></span>' +
-          '<span class="row-title">' + esc(splitHeadline(item.title).headline) + '</span><span class="row-meta"><span>' + esc(meta) +
-          (item.initiative_title ? ' · ' + initiativeHtml(item.initiative_title) : '') + (c.approve ? ' · ' + esc(c.approve.label) : '') + '</span></span></button></li>';
+          (grouped && sub ? '<span class="row-title"><span class="sr-only">' + esc(splitHeadline(item.title).headline) + ': </span>' + sub + '</span>'
+            : '<span class="row-title">' + esc(splitHeadline(item.title).headline) + sub + '</span>') + '<span class="row-meta"><span>' + esc(meta) +
+          (item.initiative_title ? ' · ' + initiativeHtml(item.initiative_title) : '') + (c.approve && !grouped ? ' · ' + esc(c.approve.label) : '') + '</span></span></button></li>';
       };
-      return eligible.map(row).join('') +
-        (rest.length ? '<li class="qcap" aria-hidden="false"><h3 class="pn-cap">Needs its own look</h3></li>' + rest.map(function one(item) { return rowHtml(item); }).join('') : '');
+      return bulkGroups(eligible).map(function group(g) {
+        if (g.items.length < 2) return row(g.items[0]);
+        var all = g.items.every(function on(x) { return ui.bulkSel[x.id]; });
+        var lines = g.items.map(distinguisherOf);
+        var cut = lines.every(function cmd(l) { return l && l.cmd; }) ? sharedCut(lines.map(function t(l) { return l.text; })) : 0;
+        return '<li class="bulk-g"><div class="bulk-gh"><h3 class="bulk-gt">' + esc(g.title) + '</h3><button type="button" class="text-btn bulk-gb" data-action="bulk-group" data-id="' + esc(g.items[0].id) + '" aria-pressed="' + all + '">' +
+          (all ? 'Clear these ' : 'Select these ') + g.items.length + '</button></div><ul class="bulk-gl" role="list">' +
+          g.items.map(function member(item, i) { return row(item, lines[i], cut, true); }).join('') + '</ul></li>';
+      }).join('') +
+        (rest.length ? '<li class="qcap" aria-hidden="false"><h3 class="pn-cap">Open these one at a time</h3><p class="sub">They need a choice from you, or can’t be undone.</p></li>' + rest.map(function one(item) { return rowHtml(item); }).join('') : '');
     }
     /** Start the undo window. Nothing reaches OrgX until it runs out. */
     function bulkStart(action) {
       var s = ui.snapshot;
-      if (!s || ui.bulkPending) return;
+      if (!s || bulkBusy()) return;
+      ui.bulkRun = null;
       var ids = bulkEligible(s).filter(function on(item) { return ui.bulkSel[item.id]; }).map(function id(item) { return item.id; });
       if (!ids.length) return;
       var note = action === 'reject' ? String(ui.bulkNote && ui.bulkNote.text || '').trim() : '';
@@ -1861,12 +1999,44 @@
       // A read in flight holds every decision; send as soon as it lands, without reopening the window.
       if (ui.readState.phase !== 'idle') { p.sending = true; bulkTimer = window.setTimeout(bulkSend, 400); render(); return; }
       ui.bulkPending = null;
-      p.ids.forEach(function send(id) {
-        if (!findItem(id) || !tokenFor(id) || ui.rulings[id]) return;
-        if (p.action === 'reject') ui.bulkNotes[id] = p.note;
-        rule(id, p.action, { bulk: true });
-      });
+      ui.bulkRun = { action: p.action, note: p.note, queue: p.ids.slice(), active: {}, ok: 0, failed: [], total: p.ids.length, finished: false };
+      bulkPump();
+    }
+    var BULK_AT_ONCE = 4;
+    /** A few at a time: twenty-five at once is what makes a phone's connection drop some. */
+    function bulkPump() {
+      var run = ui.bulkRun;
+      if (!run || run.finished) return;
+      while (run.queue.length && Object.keys(run.active).length < BULK_AT_ONCE) {
+        if (ui.readState.phase !== 'idle') { later(bulkPump, 400); break; }
+        var id = run.queue.shift();
+        if (!findItem(id) || !tokenFor(id) || ui.rulings[id]) { run.failed.push(id); continue; }
+        if (run.action === 'reject') ui.bulkNotes[id] = run.note;
+        run.active[id] = true;
+        rule(id, run.action);
+        // Refused before it left: it is still open, and still the person's.
+        if (!ui.rulings[id]) { delete run.active[id]; run.failed.push(id); }
+      }
+      if (!run.queue.length && !Object.keys(run.active).length) bulkFinish(run);
       render();
+    }
+    function inBulkRun(id) { return Boolean(ui.bulkRun && ui.bulkRun.active[id]); }
+    /** One answer came back. Returns false when the decision was not part of a batch. */
+    function bulkMark(id, ok) {
+      if (!inBulkRun(id)) return false;
+      delete ui.bulkRun.active[id];
+      if (ok) ui.bulkRun.ok += 1; else ui.bulkRun.failed.push(id);
+      bulkPump();
+      return true;
+    }
+    function bulkFinish(run) {
+      run.finished = true;
+      ui.lastRuling = null;
+      ui.actionError = null;
+      announce(Packet ? Packet.runText(run) : '');
+      if (Host) Host.haptic(run.failed.length ? 'warn' : 'success');
+      later(function refreshAfterBatch() { fetchSnapshot(null, 'ruling'); }, 900);
+      if (!run.failed.length) later(function gone() { if (ui.bulkRun === run) { ui.bulkRun = null; render(); } }, 4500);
     }
 
     /** An initiative's name: from the Goals read, else from a decision that names it. */
@@ -2057,69 +2227,10 @@
     }
 
     /**
-     * On a phone, keep Approve and Send back in reach. While the open
-     * packet's own footer is below the view (and the packet is on screen), a
-     * live clone of it floats at the bottom of the view, above the host's
-     * composer, in a host outside the panel (the panel is a size container,
-     * so nothing fixed inside it can reach the viewport). Every press on the
-     * clone is forwarded to the real footer, so the controller's handlers
-     * run unchanged and the real footer shows the ruling's progress. Once
-     * the real footer scrolls into view, the clone goes.
-     */
-    var floatHost = null;
-    function realFooter() { return root.querySelector('.pn-detail ox-footer[variant="confirms-in-orgx"]'); }
-    function forwardFooterEvent(event) {
-      var real = realFooter();
-      if (!real) return;
-      event.stopPropagation();
-      real.dispatchEvent(new CustomEvent(event.type, { bubbles: true, composed: true, detail: event.detail }));
-    }
-    function forwardFooterClick(event) {
-      var el = event.target.closest('[data-action]');
-      if (!el) return;
-      var action = el.getAttribute('data-action'), id = el.getAttribute('data-id');
-      var sel = '[data-action="' + action + '"]' + (id ? '[data-id="' + id + '"]' : '');
-      var real = root.querySelector('.pn-detail ox-footer ' + sel) || root.querySelector('.pn-detail ' + sel);
-      event.preventDefault();
-      event.stopPropagation();
-      if (real) real.click();
-    }
-    function floatFooter() {
-      if (!Host || !Host.isMobile()) return;
-      var detail = root.querySelector('.pn-detail');
-      var footer = detail && detail.querySelector('ox-footer[variant="confirms-in-orgx"]');
-      var safe = Host.safeArea();
-      var viewBottom = window.innerHeight - Math.max(safe.bottom || 0, 0);
-      var show = false;
-      if (footer && !(tour && tour.active())) {
-        var fr = footer.getBoundingClientRect();
-        var dr = detail.getBoundingClientRect();
-        show = fr.height > 0 && fr.bottom > viewBottom + 1 && dr.top < viewBottom - fr.height;
-      }
-      if (!show) { if (floatHost) { floatHost.remove(); floatHost = null; } return; }
-      if (!floatHost) {
-        floatHost = document.createElement('div');
-        floatHost.id = 'pn-float';
-        floatHost.className = 'pn-float';
-        floatHost.setAttribute('aria-hidden', 'true');
-        ['ox-primary', 'ox-action', 'ox-undo'].forEach(function on(type) { floatHost.addEventListener(type, forwardFooterEvent); });
-        floatHost.addEventListener('click', forwardFooterClick);
-        document.body.appendChild(floatHost);
-      }
-      var sig = footer.outerHTML;
-      if (floatHost.getAttribute('data-sig') !== sig) {
-        floatHost.innerHTML = '';
-        var clone = footer.cloneNode(true);
-        clone.setAttribute('data-float', 'true');
-        floatHost.appendChild(clone);
-        floatHost.setAttribute('data-sig', sig);
-      }
-      floatHost.style.setProperty('--pn-float-bottom', Math.max(safe.bottom || 0, 0) + 'px');
-    }
-    /**
      * On a phone the who-takes-it menu opens as a sheet above the host's own
      * composer instead of a dropdown that runs under it. It lives on <body>
-     * for the same reason the floating footer does; the menu element itself
+     * because nothing fixed inside the panel (a size container) can reach the
+     * viewport; the menu element itself
      * moves there, so its buttons keep their actions and the shared handler.
      */
     var sheetHost = null;
@@ -2159,13 +2270,14 @@
       return el;
     }
     function floatLayers() {
-      var pending = ui.mode === 'global' && ui.snapshot && Packet ? ui.bulkPending : null;
-      var key = pending ? String(pending.until) + (pending.sending ? 's' : '') : '';
+      var shown = ui.mode === 'global' && ui.snapshot && Packet && !ui.wsGoing;
+      var pending = shown ? ui.bulkPending || ui.bulkRun : null;
+      var key = !pending ? '' : pending.total ? 'run' + pending.ok + '/' + pending.failed.length + (pending.finished ? 'f' : '') : String(pending.until) + (pending.sending ? 's' : '');
       if (pending || toastHost) {
         if (!toastHost) toastHost = bodyLayer('pn-toast-host');
         if (toastHost.getAttribute('data-key') !== key) {
           toastHost.setAttribute('data-key', key);
-          toastHost.innerHTML = pending ? Packet.toastHtml(pending) : '';
+          toastHost.innerHTML = !pending ? '' : pending.total ? Packet.runHtml(pending) : Packet.toastHtml(pending);
         }
       }
       var pop = ui.pop && root.clientWidth && root.clientWidth <= 560 ? root.querySelector('.pn-pop') : null;
@@ -2176,19 +2288,6 @@
       var safe = Host ? Host.safeArea() : { bottom: 0 };
       popHost.style.setProperty('--pn-float-bottom', Math.max(safe.bottom || 0, 0) + 'px');
     }
-    var floatQueued = false;
-    function queueFloat() {
-      if (floatQueued) return;
-      floatQueued = true;
-      window.requestAnimationFrame(function run() { floatQueued = false; floatFooter(); });
-    }
-    window.addEventListener('scroll', queueFloat, { passive: true });
-    window.addEventListener('resize', queueFloat, { passive: true });
-    // The real footer's state changes (saving, practice, disabled) without a render: the clone follows.
-    if (typeof MutationObserver === 'function') {
-      new MutationObserver(queueFloat).observe(root, { attributes: true, subtree: true, attributeFilter: ['state', 'heading', 'detail', 'disabled', 'primary-label', 'hold'] });
-    }
-
     /**
      * What the person opens starts at its own top. Opening decision six from
      * the bottom of a phone's queue used to leave the page where the row was,
@@ -2263,7 +2362,7 @@
         root.innerHTML = ui.readState.phase === 'failed' ? loadErrorHtml() : skeletonHtml();
       } else {
         root.setAttribute('data-tone', toneFor(ui.snapshot));
-        root.innerHTML = ui.mode === 'thread' ? threadHtml(ui.snapshot) : globalHtml(ui.snapshot);
+        root.innerHTML = ui.wsGoing ? switchingHtml() : ui.mode === 'thread' ? threadHtml(ui.snapshot) : globalHtml(ui.snapshot);
       }
       landOnOpened(wasAt);
       settleScroll();
@@ -2292,7 +2391,6 @@
         ui.seenRows = seen;
       }
       window.requestAnimationFrame(fitQuestion);
-      window.requestAnimationFrame(floatFooter);
       sheetMenu();
       floatLayers();
       if (R && R.reportSize) R.reportSize();
@@ -2904,7 +3002,11 @@
       if (!isSnapshot(snapshot)) return false;
       var prev = ui.snapshot;
       var scopeChanged = prev && (prev.workspace && prev.workspace.id) !== (snapshot.workspace && snapshot.workspace.id);
-      if (scopeChanged) { resetScope(); prev = null; }
+      if (scopeChanged) {
+        // The host moved somewhere else while a switch was on its way: the host wins.
+        if (ui.wsGoing && snapshot.workspace && snapshot.workspace.id !== ui.wsGoing.id) ui.wsGoing = null;
+        resetScope(); prev = null;
+      }
       if (prev && Date.parse(snapshot.generated_at) < Date.parse(prev.generated_at)) return false;
       var kept = source === 'background' ? openedSince(prev, snapshot) : null;
       if (source === 'background') source = 'refresh';
@@ -3259,6 +3361,7 @@
         return action === 'approve' ? 'the agent can continue' : 'the agent reworks it';
       }
       var pressed = performance.now();
+      var batched = inBulkRun(id);
       function settle(status) {
         if (gen !== ui.generation || !ui.rulings[id]) return;
         if (window.OrgXPanelState.isFinalRuling(ui.rulings[id].phase)) return;
@@ -3284,12 +3387,14 @@
         delete ui.barCriteria[id];
         delete ui.limitHits[id];
         announce(pastTense(action === 'approve' ? ui.rulings[id].approveLabel : ui.rulings[id].rejectLabel, action) + ': ' + title);
-        if (Host) Host.haptic('success');
+        if (Host && !batched) Host.haptic('success');
         render();
-        later(function refreshAfterRuling() { fetchSnapshot(null, 'ruling'); }, 900);
+        // A batch refreshes once, when all of it has been answered.
+        if (!batched) later(function refreshAfterRuling() { fetchSnapshot(null, 'ruling'); }, 900);
       }
       R.callTool('orgx_widget_decide', args).then(function onDecided(result) {
         if (gen !== ui.generation) return;
+        if (batched) bulkMark(id, true);
         if (c.kind !== 'decision') {
           // Approvals, actions and links settle in the call itself; there is no decision status to read.
           var data = R.extractStructuredWidgetData ? R.extractStructuredWidgetData(result, true) : null;
@@ -3310,6 +3415,17 @@
         var details = error && error.details && typeof error.details === 'object' ? error.details : {};
         delete ui.rulings[id];
         delete ui.bulkNotes[id];
+        if (batched) {
+          // One line says how the batch went; each one that failed goes back to the queue.
+          if (code === 'decision_already_resolved') { bulkMark(id, true); return; }
+          if (VALIDATION_CODES.indexOf(code) !== -1) ui.tokens[id] = token;
+          if (Object.prototype.hasOwnProperty.call(IN_ORGX_CODES, code)) {
+            eachCopy(id, function mark(copy) { copy.decide_in_orgx_reason = copy.decide_in_orgx_reason || IN_ORGX_CODES[code] || 'lifecycle_required'; });
+          }
+          if (code === 'tool_unavailable') { ui.chatCannotDecide = true; ui.tokens = {}; }
+          bulkMark(id, false);
+          return;
+        }
         if (VALIDATION_CODES.indexOf(code) !== -1) {
           // Still open, same token: put the message on the field and render the item's current contract.
           ui.tokens[id] = token;
@@ -3443,6 +3559,14 @@
         case 'workspaces': transition('menu', function toggleWs() { if (ui.wsOpen) closeWorkspaces(true); else openWorkspaces(); }); break;
         case 'workspaces-retry': ui.workspaces = null; ui.wsPhase = 'idle'; openWorkspaces(); break;
         case 'switch-workspace': switchWorkspace(id); break;
+        case 'switch-again': if (ui.wsGoing) { ui.wsGoing.failed = false; render(); sendSwitch(); } break;
+        case 'switch-stay': {
+          ui.wsGoing = null;
+          render();
+          focusFirst('[data-action="workspaces"]');
+          fetchSnapshot(null, 'refresh');
+          break;
+        }
         case 'notice-hide': if (id === 'offline' || id === 'stale') { ui.noticeHidden[id] = true; render(); } break;
         case 'dismiss-changed': ui.changedSince = null; render(); break;
         case 'refresh':
@@ -3486,6 +3610,7 @@
           break;
         }
         case 'step': selectDecision(id); break;
+        case 'queue-jump': jumpToQueue(); break;
         case 'queue-all': ui.queueAll = !ui.queueAll; keepScroll(render); focusFirst('[data-action="queue-all"]'); break;
         case 'evidence': toggleEvidence(!ui.evidenceOpen); break;
         case 'whole-q': ui.wholeQ = id; render(); focusFirst('#pk-q'); break;
@@ -3750,13 +3875,43 @@
         }
         case 'bulk-mode': {
           var all = bulkEligible(ui.snapshot);
-          if (!ui.bulkMode) { ui.bulkMode = true; ui.bulkSel = {}; }
-          else if (all.every(function on(x) { return ui.bulkSel[x.id]; })) { ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; }
+          var entering = !ui.bulkMode;
+          if (entering) { ui.bulkMode = true; ui.bulkSel = {}; ui.bulkRun = null; }
+          else if (all.every(function on(x) { return ui.bulkSel[x.id]; })) { ui.bulkSel = {}; ui.bulkNote = null; }
           else all.forEach(function pick(x) { ui.bulkSel[x.id] = true; });
-          render();
+          if (entering) render(); else keepScroll(render);
           focusFirst('[data-action="bulk-mode"]');
+          if (entering && document.documentElement.getAttribute('data-platform') === 'mobile') jumpTo(0);
           break;
         }
+        case 'dock-go': goAhead(id); break;
+        case 'bulk-group': {
+          var members = bulkGroups(bulkEligible(ui.snapshot)).filter(function has(g) { return g.items.some(function me(x) { return x.id === id; }); })[0];
+          if (!members) break;
+          var every = members.items.every(function on(x) { return ui.bulkSel[x.id]; });
+          members.items.forEach(function set(x) { ui.bulkSel[x.id] = !every; });
+          keepScroll(render);
+          break;
+        }
+        case 'bulk-note-pick': {
+          if (!ui.bulkNote) break;
+          ui.bulkNote.text = el.getAttribute('data-value') || '';
+          keepScroll(render);
+          focusFirst('[data-action="bulk-reject"]');
+          break;
+        }
+        case 'bulk-retry': {
+          var failed = ui.bulkRun ? ui.bulkRun.failed : [];
+          ui.bulkRun = null;
+          ui.tab = 'needs';
+          ui.bulkSel = {};
+          bulkEligible(ui.snapshot).forEach(function back(x) { if (failed.indexOf(x.id) !== -1) ui.bulkSel[x.id] = true; });
+          ui.bulkMode = bulkEligible(ui.snapshot).length >= 2;
+          render();
+          jumpToQueue();
+          break;
+        }
+        case 'bulk-dismiss': ui.bulkRun = null; render(); break;
         case 'bulk-check': ui.bulkSel[id] = !ui.bulkSel[id]; keepScroll(render); break;
         case 'bulk-clear': ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; render(); focusFirst('[data-action="bulk-mode"]'); break;
         case 'bulk-approve': bulkStart('approve'); break;
@@ -3915,6 +4070,10 @@
       var footer = event.target.closest('ox-footer');
       var id = footer && footer.getAttribute('data-id');
       if (!id || footer.getAttribute('state') !== 'needs-you') return;
+      goAhead(id);
+    });
+    /** The primary press, from the footer or from the phone's own button. */
+    function goAhead(id) {
       var item = findItem(id);
       var c = item ? choicesFor(item) : null;
       if (c && c.questions) {
@@ -3929,7 +4088,7 @@
         return;
       }
       rule(id, 'approve');
-    });
+    }
     function cssId(value) { return window.CSS && CSS.escape ? CSS.escape(value) : String(value).replace(/"/g, '\\"'); }
     /** Move a question form to step k, sliding the way the person is going. */
     function stepForm(id, k) {
@@ -4166,7 +4325,7 @@
       ui.outputs = null; ui.outputsPhase = 'idle'; ui.outSel = null; ui.outGoal = 'all'; ui.outPreviews = {}; ui.outDoorPending = {};
       ui.goals = null; ui.goalsPhase = 'idle'; ui.goalSel = null; ui.goalForm = { open: false, text: '', status: null }; ui.goalLinks = {}; ui.goalReasons = {};
       ui.pop = null; ui.steer = null; ui.workAct = null; ui.receiptFold = {}; ui.ladderOpen = {}; ui.evidenceRaw = false;
-      ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; ui.bulkNotes = {};
+      ui.bulkMode = false; ui.bulkSel = {}; ui.bulkNote = null; ui.bulkNotes = {}; ui.bulkRun = null;
       // A workspace change drops a pending bulk send: those decisions belong to the old scope.
       if (bulkTimer) { window.clearTimeout(bulkTimer); bulkTimer = null; }
       ui.bulkPending = null;

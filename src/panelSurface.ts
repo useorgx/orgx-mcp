@@ -1842,6 +1842,8 @@ export interface PanelSurfaceHost {
   viewerUserIds(): Array<string | null | undefined>;
   /** The MCP session's workspace, if it carries one. */
   sessionWorkspace(): { id: string; name: string | null } | null;
+  /** The workspace this person last picked in the panel, on any session. Wins over the session's. */
+  chosenWorkspace?(): Promise<{ id: string; name: string | null } | null>;
   /** The initiative this MCP session is bound to, if any. */
   sessionInitiative?(): string | null;
   /**
@@ -1926,6 +1928,23 @@ async function timedSource<T>(
   }
 }
 
+const PANEL_CHOICE_TIMEOUT_MS = 1500;
+
+/** What the person picked in the panel, else the session's workspace, else the inferred one. */
+async function resolvePanelWorkspace(host: PanelSurfaceHost): Promise<{ id: string; name: string | null } | null> {
+  const chosen = host.chosenWorkspace
+    ? await withTimeout(host.chosenWorkspace(), PANEL_CHOICE_TIMEOUT_MS).catch(() => null)
+    : null;
+  if (chosen) return chosen;
+  const session = host.sessionWorkspace();
+  if (session) return session;
+  try {
+    return await host.inferWorkspace();
+  } catch {
+    return null;
+  }
+}
+
 const PANEL_CONVERSATION_ID_MAX = 255;
 
 /**
@@ -2007,14 +2026,7 @@ export async function handlePanelSnapshot(
       ? (args.range as PanelHistoryRange)
       : '7d';
 
-    let workspace = host.sessionWorkspace();
-    if (!workspace) {
-      try {
-        workspace = await host.inferWorkspace();
-      } catch {
-        workspace = null;
-      }
-    }
+    const workspace = (host.chosenWorkspace ? null : host.sessionWorkspace()) ?? await resolvePanelWorkspace(host);
 
     // Arm only the selected tab. Attach rejection handlers immediately so a
     // quick tab failure cannot escape while the primary queue is pending.
@@ -2250,10 +2262,7 @@ export async function handleReceiptCall(host: PanelSurfaceHost, args: Record<str
     const approvalToken = typeof args.approval_token === 'string' ? args.approval_token.trim() : '';
     if (!approvalToken) return fail('Open the receipt again before recording your call.');
     if (!host.recordReceiptCall) return fail('Calls on receipts are not available here.');
-    let workspace = host.sessionWorkspace();
-    if (!workspace) {
-      try { workspace = await host.inferWorkspace(); } catch { workspace = null; }
-    }
+    const workspace = await resolvePanelWorkspace(host);
     try {
       await host.recordReceiptCall({ workspaceId: workspace?.id ?? null, receiptId, status, approvalToken });
     } catch (error) {
