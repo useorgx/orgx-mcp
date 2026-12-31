@@ -90,7 +90,7 @@ describe('quality bar drafts and workspace profile through update work', () => {
     const { result, request } = await saveRules(savedWith(block));
     expect(JSON.parse(request.mock.calls[0]?.[1].body)).toMatchObject({ rules: [rule], workspace_id: ID });
     expect(result.data).toMatchObject({ rules: { saved: [{ block }] } });
-    expect(result.message).toBe(`${CHECKED} It can also stop commands containing "drop table customers" or "truncate customers" in the person's connected coding tools, but nothing is stopped until they sign it. Give them this link to sign with their passkey, on a phone or a computer: https://useorgx.com/decisions/${OTHER}`);
+    expect(result.message).toBe(`${CHECKED} It can also stop commands containing "drop table customers" or "truncate customers" in the person's connected coding tools, but nothing is stopped until they approve it. Give them this link to approve it, on a phone or a computer: https://useorgx.com/decisions/${OTHER}`);
     expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(result).success).toBe(true);
 
     const files = { files: ['pricing.json', 'migrations/**', 'billing/rates.csv'] };
@@ -110,8 +110,8 @@ describe('quality bar drafts and workspace profile through update work', () => {
   it('says only what is true for a block that is on, refused by the person, or could not be proposed', async () => {
     const message = async (block: Record<string, unknown>) => (await saveRules(savedWith({ stops: { commands: ['drop table customers'] }, ...block }))).result.message;
     // Names what the live block covers, not the longer list that was sent.
-    expect(await message({ status: 'on', manage_path: '/precedents/claim_1' })).toBe(`${CHECKED} It already stops commands containing "drop table customers" in the person's connected coding tools, and nothing more. Only they can change that, at this link: https://useorgx.com/precedents/claim_1`);
-    expect(await message({ status: 'off', manage_path: '/precedents/claim_1' })).toBe(`${CHECKED} The person already chose not to block this in their coding tools, so do not ask them again.`);
+    expect(await message({ status: 'on', manage_path: '/rulebook/claim_1' })).toBe(`${CHECKED} It already stops commands containing "drop table customers" in the person's connected coding tools, and nothing more. Only they can change that, at this link: https://useorgx.com/rulebook/claim_1`);
+    expect(await message({ status: 'off', manage_path: '/rulebook/claim_1' })).toBe(`${CHECKED} The person already chose not to block this in their coding tools, so do not ask them again.`);
     expect(await message({ status: 'not_proposed' })).toBe(`${CHECKED} Only the rule was saved. It does not stop anything in the person's coding tools.`);
     // A rule said without a full stop still reads as its own sentence.
     const [said] = savedWith({ status: 'not_proposed', stops: rule.stops }).saved;
@@ -119,9 +119,14 @@ describe('quality bar drafts and workspace profile through update work', () => {
   });
 
   it('says a dropped rule still blocks, and that only the person can turn it off', async () => {
-    const { result } = await saveRules({ removed: [rule.statement], still_blocking: [{ statement: rule.statement, manage_path: '/precedents/claim_1' }] }, { statement: rule.statement, remove: true });
-    expect(result.message).toBe(`1 rule(s) dropped. The rule "${rule.statement}" still blocks in the person's connected coding tools. Only they can turn it off, at this link: https://useorgx.com/precedents/claim_1`);
+    const { result } = await saveRules({ removed: [rule.statement], still_blocking: [{ statement: rule.statement, manage_path: '/rulebook/claim_1' }] }, { statement: rule.statement, remove: true });
+    expect(result.message).toBe(`1 rule(s) dropped. The rule "${rule.statement}" still blocks in the person's connected coding tools. Only they can turn it off, at this link: https://useorgx.com/rulebook/claim_1`);
     expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(result).success).toBe(true);
+  });
+
+  it('still reads the address a rule had before its page moved', async () => {
+    const { result } = await saveRules({ removed: [rule.statement], still_blocking: [{ statement: rule.statement, manage_path: '/precedents/claim_1' }] }, { statement: rule.statement, remove: true });
+    expect(result.message).toContain('still blocks in the person\'s connected coding tools. Only they can turn it off, at this link: https://useorgx.com/precedents/claim_1');
   });
 
   it('keeps a saved rule saved, and claims no block, when the answer has none it can read', async () => {

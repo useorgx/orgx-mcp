@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-31T00:48:19.282Z",
-  "sourceHash": "7919aa1b62a1a210",
+  "generatedAt": "2026-12-31T04:17:21.383Z",
+  "sourceHash": "c27ce2532bc43caa",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -19861,7 +19861,7 @@
     {
       "id": "orgx_update_work",
       "title": "Update OrgX Work Content",
-      "description": "Edit an existing work record OR attach one reviewable output to it. Supply exactly one of fields or artifact with a stable retry key. An attached artifact may be evaluated by model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). fields.rules takes a rule the person gives, or a correction that should hold next time, in their own words, with about for one client or subject; OrgX checks later work against it. A rule with stops blocks nothing until the person signs it at the returned link. fields.facts takes what every connected app should know (keys offer, buyer, proof, voice, or your own); saved as derived, it never replaces a fact the person confirmed. remove: true deletes a rule or fact. To import what another app remembers, have the person paste it, agree what to keep, and name that app in source. Never save passwords, keys or tokens. type quality_bar takes the kind of work as id, listed in orgx_get_workspace_context; edits save an open draft, and a person publishes from the returned review_path. type setting takes its key from orgx_get_workspace_context with settings: all as id, and value plus why as fields; what an agent may not change is kept as a suggestion, and a person decides at the returned review_path. type initiative can take fields.number alone, to name the one number the work should move or add what it reads now, from the person or the named source, never an estimate.",
+      "description": "Edit an existing work record OR attach one reviewable output to it. Supply exactly one of fields or artifact with a stable retry key. An attached artifact may be evaluated by model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). fields.rules takes a rule the person gives, or a correction that should hold next time, in their own words, with about for one client or subject; OrgX checks later work against it. It blocks nothing until they approve it at the returned link. fields.facts takes what every connected app should know (keys offer, buyer, proof, voice, or your own); saved as derived, it never replaces a fact the person confirmed. remove: true deletes a rule or fact. To import what another app remembers, have the person paste it, agree what to keep, and name that app in source. Never save passwords, keys or tokens. type quality_bar takes the kind of work as id, listed in orgx_get_workspace_context; edits save an open draft, and a person publishes from the returned review_path. type setting takes its key from orgx_get_workspace_context with settings: all as id, and value plus why as fields; what an agent may not change is kept as a suggestion, and a person decides at the returned review_path. type initiative can take fields.number alone, to name the one number the work should move or add what it reads now, from the person or the named source, never an estimate.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -20085,7 +20085,7 @@
                             }
                           },
                           "additionalProperties": false,
-                          "description": "Only for a rule a coding tool could break. files: repository paths (pricing.json, migrations/**). commands: text they contain, two words or more. Ask which, never guess. Not with about or remove."
+                          "description": "For a rule coding tools could break. files: paths the person named (pricing.json, migrations/**). None named? Leave stops out, OrgX looks. commands: text they contain, two words or more. Not with about or remove."
                         }
                       },
                       "required": [

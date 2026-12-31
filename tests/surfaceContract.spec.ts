@@ -599,7 +599,7 @@ describe('one public contract per profile', () => {
     expect.soft(update).toMatch(/delet\w* (?:prior|previous) readings/i);
     expect.soft(update).toMatch(/delet\w* workspace rules/i);
     expect.soft(update).toMatch(/replace or delete workspace rules and unconfirmed facts.*every app connected/i);
-    expect.soft(update).toMatch(/propose a block on files or commands in connected coding tools.*only after the owner signs.*deleting the rule does not lift it/i);
+    expect.soft(update).toMatch(/propose a block on files or commands in connected coding tools.*only after the owner approves.*deleting the rule does not lift it/i);
     expect.soft(update).toMatch(/replace unsigned task acceptance criteria/i);
     expect.soft(update).toMatch(/spending limits.*tool (permissions|access)/i);
     expect.soft(update).toMatch(/evaluation.*cost/i);
@@ -1471,7 +1471,7 @@ describe('explicit operations through the live MCP registry', () => {
       expect(path).toBe('/api/v1/workspaces/profile');
       expect(JSON.parse(String(init?.body))).toMatchObject({ rules: [rule], workspace_id: WORKSPACE_ID });
       const { message } = result.structuredContent as { message: string };
-      expect(message).toContain('nothing is stopped until they sign it');
+      expect(message).toContain('nothing is stopped until they approve it');
       expect(message.endsWith(` https://useorgx.test/decisions/${INITIATIVE_ID}`), message).toBe(true);
       expect(JSON.stringify(result.content)).toContain(`https://useorgx.test/decisions/${INITIATIVE_ID}`);
     } finally { apiMocks.callOrgxApiJson.mockReset(); apiMocks.callOrgxApiJson.mockImplementation(original!); await Promise.allSettled([client.close(), worker.server.close()]); }

@@ -114,7 +114,7 @@ const CASES: Array<[string, string, string]> = [
   ['live url, initiative with session', buildLiveUrl(INI, ID), '/live/[initiativeId]'],
   // the paths a saved rule's block comes back with
   ['block to sign', buildAppUrl(`/decisions/${ID}`), '/decisions/[id]'],
-  ['block to manage', buildAppUrl(`/precedents/${ID}`), '/precedents/[claimId]'],
+  ['block to manage', buildAppUrl(`/rulebook/${ID}`), '/rulebook/[claimId]'],
 ];
 
 describe('server deep links', () => {

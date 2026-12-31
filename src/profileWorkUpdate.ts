@@ -56,7 +56,7 @@ const isInRepository = (path: string) => !/^(?:[/~]|[a-z]:)/i.test(path) && !pat
 const namesAPlace = (path: string) => path.split('/').some((part) => part.includes('*')
   ? part.replace(/^\*+(?:\.[\p{L}\p{N}]+)+$/u, '').replace(/[^\p{L}\p{N}]/gu, '').length >= 3
   : WORD.test(part));
-/** What a rule would block in the person's coding tools. OrgX only proposes it; the person signs it into force. */
+/** What a rule would block in the person's coding tools. OrgX only proposes it; it takes effect when the person approves it in OrgX. */
 const ruleStops = z.object({
   files: z.array(stopEntry((path) => path.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/(?<=.)\/+$/, ''))
     .refine(isInRepository, 'Send a path inside the repository, such as pricing.json or migrations/**.')
@@ -71,7 +71,7 @@ export const workspaceRuleWrite = z.object({
   about: z.string().trim().min(2).max(80).optional(),
   remove: z.literal(true).optional(),
   stops: ruleStops.optional()
-    .describe('Only for a rule a coding tool could break. files: repository paths (pricing.json, migrations/**). commands: text they contain, two words or more. Ask which, never guess. Not with about or remove.'),
+    .describe('For a rule coding tools could break. files: paths the person named (pricing.json, migrations/**). None named? Leave stops out, OrgX looks. commands: text they contain, two words or more. Not with about or remove.'),
 }).strict()
   .refine((rule) => !rule.stops || rule.about === undefined, { path: ['stops'], message: 'A block cannot tell which client the work is for. Leave out stops, or leave out about if the rule holds for all work.' })
   .refine((rule) => !rule.stops || rule.remove === undefined, { path: ['stops'], message: 'Leave out stops when dropping a rule. Only the person can turn a block off.' });
@@ -94,7 +94,8 @@ function factsMessage(facts: z.infer<typeof savedFacts>): string {
     facts.not_saved_full?.length ? `Not saved, memory is full: ${facts.not_saved_full.join(', ')}. Ask the person which facts to drop, then send remove: true for those.` : '',
   ].filter(Boolean).join(' ');
 }
-const managePath = z.string().startsWith('/precedents/');
+// A rule's own page. It moved from /precedents to /rulebook, and an app of either age may answer.
+const managePath = z.string().regex(/^\/(?:rulebook|precedents)\//);
 const savedBlock = z.object({
   status: z.enum(['needs_you', 'on', 'off', 'not_proposed']),
   stops: z.object({ commands: z.array(z.string()).optional(), files: z.array(z.string()).optional() }),
@@ -116,7 +117,7 @@ function blockMessage({ status, stops, approve_path, manage_path }: z.infer<type
   ].filter(Boolean).join(', and ') + (stops.files?.length && stops.commands?.length ? ',' : '');
   switch (status) {
     case 'needs_you':
-      return `It can also stop ${named} in the person's connected coding tools, but nothing is stopped until they sign it. Give them this link to sign with their passkey, on a phone or a computer: ${buildAppUrl(approve_path ?? buildEntityLink('decision', '').path, webUrl)}`;
+      return `It can also stop ${named} in the person's connected coding tools, but nothing is stopped until they approve it. Give them this link to approve it, on a phone or a computer: ${buildAppUrl(approve_path ?? buildEntityLink('decision', '').path, webUrl)}`;
     case 'on':
       return `It already stops ${named} in the person's connected coding tools, and nothing more.${manage_path ? ` Only they can change that, at this link: ${buildAppUrl(manage_path, webUrl)}` : ''}`;
     case 'off':
