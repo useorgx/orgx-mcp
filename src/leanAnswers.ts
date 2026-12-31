@@ -1,3 +1,5 @@
+import { withoutAnswerProof } from './answerProof';
+
 type Row = Record<string, unknown>;
 
 /** Everything an agent reads stays in its context for the rest of the session. */
@@ -130,11 +132,11 @@ function leanDecisions(data: Row, showsCards: boolean): Row {
 
 export function leanAnswer(tool: string, args: Row, data: Row, showsCards = true): Row {
   switch (tool) {
-    case 'orgx_search': return leanSearch(data, args);
+    case 'orgx_search': return leanSearch(withoutAnswerProof(data), args);
     case 'orgx_get_initiative_progress': return leanProgress(data, args);
     case 'orgx_inspect': return leanInspect(data);
     case 'orgx_get_workspace_context': return leanWorkspace(data, args);
-    case 'orgx_list_pending_decisions': return leanDecisions(data, showsCards);
+    case 'orgx_list_pending_decisions': return leanDecisions(withoutAnswerProof(data), showsCards);
     default: return data;
   }
 }
