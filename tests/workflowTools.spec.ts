@@ -236,6 +236,9 @@ describe('fixed workflow operation contracts', () => {
     expect(() => tool.toCanonicalArgs(parse(tool.id, { type: 'milestone', id: UUID, check }))).toThrow('only to tasks');
     expect(() => tool.toCanonicalArgs(parse(tool.id, { type: 'task', id: UUID }))).toThrow('Send artifact');
     expect(() => parse(tool.id, { type: 'task', id: UUID, check: { ...check, passed: true } })).toThrow();
+    // An app that connected before `check` existed sends it as JSON text.
+    expect(parse(tool.id, { type: 'task', id: UUID, check: JSON.stringify(check) })).toMatchObject({ check });
+    expect(() => parse(tool.id, { type: 'task', id: UUID, check: 'not json' })).toThrow();
     expect(() => parse(tool.id, { type: 'task', id: UUID, check: { ...check, sources: [{ label: 'a', text: 'x'.repeat(40_000) }, { label: 'b', text: 'x'.repeat(40_000) }] } })).toThrow('together');
     expect(tool._meta).toHaveProperty('openai/outputTemplate');
   });
