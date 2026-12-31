@@ -83,6 +83,14 @@ describe('sign-in with the callback each chat app registers', () => {
     ['Grok', 'https://grok.com/connectors-oauth-exchange-code/'],
     ['Grok Bot on the web', 'https://www.cursor.com/agents/mcp/oauth/callback'],
     ['Grok Bot app', 'cursor://anysphere.cursor-mcp/oauth/callback'],
+    ['Perplexity', 'https://www.perplexity.ai/rest/connections/oauth_callback'],
+    ['VS Code', 'https://vscode.dev/redirect'],
+    ['VS Code on this computer', 'http://127.0.0.1:33418/'],
+    ['Gemini CLI', 'http://localhost:7777/oauth/callback'],
+    ['Devin Desktop', 'http://127.0.0.1:8765/auth/callback'],
+    ['Goose', 'http://127.0.0.1:49152/oauth_callback'],
+    ['Raycast', 'https://raycast.com/redirect?packageName=Extension'],
+    ['Warp', 'warp://mcp/oauth2callback'],
   ])('%s registers, signs in and reaches the tools', async (_app, redirect) => {
     const { signIn, call } = harness();
     const { access_token } = await signIn(`${ORIGIN}/mcp`, redirect);
@@ -91,7 +99,7 @@ describe('sign-in with the callback each chat app registers', () => {
 
   it('sends a code to no other app link, even one a client registered', async () => {
     const { fetch } = harness();
-    for (const redirect of ['cursor://anysphere.cursor-mcp/other', 'cursor://evil/oauth/callback', 'evilapp://oauth/callback', 'CURSOR://anysphere.cursor-mcp/oauth/callback']) {
+    for (const redirect of ['cursor://anysphere.cursor-mcp/other', 'cursor://evil/oauth/callback', 'warp://evil/oauth2callback', 'evilapp://oauth/callback', 'CURSOR://anysphere.cursor-mcp/oauth/callback']) {
       const client = await (await fetch('/register', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ client_name: 'Other', redirect_uris: ['https://client.example.test/callback', redirect] }),
