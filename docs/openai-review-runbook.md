@@ -362,6 +362,27 @@ version or run Scan Tools. Record actual version, scan, review, and publication
 receipts separately. A generic provider hold such as "needs further review"
 requires the provider's review path after concrete source findings are fixed.
 
+### How to upload a version
+
+These are the steps of OpenAI's
+[submission guide](https://developers.openai.com/plugins/deploy/submission):
+
+1. Open the existing OrgX plugin on
+   [the Plugins page](https://platform.openai.com/plugins) and select
+   **Upload new version** or **Create draft from ZIP**. Never start a second
+   plugin.
+2. Upload the ZIP that `chatgpt-plugin/scripts/build_package.py` made. OpenAI
+   asks every ZIP to say how people sign in, also when only a text changes.
+   `mcp.json` names the addresses the server already uses.
+3. Under **Metadata & skills**, check that the new version is selected and solve
+   every required finding.
+4. If **Stage Update** or **New configuration detected** appears for the server,
+   compare the two before you press anything. Nothing should differ. Publishing
+   a staged change makes everyone who is connected sign in again.
+5. Select **Submit for review**. OpenAI answers by email and names no time, and
+   only one review can be open per plugin.
+6. After approval, open the approved version and select **Publish plugin**.
+
 ## Does ChatGPT Open OrgX By Itself?
 
 The submitted cases name OrgX or its records. People do not. Measure this

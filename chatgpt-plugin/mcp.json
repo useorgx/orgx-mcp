@@ -3,7 +3,20 @@
   "mcpServers": {
     "orgx": {
       "type": "streamable-http",
-      "url": "https://mcp.useorgx.com/mcp"
+      "url": "https://mcp.useorgx.com/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://mcp.useorgx.com/authorize",
+            "tokenUrl": "https://mcp.useorgx.com/token",
+            "registrationUrl": "https://mcp.useorgx.com/register",
+            "client": {
+              "mode": "dcr"
+            }
+          }
+        }
+      }
     }
   }
 }

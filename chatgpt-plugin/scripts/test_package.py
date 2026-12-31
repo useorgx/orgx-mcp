@@ -116,6 +116,28 @@ class PackageContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "preserve the published remote endpoint"):
             verify_package.verify()
 
+    def test_every_zip_names_the_sign_in_addresses_and_no_secret(self) -> None:
+        path = self.root / "mcp.json"
+        shipped = path.read_text()
+        for change in (lambda server: server.pop("extensions"),
+                       lambda server: server["extensions"]["com.openai"]["auth"].pop("registrationUrl"),
+                       lambda server: server["extensions"]["com.openai"]["auth"]["client"].update(clientSecret="x")):
+            configuration = json.loads(shipped)
+            change(configuration["mcpServers"]["orgx"])
+            path.write_text(json.dumps(configuration))
+            with self.assertRaisesRegex(ValueError, "name its sign-in addresses, without credentials"):
+                verify_package.verify()
+
+    def test_sign_in_addresses_follow_the_server(self) -> None:
+        moved = {**verify_package.MCP_AUTH, "tokenUrl": "https://mcp.useorgx.com/moved"}
+        configuration = json.loads((self.root / "mcp.json").read_text())
+        configuration["mcpServers"]["orgx"]["extensions"]["com.openai"]["auth"] = moved
+        (self.root / "mcp.json").write_text(json.dumps(configuration))
+        server = {**verify_package.MCP_SERVER, "extensions": {"com.openai": {"auth": moved}}}
+        with patch.object(verify_package, "MCP_AUTH", moved), patch.object(verify_package, "MCP_SERVER", server):
+            with self.assertRaisesRegex(ValueError, "tokenUrl differs from the server's tokenEndpoint"):
+                verify_package.verify()
+
     def test_component_paths_cannot_escape_the_zip(self) -> None:
         self.change_manifest(lambda manifest: self.listing(manifest).__setitem__("logo", "./../outside.png"))
         with self.assertRaisesRegex(ValueError, "Unsafe component path"):

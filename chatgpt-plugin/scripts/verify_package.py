@@ -15,6 +15,16 @@ MANIFEST_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
 PLUGIN_NAME = "app-6a1083cac4788191a47b657dc58c4315"
 MCP_URL = "https://mcp.useorgx.com/mcp"
+# OpenAI asks for these in every ZIP, also when only the listing or a skill
+# changes: https://developers.openai.com/plugins/deploy/submission
+MCP_AUTH = {
+    "type": "oauth",
+    "authorizationUrl": "https://mcp.useorgx.com/authorize",
+    "tokenUrl": "https://mcp.useorgx.com/token",
+    "registrationUrl": "https://mcp.useorgx.com/register",
+    "client": {"mode": "dcr"},
+}
+MCP_SERVER = {"type": "streamable-http", "url": MCP_URL, "extensions": {"com.openai": {"auth": MCP_AUTH}}}
 # ChatGPT can pick a skill by itself when its name matches the task, so a
 # skill for everyday questions is named after the question, not after OrgX.
 SKILLS = ("answer-questions-about-my-business", "orgx-deviation-reporting", "orgx-initiative-ops",
@@ -115,8 +125,15 @@ def verify() -> dict:
     require(not (ROOT / ".mcp.json").exists() and not (ROOT / ".codex-plugin").exists(),
             "Portable package must not contain shadow Codex components")
     config = read_json(package_path("./mcp.json"))
-    require(config == {"$schema": MCP_SCHEMA, "mcpServers": {"orgx": {"type": "streamable-http", "url": MCP_URL}}},
-            "Portable MCP configuration must preserve the published remote endpoint without credentials")
+    require(config == {"$schema": MCP_SCHEMA, "mcpServers": {"orgx": MCP_SERVER}},
+            "Portable MCP configuration must preserve the published remote endpoint and name its sign-in addresses, "
+            "without credentials")
+    server = (REPO / "src/index.ts").read_text()
+    for setting, field in (("authorizeEndpoint", "authorizationUrl"), ("tokenEndpoint", "tokenUrl"),
+                           ("clientRegistrationEndpoint", "registrationUrl")):
+        served = re.search(rf"^  {setting}: '(/[a-z]+)',$", server, re.MULTILINE)
+        require(served is not None and MCP_AUTH[field] == MCP_URL.removesuffix("/mcp") + served.group(1),
+                f"{field} differs from the server's {setting}")
     extensions = manifest["extensions"]
     require(isinstance(extensions, dict) and set(extensions) == {"com.openai"}, "Expected the OpenAI extension namespace")
     openai = extensions["com.openai"]
