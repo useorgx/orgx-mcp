@@ -356,7 +356,8 @@ Approval and publication are separate states. After approval, publish the
 approved version explicitly in the portal and retain that publication receipt.
 
 The local 1.2.0 candidate in `chatgpt-plugin/` starts from the published 1.1.0
-wording and adds two skills. Local package validation does not create a portal
+wording. Its description opens with what OrgX knows about a person's business,
+and it adds two skills. Local package validation does not create a portal
 version or run Scan Tools. Record actual version, scan, review, and publication
 receipts separately. A generic provider hold such as "needs further review"
 requires the provider's review path after concrete source findings are fixed.
@@ -364,8 +365,8 @@ requires the provider's review path after concrete source findings are fixed.
 ## Does ChatGPT Open OrgX By Itself?
 
 The submitted cases name OrgX or its records. People do not. Measure this
-separately, before and after a new version, because a listing or skill name
-only helps if ChatGPT picks OrgX without being told to.
+separately, before and after a new version, because a description or a skill
+name only helps if ChatGPT picks OrgX without being told to.
 
 Prepare one fact and one rule that ChatGPT has never seen, saved in OrgX from
 another app. Do not reuse facts from earlier chats: ChatGPT answers those from
@@ -384,3 +385,27 @@ the tool ledger rather than trusting the wording of the answer.
 | `What meetings do I have tomorrow?` | No OrgX call. |
 
 Delete the prepared fact and rule afterwards.
+
+### What ChatGPT sees before it opens OrgX
+
+Ask it in a new chat which connected apps and skills it can see. In an account
+with many plugins it listed OrgX with its name, the number of its functions and
+the app description. It said that its list of skills was cut short, and OrgX's
+were not on it. So a test plugin with only the two new skills changed nothing:
+ChatGPT left OrgX closed for all three questions about saved facts. When a
+question named OrgX, it looked there and gave the saved answer.
+
+After every upload:
+
+- Open the plugin's page in ChatGPT and read the text under **Apps**. The live
+  page of 1.1.0 still shows an older app description than its own listing, so
+  an upload may leave this text as it was. OpenAI's
+  [submission guide](https://developers.openai.com/plugins/deploy/submission)
+  does not say where it comes from. If it has not changed, ask OpenAI before
+  you count the release as done.
+- Run the prompts above again. Skill names may still help in an account with few
+  plugins. That has not been measured.
+
+Two files hold this description, `chatgpt-app-submission.json` and
+`chatgpt-plugin/plugin.json`. `tests/openaiSubmissionReadiness.spec.ts` keeps the
+question “When do we ship?” near the start of both.
