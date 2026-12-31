@@ -105,6 +105,40 @@ describe('morning brief renders every payload bound to it', () => {
     dom.window.close();
   });
 
+  it('names the card for next actions and never claims that nothing waits', async () => {
+    const dom = await bootBrief({
+      recommendations: Array.from({ length: 7 }, (_, i) => ({ label: `Step ${i + 1}`, reason: `Reason ${i + 1}` })),
+      next_action: { label: 'Step 1' },
+      message: 'Next action: Step 1. Some initiative queues could not be fully checked.',
+    });
+    const text = briefText(dom);
+    expect(dom.window.document.querySelector('h1')?.textContent).toBe('Next actions');
+    expect(text).toContain('Some initiative queues could not be fully checked.');
+    expect(text).not.toContain('Next action: Step 1.');
+    expect(text).not.toMatch(/morning brief|nothing (needs|waits)/i);
+    expect(dom.window.document.querySelector('ox-attention-line')).toBeNull();
+    // Every ranked row that came back is on the card; the long tail is folded.
+    expect(dom.window.document.querySelectorAll('.priority-row')).toHaveLength(7);
+    expect(dom.window.document.querySelectorAll('.next-more .priority-row')).toHaveLength(2);
+    // No time in the answer, so no time on the card.
+    expect(text).not.toMatch(/\d:\d\d/);
+    dom.window.close();
+  });
+
+  it('says so plainly when no work is ranked', async () => {
+    const dom = await bootBrief({ recommendations: [], next_action: null, message: 'No next action is available yet.' });
+    expect(briefText(dom)).toContain('No next action yet');
+    expect(briefText(dom)).not.toMatch(/No brief|nothing (needs|waits)/i);
+    dom.window.close();
+  });
+
+  it('keeps the brief layout when the answer is a brief', async () => {
+    const dom = await bootBrief({ mode: 'morning_brief', summary: 'Quiet day.', pending_decisions: 2, recommendations: [{ label: 'Pick a price' }] });
+    expect(dom.window.document.querySelector('h1')).toBeNull();
+    expect(briefText(dom)).toContain('2 decisions wait on you');
+    dom.window.close();
+  });
+
   it('counts chronicle in_review artifacts as review items and reads their url, type and agent', async () => {
     const now = new Date().toISOString();
     const dom = await bootBrief({ ok: true, _v2_tool: 'orgx_recommend', mode: 'morning_brief', chronicle: {

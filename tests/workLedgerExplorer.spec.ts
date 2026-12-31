@@ -60,6 +60,14 @@ describe('work ledger explorer', () => {
     document.documentElement.innerHTML = '<head></head><body></body>';
   });
 
+  it('carries the name of the brief people asked for, and names the ledger only where it opens', async () => {
+    await mount();
+    expect(document.querySelector('.wl-kind')!.textContent).toBe('Operator brief');
+    expect(document.querySelector('ox-footer')!.getAttribute('action-label')).toContain('Open Work Ledger');
+    click('.wl-explore');
+    await vi.waitFor(() => expect(document.querySelector('[data-view="explore"] .wl-kind')?.textContent).toBe('Operator brief'));
+  });
+
   it('states each entry by the proof the chronicle reports and links it through the host', async () => {
     await mount();
     const rows = Array.from(document.querySelectorAll('.wl-entry'));

@@ -128,6 +128,15 @@
     .priority-row:first-of-type { border-top: 0; }
     .priority-who { width: 28px; height: 28px; display: grid; place-items: center; color: var(--ox-text-muted); }
     .priority-body { min-width: 0; }
+
+    /* Next actions: the same card opened by orgx_get_next_actions, named for what was asked. */
+    .next-head { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 20px; color: var(--ox-text-muted); }
+    .next-head h1 { margin: 0; font: 650 13.5px/1.3 var(--ox-font); letter-spacing: 0; color: var(--ox-text); }
+    .next-head time { margin-left: auto; font: 500 11.5px/1.3 var(--ox-font); font-variant-numeric: tabular-nums; }
+    .next-more > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; border-top: 1px solid var(--ox-border); cursor: pointer; list-style: none; font: 600 13px/1.3 var(--ox-font); color: var(--ox-text-2); }
+    .next-more > summary::-webkit-details-marker { display: none; }
+    .next-more[open] > summary .ox-icon { transform: rotate(180deg); }
+    .next-more[open] .priority-row:first-of-type { border-top: 1px solid var(--ox-border); }
     .priority-title {
       font-size: 14px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; color: var(--ox-text);
       display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
@@ -667,6 +676,33 @@
       return { headline: head, body: rest };
     }
 
+    // orgx_get_next_actions answers with ranked work and nothing else. It never
+    // counts decisions, reviews or output, so the card must not say "nothing
+    // waits on you" from their absence.
+    const BRIEF_FIELDS = ['chronicle', 'summary', 'pending_decisions', 'blocked_items', 'blocked_workstreams', 'top_priorities',
+      'review_items', 'artifacts_produced', 'session_summary', 'value_dashboard', 'workspace_pulse', 'brief_markdown'];
+    function isNextActions(payload) {
+      return Boolean(payload) && typeof payload === 'object' && payload.mode !== 'morning_brief'
+        && ('recommendations' in payload || 'next_action' in payload)
+        && BRIEF_FIELDS.every((key) => payload[key] === undefined);
+    }
+
+    function normalizeNextActions(payload) {
+      const ranked = asArray(payload.recommendations).length ? asArray(payload.recommendations) : payload.next_action ? [payload.next_action] : [];
+      const rows = ranked.map(asObject).map((action) => ({
+        domain: action.domain || action.type || '',
+        title: action.title || action.label || action.key || 'Recommended next step',
+        reason: action.reason || action.summary || action.message || '',
+      }));
+      const first = asObject(payload.next_action);
+      // The server's message opens with the first row again; only the rest is news.
+      const repeats = ['No next action is available yet.', `Next action: ${first.label ?? first.key}.`, `${first.summary} ${first.reason}`];
+      const note = repeats.reduce((text, line) => text.replace(line, ' '), String(payload.message || '')).replace(/\s+/g, ' ').trim();
+      const at = payload.generated_at || payload.created_at;
+      // No time in the answer means no time on the card: a reopened chat would show the wrong one.
+      return { rows, note, when: at ? `${formatShortDay(at)} · ${formatClock(at)}` : '' };
+    }
+
     function normalizeBrief(payload) {
       if (!payload || typeof payload !== 'object') return null;
 
@@ -1004,10 +1040,10 @@
       content.innerHTML = `
         <div class="brief-shell widget-shell-card animate-in">
           <div class="ox-card ox-surface" data-edge="teal">
-            <div class="brief-head"><ox-attention-line tone="calm" count="0"><span>No brief yet</span></ox-attention-line></div>
+            <div class="brief-head"><ox-attention-line tone="calm" count="0"><span>Nothing came back</span></ox-attention-line></div>
             <div class="brief-calm">
-              <div class="brief-calm-title">Nothing needs you</div>
-              <div class="brief-calm-copy">No brief has landed yet. When the next autonomous session finishes, the morning readout will appear here.</div>
+              <div class="brief-calm-title">No answer to show</div>
+              <div class="brief-calm-copy">OrgX sent nothing for this request, so this card can’t say what needs you. Ask again, or open OrgX to see your open work.</div>
             </div>
           </div>
         </div>
@@ -1015,15 +1051,50 @@
     }
 
 
+    const NEXT_ROWS = 5;
+    function renderNextActions(next) {
+      const more = next.rows.slice(NEXT_ROWS);
+      const rows = (from, to) => priorityRows(next.rows, from, to);
+      content.innerHTML = `
+        <div class="brief-shell widget-shell-card animate-in">
+          <div class="ox-card app-flat-card" data-edge="${next.rows.length ? 'teal' : 'mute'}">
+            <div class="brief-head next-head">
+              ${oxIcon('initiative', 16)}<h1>Next actions</h1>${next.when ? `<time>${escapeHtml(next.when)}</time>` : ''}
+            </div>
+            ${
+              next.rows.length
+                ? `<div class="brief-digest">
+                    ${next.note ? `<p class="brief-summary">${escapeHtml(next.note)}</p>` : ''}
+                    <div class="priorities">
+                      <p class="priorities-label" id="next-label">${next.rows.length === 1 ? 'Start here' : 'Start at the top'}</p>
+                      <div role="list" aria-labelledby="next-label">${rows(0, NEXT_ROWS)}</div>
+                      ${more.length ? `<details class="next-more"><summary>${more.length} more${oxIcon('expand', 14)}</summary><div role="list">${rows(NEXT_ROWS)}</div></details>` : ''}
+                    </div>
+                  </div>`
+                : `<div class="brief-calm">
+                    <div class="brief-calm-title">No next action yet</div>
+                    <div class="brief-calm-copy">${escapeHtml(next.note || 'OrgX has no open work to rank here. Goals and tasks you add will show up in order.')}</div>
+                  </div>`
+            }
+            <ox-footer variant="reads" class="brief-footer" state="${next.rows.length ? 'fresh' : 'stale'}" heading="${next.rows.length ? 'Ranked by OrgX' : 'Nothing ranked'}" detail="${next.when ? `as of ${escapeHtml(next.when)}` : 'when you asked'}" action-label="Open OrgX ↗" data-url="${FALLBACK_REVIEW_URL}"></ox-footer>
+          </div>
+        </div>
+      `;
+    }
+
     function renderPriorityRows(brief) {
-      return brief.priorities
-        .slice(0, 3)
+      return priorityRows(brief.priorities, 0, 3);
+    }
+
+    function priorityRows(list, from, to) {
+      return list
+        .slice(from, to)
         .map((priority) => {
           const agentKey = agentFor(priority.agent_name, priority.domain);
           const full = String(priority.title || 'Priority item').replace(/\s+/g, ' ').trim();
           const head = window.OrgXDisclosure.headline(full, 90);
           // The same reason on every row says nothing about this one.
-          const reason = brief.priorities.filter((other) => other.reason === priority.reason).length > 1 ? '' : window.OrgXDisclosure.lead(priority.reason, 110);
+          const reason = list.filter((other) => other.reason === priority.reason).length > 1 ? '' : window.OrgXDisclosure.lead(priority.reason, 110);
           return `
             <div class="priority-row" role="listitem">
               <div class="priority-who">${avatarHtml(agentKey, agentKey ? '' : (priority.agent_name || 'OrgX'), 'inline', { task: head })}</div>
@@ -1287,8 +1358,8 @@
         <div class="brief-shell widget-shell-card animate-in">
           <div class="ox-card ox-surface" data-edge="red">
             <div class="brief-calm" role="alert">
-              <div class="brief-calm-title">Morning brief unavailable</div>
-              <div class="brief-calm-copy">The latest brief could not be loaded. Open live view to retry when the workspace is reachable.</div>
+              <div class="brief-calm-title">Couldn’t load your priorities</div>
+              <div class="brief-calm-copy">OrgX could not be read just now. Open live view to retry when the workspace is reachable.</div>
             </div>
 
             <ox-footer variant="reads" class="brief-footer" state="failed" heading="Couldn’t load" detail="nothing was changed" action-label="Live view ↗" data-url="${FALLBACK_REVIEW_URL}"></ox-footer>
@@ -1304,6 +1375,12 @@
       }
       if (state.error) {
         renderErrorState();
+        return;
+      }
+
+      if (isNextActions(state.brief)) {
+        document.title = 'Next Actions - OrgX';
+        renderNextActions(normalizeNextActions(state.brief));
         return;
       }
 
