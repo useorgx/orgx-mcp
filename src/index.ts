@@ -329,6 +329,7 @@ import {
 } from './bootstrapPayload';
 import { buildSurfaceMap } from './surfaceMap';
 import { compactInspectedRun } from './runInspection';
+import { withoutAnswerProof } from './answerProof';
 import { buildEntityCard } from './entityCard';
 import {
   buildClientSkillOnboarding,
@@ -6212,7 +6213,7 @@ export class OrgXMcp extends McpAgent<
             };
           }
 
-          const [entity, context_pack, outputs] = await Promise.all([
+          const [storedEntity, storedPack, outputs] = await Promise.all([
             this.fetchEntityRecord(
               String(args.type),
               String(args.id),
@@ -6237,6 +6238,8 @@ export class OrgXMcp extends McpAgent<
                 })
               : Promise.resolve(null),
           ]);
+          const entity = withoutAnswerProof(storedEntity);
+          const context_pack = withoutAnswerProof(storedPack);
           if (!entity) {
             return this.toolError(`No ${String(args.type)} found for ${String(args.id)}`, {
               code: 'entity_not_found',
