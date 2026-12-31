@@ -117,10 +117,12 @@ runs:
         fi
 
         headers_file="$(mktemp)"
-        trap 'rm -f "$headers_file"' EXIT
+        # A retry rewinds the output file, which /dev/null does not allow.
+        body_file="$(mktemp)"
+        trap 'rm -f "$headers_file" "$body_file"' EXIT
         status="$(curl --silent --show-error \
           --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 5 \
-          --dump-header "$headers_file" --output /dev/null \
+          --dump-header "$headers_file" --output "$body_file" \
           --write-out '%{http_code}' "$api_url/api/health" || true)"
 
         if [[ "$status" =~ ^30[0-9]$ ]]; then
