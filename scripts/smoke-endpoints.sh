@@ -26,7 +26,8 @@ check_endpoint() {
   tmp="$(mktemp)"
 
   local status
-  status="$(curl -sS -o "$tmp" -w '%{http_code}' "$url")"
+  # One slow database or Redis probe answers 503 for a moment. A real outage outlasts two retries.
+  status="$(curl -sS --retry 2 --retry-delay 5 -o "$tmp" -w '%{http_code}' "$url")"
 
   if [[ "$status" != "$expected_status" ]]; then
     echo "FAIL: $name"
