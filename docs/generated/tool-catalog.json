@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-31T12:43:50.777Z",
-  "sourceHash": "3551d177ae216b72",
+  "generatedAt": "2026-12-31T14:38:55.842Z",
+  "sourceHash": "db02e3f88c6c18c5",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -17281,7 +17281,7 @@
     {
       "id": "orgx_get_workspace_context",
       "title": "Read OrgX Workspace Context",
-      "description": "Read what this person told any of their connected AI apps (Claude, ChatGPT, Gemini, Grok) about their business: facts such as opening hours, shipping days and prices, and rules to follow, each with who saved it, when, and whether a person confirmed it. Use this when they ask about their own business or work and this conversation does not already hold the answer. Also returns optional initiative context, typed references, open goals with the initiatives serving them, capture health, the responsibilities handed to OrgX (each as a readable operating agreement with the clauses still missing, and whether the current cycle is due), a capability report (what each connector and runner can do now, with a reason) and the quality bars in use. Start setup here. Settings are read here too, with settings: all: approvals, models, spending limits, which areas (such as sales or marketing) do daily recurring work, the daily brief email, what agents may do in each connected tool, and passing scores. Does not select a workspace or create a session.",
+      "description": "Read what this person told any of their connected AI apps (Claude, ChatGPT, Gemini, Grok) about their business: facts such as opening hours, shipping days and prices, and rules to follow, each with who saved it, when, and whether a person confirmed it. Use this when they ask about their own business or work and this conversation does not already hold the answer. Also returns optional initiative context, typed references, open goals with the initiatives serving them, capture health, the responsibilities handed to OrgX (each as a readable operating agreement with the clauses still missing, and whether the current cycle is due), a capability report (what each connector and runner can do now, with a reason) and the quality bars in use. Start setup here. In a workspace people share, shared lists who works here, what they did last from any app, and the files and skills they share; read it before starting so you do not repeat or undo their work. Settings are read here too, with settings: all: approvals, models, spending limits, which areas (such as sales or marketing) do daily recurring work, the daily brief email, what agents may do in each connected tool, and passing scores. Does not select a workspace or create a session.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -17322,6 +17322,12 @@
               "all"
             ],
             "description": "Send it alone for a small answer with only the settings. Returns setup.settings: every OrgX setting an agent can read or change (approvals, models, spending, recurring work, daily brief, pull request checks, what agents may do in each connected tool, and the passing score of each quality bar in use), each with its key, value in words, choices, what an agent may do with it, and any suggestion waiting. Read it before changing one with orgx_update_work type setting."
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Send it with workspace_id alone to read one shared file or skill by name, with its version. Names are listed under shared.files."
           },
           "since": {
             "type": "string",
@@ -19861,7 +19867,7 @@
     {
       "id": "orgx_update_work",
       "title": "Update OrgX Work Content",
-      "description": "Edit an existing work record OR attach one reviewable output to it. Supply exactly one of fields or artifact with a stable retry key. An attached artifact may be evaluated by model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts and rules (owner only). fields.rules takes a rule the person gives, or a correction that should hold next time, in their own words, with about for one client or subject; OrgX checks later work against it. It blocks nothing until they approve it at the returned link. fields.facts takes what every connected app should know (keys offer, buyer, proof, voice, or your own); saved as derived, it never replaces a fact the person confirmed. remove: true deletes a rule or fact. To import what another app remembers, have the person paste it, agree what to keep, and name that app in source. Never save passwords, keys or tokens. type quality_bar takes the kind of work as id, listed in orgx_get_workspace_context; edits save an open draft, and a person publishes from the returned review_path. type setting takes its key from orgx_get_workspace_context with settings: all as id, and value plus why as fields; what an agent may not change is kept as a suggestion, and a person decides at the returned review_path. type initiative can take fields.number alone, to name the one number the work should move or add what it reads now, from the person or the named source, never an estimate.",
+      "description": "Edit an existing work record OR attach one reviewable output to it. Supply exactly one of fields or artifact with a stable retry key. An attached artifact may be evaluated by model providers and incur costs. Neither path approves or completes work; context, cost and acceptance are server records. type workspace edits only name, description, facts, rules and files. fields.files shares text files with partners; name a handover Where we are. fields.rules takes a rule or lasting correction in their own words, with about for one client or subject; OrgX checks later work against it. It blocks nothing until they approve it at the returned link. fields.facts takes what every app should know (keys offer, buyer, proof, voice, or your own), saved as derived; it never replaces a confirmed fact. remove: true deletes a rule or fact. To import memory from another app, have the person paste it and agree what to keep; name the app in source. Never save passwords, keys or tokens. type quality_bar: id is the kind of work, listed in orgx_get_workspace_context; edits save a draft that a person publishes at review_path. type setting: id is its key from orgx_get_workspace_context settings: all, fields are value and why; what an agent may not change becomes a suggestion a person decides at review_path. type initiative can take fields.number alone: the one number the work should move, or its reading now, from the person or named source, never an estimate.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -20022,19 +20028,13 @@
                           "pattern": "^[a-z][a-z0-9_]{1,47}$"
                         },
                         "text": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 320
+                          "type": "string"
                         },
                         "label": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 60
+                          "type": "string"
                         },
                         "source": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 120
+                          "type": "string"
                         },
                         "remove": {
                           "type": "boolean",
@@ -20045,9 +20045,7 @@
                         "key"
                       ],
                       "additionalProperties": false
-                    },
-                    "minItems": 1,
-                    "maxItems": 12
+                    }
                   },
                   "rules": {
                     "type": "array",
@@ -20055,14 +20053,10 @@
                       "type": "object",
                       "properties": {
                         "statement": {
-                          "type": "string",
-                          "minLength": 8,
-                          "maxLength": 240
+                          "type": "string"
                         },
                         "about": {
-                          "type": "string",
-                          "minLength": 2,
-                          "maxLength": 80
+                          "type": "string"
                         },
                         "remove": {
                           "type": "boolean",
@@ -20092,9 +20086,23 @@
                         "statement"
                       ],
                       "additionalProperties": false
-                    },
-                    "minItems": 1,
-                    "maxItems": 12
+                    }
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "additionalProperties": true,
+                      "description": "content: whole text. expected_version: the one you read, to replace or remove. skill, remove: true."
+                    }
                   }
                 },
                 "additionalProperties": false

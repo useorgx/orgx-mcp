@@ -64,6 +64,8 @@ export type GatewayDelegationClaims = {
   runId?: string | null;
   workspaceId?: string | null;
   scopes?: readonly string[] | null;
+  /** How the connected app names itself, so partners see which app did the work. Never proof of identity. */
+  clientName?: string | null;
 };
 
 async function signGatewayActorToken(
@@ -403,6 +405,7 @@ export async function callOrgxApiRaw(
     runId?: string | null;
     workspaceId?: string | null;
     scopes?: readonly string[] | null;
+    clientName?: string | null;
     /** Cap the shared headers/body/fallback budget for this operation. */
     timeoutMs?: number;
     /** Raise the budget for an operation the API is known to take longer over. */
@@ -482,6 +485,8 @@ async function callOrgxApiRawImplementation(
   // X-Orgx-Actor-Token instead of trusting these unsigned identity hints.
   if (opts?.userId) {
     headers.set('X-Orgx-User-Id', opts.userId);
+    const clientName = opts.clientName?.replace(/[^\x20-\x7e]/g, '').trim().slice(0, 80);
+    if (clientName && !headers.has('X-OrgX-Client-Name')) headers.set('X-OrgX-Client-Name', clientName);
   }
   if (opts?.userEmail) {
     headers.set('X-Orgx-User-Email', opts.userEmail);
@@ -791,6 +796,7 @@ export async function callOrgxApiJson(
     runId: opts?.runId,
     workspaceId: opts?.workspaceId,
     scopes: opts?.scopes,
+    clientName: opts?.clientName,
     allowFallback: opts?.allowFallback,
     timeoutMs: opts?.timeoutMs,
     slowOperationMs: opts?.slowOperationMs,
