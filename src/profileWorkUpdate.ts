@@ -56,7 +56,7 @@ const isInRepository = (path: string) => !/^(?:[/~]|[a-z]:)/i.test(path) && !pat
 const namesAPlace = (path: string) => path.split('/').some((part) => part.includes('*')
   ? part.replace(/^\*+(?:\.[\p{L}\p{N}]+)+$/u, '').replace(/[^\p{L}\p{N}]/gu, '').length >= 3
   : WORD.test(part));
-/** What a rule would block in the person's coding tools. OrgX only proposes it; the person signs it into force. */
+/** What a rule would block in the person's coding tools. OrgX only proposes it; it takes effect when the person approves it in OrgX. */
 const ruleStops = z.object({
   files: z.array(stopEntry((path) => path.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/(?<=.)\/+$/, ''))
     .refine(isInRepository, 'Send a path inside the repository, such as pricing.json or migrations/**.')
@@ -117,7 +117,7 @@ function blockMessage({ status, stops, approve_path, manage_path }: z.infer<type
   ].filter(Boolean).join(', and ') + (stops.files?.length && stops.commands?.length ? ',' : '');
   switch (status) {
     case 'needs_you':
-      return `It can also stop ${named} in the person's connected coding tools, but nothing is stopped until they sign it. Give them this link to sign with their passkey, on a phone or a computer: ${buildAppUrl(approve_path ?? buildEntityLink('decision', '').path, webUrl)}`;
+      return `It can also stop ${named} in the person's connected coding tools, but nothing is stopped until they approve it. Give them this link to approve it, on a phone or a computer: ${buildAppUrl(approve_path ?? buildEntityLink('decision', '').path, webUrl)}`;
     case 'on':
       return `It already stops ${named} in the person's connected coding tools, and nothing more.${manage_path ? ` Only they can change that, at this link: ${buildAppUrl(manage_path, webUrl)}` : ''}`;
     case 'off':

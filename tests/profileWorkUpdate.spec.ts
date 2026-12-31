@@ -90,7 +90,7 @@ describe('quality bar drafts and workspace profile through update work', () => {
     const { result, request } = await saveRules(savedWith(block));
     expect(JSON.parse(request.mock.calls[0]?.[1].body)).toMatchObject({ rules: [rule], workspace_id: ID });
     expect(result.data).toMatchObject({ rules: { saved: [{ block }] } });
-    expect(result.message).toBe(`${CHECKED} It can also stop commands containing "drop table customers" or "truncate customers" in the person's connected coding tools, but nothing is stopped until they sign it. Give them this link to sign with their passkey, on a phone or a computer: https://useorgx.com/decisions/${OTHER}`);
+    expect(result.message).toBe(`${CHECKED} It can also stop commands containing "drop table customers" or "truncate customers" in the person's connected coding tools, but nothing is stopped until they approve it. Give them this link to approve it, on a phone or a computer: https://useorgx.com/decisions/${OTHER}`);
     expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(result).success).toBe(true);
 
     const files = { files: ['pricing.json', 'migrations/**', 'billing/rates.csv'] };
