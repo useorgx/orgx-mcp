@@ -4015,8 +4015,8 @@
     },
     {
       "name": "orgx_request_independent_artifact_review",
-      "title": "Request Independent OrgX Artifact Review",
-      "description": "Queue an independent evaluator for a completed artifact. OrgX chooses the evaluator and persists the assessment. May incur model costs or use external providers; the producing agent cannot choose the score.",
+      "title": "Check a Draft or Request an OrgX Review",
+      "description": "Checks a draft against its source and returns the result without storing the draft, or queues an independent evaluator for a completed artifact, which OrgX chooses and whose assessment it keeps. Uses external model providers and may incur model costs; the producing agent cannot choose the score.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4053,8 +4053,8 @@
         }
       ],
       "_meta": {
-        "openai/toolInvocation/invoking": "Request Independent OrgX Artifact Review...",
-        "openai/toolInvocation/invoked": "Request Independent OrgX Artifact Review finished",
+        "openai/toolInvocation/invoking": "Check a Draft or Request an OrgX Review...",
+        "openai/toolInvocation/invoked": "Check a Draft or Request an OrgX Review finished",
         "openai/readOnlyHint": false,
         "mcp/securitySchemes": [
           {

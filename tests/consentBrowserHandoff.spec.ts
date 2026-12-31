@@ -123,8 +123,7 @@ describe('OAuth consent browser handoff', () => {
 
     try {
       await page.goto('https://mcp.useorgx.test/consent.html?state_key=test-state');
-      await page.waitForSelector('#configure-stage.active');
-      await page.getByRole('button', { name: 'Review access', exact: true }).click();
+      await page.waitForSelector('#review-stage.active');
       try {
         await Promise.all([
           page.waitForURL(

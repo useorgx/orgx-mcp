@@ -327,11 +327,11 @@ interface RegisteredToolLike {
  * in the same order and fields, converting schemas with toListedJsonSchema.
  * Call after the first tool is registered; safe to call more than once.
  */
-export function installListedToolSchemas(server: McpServer): void {
+export function installListedToolSchemas(server: McpServer, onList?: () => void): void {
   const tools = (server as unknown as { _registeredTools?: Record<string, RegisteredToolLike> })._registeredTools;
   if (!tools) return;
   const registry = server as unknown as { _registeredTools: Record<string, RegisteredToolLike> };
-  server.server.setRequestHandler(ListToolsRequestSchema, () => ({
+  server.server.setRequestHandler(ListToolsRequestSchema, () => (onList?.(), {
     tools: Object.entries(registry._registeredTools)
       .filter(([, tool]) => tool.enabled)
       .map(([name, tool]) => {

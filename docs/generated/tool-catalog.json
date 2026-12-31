@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-30T20:25:54.909Z",
-  "sourceHash": "4d11c961b76b74e5",
+  "generatedAt": "2026-12-30T23:20:10.334Z",
+  "sourceHash": "e2285f8c4654653a",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -14990,7 +14990,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 25000,
-                "description": "The finished work itself, as text. For code, use the test output or the diff."
+                "description": "The work itself, as text. For code, use the test output or the diff."
               },
               "said": {
                 "type": "string",
@@ -18516,8 +18516,8 @@
     },
     {
       "id": "orgx_request_independent_artifact_review",
-      "title": "Request Independent OrgX Artifact Review",
-      "description": "Queue an independent evaluator for a completed artifact. OrgX chooses the evaluator and persists the assessment. May incur model costs or use external providers; the producing agent cannot choose the score.",
+      "title": "Check a Draft or Request an OrgX Review",
+      "description": "Check a draft against its source now, or queue a review of saved work. To check a draft, send check with the draft and the source text: a separate model reads both once, OrgX confirms every quote, and the riskiest claim comes back in this answer. It needs no saved work and stores nothing. If the person has not given the draft or its source, ask for them first. For work already saved in OrgX, send artifact_id instead: OrgX chooses the evaluator and keeps the assessment. Uses external model providers and may incur model costs. The producing agent cannot choose the score.",
       "category": "Workflow Operations",
       "inputSchema": {
         "type": "object",
@@ -18525,17 +18525,64 @@
           "artifact_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Completed work_artifacts UUID to evaluate"
+            "description": "Saved work to review. Leave out when sending check."
           },
           "idempotency_key": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
             "description": "Required idempotency key for this write. Generate one stable value per intended change (for example \"<client>:<operation>:<uuid>\") and resend the same key with identical input when retrying after a timeout or unknown outcome; OrgX applies the write at most once and replays the original result. Use a new key for a different change; reusing a key with different input is rejected."
+          },
+          "check": {
+            "type": "object",
+            "properties": {
+              "work": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 25000,
+                "description": "The work itself, as text. For code, use the test output or the diff."
+              },
+              "said": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "What you are about to tell the person about it, word for word."
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "What the person calls it, such as \"your sheet\" or \"the test log\"."
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60000
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 6,
+                "description": "What the work was made from: the sheet, notes, log or brief. Copy the parts it used exactly as they are."
+              }
+            },
+            "required": [
+              "work"
+            ],
+            "additionalProperties": false,
+            "description": "A draft and what it was made from, to check now. Copy both exactly. Nothing is stored."
           }
         },
         "required": [
-          "artifact_id",
           "idempotency_key"
         ],
         "additionalProperties": false,

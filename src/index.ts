@@ -19,6 +19,8 @@ import {
 } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { UriTemplate } from '@modelcontextprotocol/sdk/shared/uriTemplate.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { projectDraftCheck } from './draftCheck';
+import { captureFirstStep, type FirstStepStage } from './firstSteps';
 import { installListedToolSchemas } from './listedToolJsonSchema';
 import { GetTaskPayloadRequestSchema, RELATED_TASK_META_KEY } from '@modelcontextprotocol/sdk/types.js';
 import * as Sentry from '@sentry/cloudflare';
@@ -1419,6 +1421,7 @@ export class OrgXMcp extends McpAgent<
     ) {
       return;
     }
+    if (completion.status === 'success') this.noteFirstStep('first_tool_call');
     const userId = this.resolveUserId();
     const delivery = recordDurableMcpToolInvocation({
       env: this.env,
@@ -1459,6 +1462,12 @@ export class OrgXMcp extends McpAgent<
     } catch {
       void delivery;
     }
+  }
+
+  /** The steps after Connect, once per connection, under the id the pairing started with. */
+  private noteFirstStep(stage: FirstStepStage): void {
+    if (this.isDirectoryReviewProfile()) return;
+    captureFirstStep({ env: this.env, ctx: this.ctx, stage, identity: this.props ?? {} });
   }
 
   private observeSessionToolCall(toolName: string): void {
@@ -1865,7 +1874,7 @@ export class OrgXMcp extends McpAgent<
     this.registerTools();
     // List schemas the way zod 3 listed them (additionalProperties:false on
     // every object, which ChatGPT strict mode relies on).
-    installListedToolSchemas(this.server);
+    installListedToolSchemas(this.server, () => this.noteFirstStep('tools_listed'));
     // A scoped run token (oxrun2) is granted tools by name and nothing else:
     // resources and prompts would read OrgX data outside that grant.
     if (!this.hasScopedRunToken()) {
@@ -8551,6 +8560,19 @@ export class OrgXMcp extends McpAgent<
           const data = split.data.data && typeof split.data.data === 'object' ? split.data.data as Record<string, unknown> : split.data;
           return { content: [{ type: 'text', text: summarizeArtifactReviewEnvelope(data as any) }], structuredContent: data, ...(split.meta ? { _meta: split.meta } : {}) };
         }, tool.id, effective);
+        if (tool.id === 'orgx_request_independent_artifact_review' && canonicalArgs.check) return this.withOrgx(async () => {
+          if (canonicalArgs.artifact_id) return this.toolError('Send check for a draft or artifact_id for saved work, not both.', { code: 'invalid_input', status: 400 });
+          // One paid read with nothing stored, so it is never sent to a second data plane.
+          const raw = await this.requestPublicOperation('/api/v1/reviews/draft', {
+            method: 'POST', body: JSON.stringify(canonicalArgs.check),
+          }, { allowFallback: false, slowOperationMs: 55_000 });
+          const result = projectDraftCheck(raw);
+          if (result.structuredContent.status !== 'could_not_check') this.noteFirstStep('first_checked_result');
+          return result;
+        }, tool.id, effective);
+        if (tool.id === 'orgx_request_independent_artifact_review' && !canonicalArgs.artifact_id) {
+          return this.toolError('Send check with a draft and what it was made from, or artifact_id for saved work.', { code: 'invalid_input', status: 400 });
+        }
         if (tool.id === 'orgx_complete_work_with_proof' && canonicalArgs.type === 'task') return this.withOrgx(async () => {
           const request = await taskProofCompletionRequest(canonicalArgs);
           const reported = await this.requestPublicOperation('/api/v1/workflows/complete-with-proof', {

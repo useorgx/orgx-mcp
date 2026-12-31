@@ -261,7 +261,7 @@ const completionProofArtifactSchema = z.object({
 /** Mirrors the app's WorkCheckInputSchema (lib/server/expectations/workCheckInput.ts). */
 const WORK_SOURCE_TEXT_MAX = 60_000;
 const workCheckSchema = z.object({
-  work: z.string().trim().min(1).max(25_000).describe('The finished work itself, as text. For code, use the test output or the diff.'),
+  work: z.string().trim().min(1).max(25_000).describe('The work itself, as text. For code, use the test output or the diff.'),
   said: z.string().trim().min(1).max(2000).optional().describe('What you are about to tell the person about it, word for word.'),
   sources: z.array(z.object({
     label: z.string().trim().min(1).max(120).describe('What the person calls it, such as "your sheet" or "the test log".'),
@@ -543,9 +543,12 @@ export const WORKFLOW_TOOL_ADAPTERS: readonly WorkflowToolAdapter[] = [
   operation('orgx_open_artifact_review', 'review_artifact', 'Open OrgX Artifact Review',
     'Read an artifact review packet and open the review widget. Supply an artifact ID, scope the next pending artifact to an entity, or use the authenticated workspace pending queue.',
     project('review_artifact', ['artifact_id', 'entity_id', 'workspace_id']), { executionKind: 'chatgpt', annotations: readOnly }),
-  operation('orgx_request_independent_artifact_review', 'request_independent_artifact_review', 'Request Independent OrgX Artifact Review',
-    'Queue an independent evaluator for a completed artifact. OrgX chooses the evaluator and persists the assessment. May incur model costs or use external providers; the producing agent cannot choose the score.',
-    project('request_independent_artifact_review', ['artifact_id', 'idempotency_key'], { idempotency_key: retryKey }), {
+  operation('orgx_request_independent_artifact_review', 'request_independent_artifact_review', 'Check a Draft or Request an OrgX Review',
+    'Check a draft against its source now, or queue a review of saved work. To check a draft, send check with the draft and the source text: a separate model reads both once, OrgX confirms every quote, and the riskiest claim comes back in this answer. It needs no saved work and stores nothing. If the person has not given the draft or its source, ask for them first. For work already saved in OrgX, send artifact_id instead: OrgX chooses the evaluator and keeps the assessment. Uses external model providers and may incur model costs. The producing agent cannot choose the score.',
+    { ...project('request_independent_artifact_review', ['artifact_id', 'idempotency_key'], { idempotency_key: retryKey }),
+      artifact_id: z.string().guid().optional().describe('Saved work to review. Leave out when sending check.'),
+      check: workCheckSchema.optional().describe('A draft and what it was made from, to check now. Copy both exactly. Nothing is stored.'),
+    }, {
       executionKind: 'client', annotations: { ...appendOnly, openWorldHint: true },
     }),
   operation('orgx_complete_work_with_proof', 'orgx_act', 'Complete OrgX Work With Proof',

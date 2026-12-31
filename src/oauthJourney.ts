@@ -18,7 +18,8 @@ import { CONSENT_BROWSER_STAGES, CONSENT_FAILURE_REASONS, safeOAuthDestination, 
 export function captureOAuthJourney(params: {
   env: PosthogTelemetryEnv;
   ctx?: Lifecycle;
-  request: Request;
+  /** Absent after pairing, where the session already carries the person's opt-out. */
+  request?: Request;
   stage: OAuthJourneyStage;
   journey?: OAuthJourney;
   identity?: OAuthJourneyIdentity;
@@ -34,7 +35,7 @@ export function captureOAuthJourney(params: {
     ctx: params.ctx,
     event: 'mcp_pairing_step',
     distinctId: accountId ?? `mcp:${attempt ?? crypto.randomUUID()}`,
-    optOut: params.request.headers.get('dnt') === '1' || journey?.telemetryOptOut === true || identity?.telemetryOptOut === true,
+    optOut: params.request?.headers.get('dnt') === '1' || journey?.telemetryOptOut === true || identity?.telemetryOptOut === true,
     properties: {
       stage: params.stage,
       ...(attempt ? { pairing_attempt_id: attempt } : {}),
