@@ -194,3 +194,61 @@ Every capture: no horizontal overflow, no page errors, both themes.
   breakpoints and was not changed.
 - The older Decisions and Artifact Review widgets still say "ChatGPT" in a few
   places and do not use the host module yet.
+
+## Second pass, 2026-12-31
+
+Four captures from ChatGPT on an iPhone showed what the first pass missed. The
+phone rules now live in one block at the end of `panel.css`.
+
+- **The composer is taller than the floor.** Its top edge is 129pt above the
+  bottom of the view (the app's own tab bar sits under it), and a host that
+  reports only a top inset used to turn the floor off. The floor is 140 and the
+  larger of it and the reported bottom wins.
+- **The answer is two full-size buttons** (`.pn-dock`), sticky above the
+  composer. They replace the kit footer on a phone, and the floating clone of
+  that footer is gone.
+- **Choosing several is its own screen.** "Select none" clears and stays;
+  Cancel leaves.
+- **Rows** give the title the full width, with one line under it. State is a
+  mark and a word; no state is told by colour alone.
+- **An opened piece is the page**: list filters and the card's frame step aside.
+- **Fields are 16px**, so iOS does not zoom when one is focused.
+- The header keeps the workspace name and +. Refresh and "How OrgX works" are
+  in the name's menu.
+
+### Workspace switching, tool marks and batches
+
+- **The picked workspace is kept per person**, in the `OAuthState` object
+  (`src/panelWorkspaceChoice.ts`). It used to live only in the MCP session, and
+  ChatGPT may run the next press on another one. The panel's reads use the
+  choice first, then the session, then the inferred workspace. It never decides
+  where an agent's tool call writes. `workspace action=set` updates it too.
+- **A switch is confirmed before it is believed.** The panel shows only the
+  workspace being opened, reads up to three times, then says it did not open.
+- **Tools wear their own mark** (Codex, ChatGPT, Claude, Cursor), from the same
+  set the home page uses. Copilot keeps its letters: the set has none.
+- **A batch goes out four at a time**, refreshes once, and ends in one sentence
+  with a way back to the ones that were not saved. Decisions that ask the same
+  thing can be picked together.
+
+## Holding still, 2026-12-31
+
+A field opened on ChatGPT for iPhone sat behind the composer and the keyboard,
+and presses moved the page.
+
+- **The repaint was closing the field.** A keyboard changes the view's height;
+  the panel re-read the host on every resize and repainted, which removed the
+  field being typed in. The host module now reports only real changes, holds the
+  insets while someone types, and no background repaint runs over a field.
+- **A field sits just under the header.** That band is clear whether the host
+  resizes the view for the keyboard or draws over it without saying so. The
+  question, the field and its send button are placed together.
+- **Nothing floats while typing.** Pinned bars go back into the page.
+- **A pressed control stays under the finger** after a repaint. Cancel and send
+  return to the place the note was opened from.
+- **Send back several** opens at the top, quick reasons first, without raising
+  the keyboard.
+- The header keeps its height while a workspace opens, and its row moves 8pt
+  down in ChatGPT, whose title bar blurs what is right under it.
+
+`tests/panelPhoneKeyboard.spec.ts` runs both keyboard behaviours.

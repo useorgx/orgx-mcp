@@ -89,6 +89,7 @@ describe('who the panel is inside', () => {
 
 describe('what the device gets', () => {
   it('carries the platform, touch and safe areas from the host context into the DOM', async () => {
+    // 34 is the phone's own gesture area; the composer over it is still there, so the floor holds.
     const m = await open({ platform: 'mobile', deviceCapabilities: { touch: true, hover: false }, safeAreaInsets: { top: 47, right: 0, bottom: 34, left: 0 } });
     expect(html(m).getAttribute('data-platform')).toBe('mobile');
     expect(html(m).getAttribute('data-touch')).toBe('true');
@@ -156,7 +157,7 @@ describe('what the device gets', () => {
 });
 
 describe('inside ChatGPT on a phone', () => {
-  function chatgpt(win: Window, insets = { top: 120, right: 0, bottom: 96, left: 0 }) {
+  function chatgpt(win: Window, insets = { top: 120, right: 0, bottom: 160, left: 0 }) {
     (win as unknown as Record<string, unknown>).openai = {
       userAgent: { device: { type: 'mobile' }, capabilities: { hover: false, touch: true } },
       displayMode: 'fullscreen',
@@ -203,7 +204,7 @@ describe('inside ChatGPT on a phone', () => {
     expect(html(m).getAttribute('data-platform')).toBe('mobile');
     expect(html(m).getAttribute('data-display-mode')).toBe('fullscreen');
     expect(html(m).style.getPropertyValue('--pn-safe-top')).toBe('120px');
-    expect(html(m).style.getPropertyValue('--pn-safe-bottom')).toBe('96px');
+    expect(html(m).style.getPropertyValue('--pn-safe-bottom')).toBe('160px');
     // Full screen that ChatGPT owns: no toggle of ours, it has its own way back.
     expect(doc(m).querySelector('.pn-display')).toBeNull();
   });
@@ -220,7 +221,7 @@ describe('inside ChatGPT on a phone', () => {
     expect(html(m).getAttribute('data-safe-source')).toBe('floor');
     // The host starts the content below its own title bar; only the composer is over the view.
     expect(html(m).style.getPropertyValue('--pn-safe-top')).toBe('0px');
-    expect(html(m).style.getPropertyValue('--pn-safe-bottom')).toBe('92px');
+    expect(html(m).style.getPropertyValue('--pn-safe-bottom')).toBe('140px');
   });
 
   it('never applies the floor inline, on the desktop, or outside ChatGPT', async () => {
@@ -246,11 +247,11 @@ describe('inside ChatGPT on a phone', () => {
     mounted.push(m);
     const win = m.dom.window as unknown as Window & { openai: { safeArea: { insets: Record<string, number> } } };
     win.OrgXPanelHost.apply(null);
-    win.openai.safeArea = { insets: { top: 0, right: 0, bottom: 40, left: 0 } };
+    win.openai.safeArea = { insets: { top: 0, right: 0, bottom: 34, left: 0 } };
     win.dispatchEvent(new win.CustomEvent('openai:set_globals', { detail: { globals: { safeArea: win.openai.safeArea } } }));
     await m.flush();
     expect(html(m).style.getPropertyValue('--pn-safe-top')).toBe('0px');
-    expect(html(m).style.getPropertyValue('--pn-safe-bottom')).toBe('40px');
+    expect(html(m).style.getPropertyValue('--pn-safe-bottom')).toBe('140px');
   });
 
   it('places the tour card inside the open area, never under the host bars', async () => {

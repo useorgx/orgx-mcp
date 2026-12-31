@@ -23,7 +23,8 @@ import { snapshot, D1 } from './fixtures/panel';
  */
 const PHONE = { width: 390, height: 844 };
 const BAR = 108;
-const COMPOSER = 90;
+// The composer's top edge, measured on a real phone in December 2026; the app's own tab bar sits under it.
+const COMPOSER = 130;
 const HOST_BAR = `<div id="host-bar" style="position:fixed;left:0;right:0;top:0;height:${BAR}px;z-index:2147483647;background:rgba(10,12,16,.8);pointer-events:auto"></div>`;
 const HOST_COMPOSER = `<div id="host-composer" style="position:fixed;left:0;right:0;bottom:0;height:${COMPOSER}px;z-index:2147483647;background:rgba(10,12,16,.8);pointer-events:auto"></div>`;
 const CHROME = HOST_BAR + HOST_COMPOSER;
@@ -115,6 +116,30 @@ describe('the harness itself', () => {
   }, 30000);
 });
 
+describe('choosing several on a phone', () => {
+  it('is a screen of its own, clears without leaving, and Cancel brings the decision back', async () => {
+    const ctx = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true, colorScheme: 'dark' });
+    const page = await ctx.newPage();
+    await installHostedWidgetFixtures(page);
+    try {
+      await page.goto(`${panelUrl}?gallery=true&platform=mobile&host=chatgpt&display=fullscreen&safe=0,0,140,0&state=bulk`);
+      await page.locator('.bulk').waitFor();
+      expect(await page.locator('.pn-detail').isVisible()).toBe(false);
+      const approve = await hitAtCenter(page, '[data-action="bulk-approve"]');
+      expect(approve.bottom!).toBeLessThanOrEqual(PHONE.height - COMPOSER);
+      const all = page.locator('[data-action="bulk-mode"]');
+      await all.tap();
+      expect(await all.textContent()).toBe('Select none');
+      await all.tap();
+      // Nothing is picked, and the person is still choosing.
+      expect(await page.locator('[data-action="bulk-check"][aria-checked="true"]').count()).toBe(0);
+      expect(await page.locator('.pn-detail').isVisible()).toBe(false);
+      await page.locator('.queue-sel.is-done').tap();
+      expect(await page.locator('.pn-detail').isVisible()).toBe(true);
+    } finally { await ctx.close(); }
+  }, 30000);
+});
+
 describe.each([
   ['the host draws its bar over the view and reports its insets', { insets: { top: BAR, right: 0, bottom: COMPOSER, left: 0 }, barOverView: true }],
   ['the host starts the content below its bar and reports nothing (the floor)', {}],
@@ -191,23 +216,45 @@ describe.each([
   it('keeps Approve and Send back in reach while a long packet scrolls', async () => {
     const { page, close } = await open({ ...host, tall: true });
     try {
-      await page.evaluate(() => window.scrollTo(0, 120));
-      await page.waitForTimeout(200);
-      // The real footer is below the view; its clone floats above the composer.
-      await page.locator('#pn-float ox-footer').waitFor();
-      const footer = await hitAtCenter(page, '#pn-float ox-footer');
-      expect(footer.found).toBe(true);
-      expect(footer.hitsSelf, `floating footer is covered by ${footer.hit}`).toBe(true);
-      expect(footer.bottom, 'floating footer sits under the composer').toBeLessThanOrEqual(PHONE.height - COMPOSER + 1);
-      // A press on the clone rules through the real footer.
-      await page.locator('#pn-float ox-footer').evaluate((f) => f.dispatchEvent(new CustomEvent('ox-primary', { bubbles: true, composed: true })));
+      for (const y of [0, 120]) {
+        await page.evaluate((to) => window.scrollTo(0, to), y);
+        await page.waitForTimeout(150);
+        for (const sel of ['.pn-dock [data-action="sendback"]', '.pn-dock [data-action="dock-go"]']) {
+          const r = await hitAtCenter(page, sel);
+          expect(r.hitsSelf, `${sel} is covered by ${r.hit} at ${y}`).toBe(true);
+          expect(r.bottom, `${sel} sits under the composer`).toBeLessThanOrEqual(PHONE.height - COMPOSER);
+          expect(r.bottom! - r.top!, `${sel} is a full-size button`).toBeGreaterThanOrEqual(48);
+        }
+      }
+      // One pair of buttons, not the footer's and the phone's.
+      expect(await page.locator('.pn-detail ox-footer').isVisible()).toBe(false);
+      // Past the packet the buttons leave with it: nothing over the queue still answers the decision above.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(150);
+      expect((await hitAtCenter(page, '.pn-dock [data-action="dock-go"]')).hitsSelf).toBe(false);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.locator('.pn-dock [data-action="dock-go"]').tap();
       await page.waitForTimeout(300);
       const calls = await page.evaluate(() => (window as unknown as { __calls: { name: string }[] }).__calls.map((c) => c.name));
       expect(calls).toContain('orgx_widget_decide');
-      // Once the real footer scrolls into view, the clone goes.
+    } finally { await close(); }
+  }, 30000);
+
+  it('opens on a page with no sideways scroll, no iOS zoom on focus, and the last row clear of the composer', async () => {
+    const { page, close } = await open(host);
+    try {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+      await page.locator('.pn-dock [data-action="sendback"]').tap();
+      const note = page.locator('.composer textarea').first();
+      await note.waitFor();
+      expect(await note.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+      const r = await hitAtCenter(page, '.composer textarea');
+      expect(r.hitsSelf, `the note is covered by ${r.hit}`).toBe(true);
+      await page.locator('[data-action="cancel-sendback"]').first().tap();
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await page.waitForTimeout(250);
-      expect(await page.locator('#pn-float').count()).toBe(0);
+      await page.waitForTimeout(150);
+      const last = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.panel button')].map((b) => b.getBoundingClientRect().bottom)));
+      expect(last).toBeLessThanOrEqual(PHONE.height - COMPOSER);
     } finally { await close(); }
   }, 30000);
 

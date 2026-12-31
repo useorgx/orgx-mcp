@@ -10,6 +10,32 @@ import {
 import { toSkybridgeResourceUri } from '../src/widgetConfig';
 
 describe('authHandler widget compatibility routes', () => {
+  it.each([
+    [
+      '/.well-known/oauth-protected-resource',
+      'resource_documentation',
+      'https://docs.useorgx.com/docs/api/mcp-protocol#oauth-scopes',
+    ],
+    ['/codex', 'documentation', 'https://docs.useorgx.com/docs/guides/toolkit'],
+    [
+      '/cursor',
+      'documentation',
+      'https://docs.useorgx.com/docs/guides/cursor-mcp-setup',
+    ],
+  ])('sends readers of %s to a docs page that exists', async (path, key, url) => {
+    const response = await authHandler.fetch(
+      new Request(`https://mcp.useorgx.com${path}`),
+      {
+        MCP_SERVER_URL: 'https://mcp.useorgx.com',
+        ORGX_WEB_URL: 'https://www.useorgx.com',
+      },
+      {} as ExecutionContext
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ [key]: url });
+  });
+
   it('normalizes a PEM Ed25519 key to the registry raw-key record', async () => {
     const raw = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
     const spkiPrefix = Uint8Array.from([

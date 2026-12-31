@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Work Ledger - OrgX</title>
+  <title>Operator Brief - OrgX</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2302040a'/%3E%3Cpath d='M18 20h28M18 32h28M18 44h18' stroke='%2300c9a7' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="shared/kit/ox-tokens.css" />
   <link rel="stylesheet" href="shared/interaction-kit.css" />
@@ -21,9 +21,11 @@
   <script src="shared/live-panel.js"></script>
   <style>
     /*
-     * Work Ledger — the orgx_get_operator_brief result drawn as a receipt card
-     * (canvas K1 "receipt at volume", K4 "every way the card can arrive"):
-     * one card that carries its window and time, because it stays in the chat
+     * Operator brief: the orgx_get_operator_brief result drawn as a receipt
+     * card. The card carries the name people asked for; "Work Ledger" is only
+     * said where a button opens that page in OrgX. Drawn from canvas K1
+     * "receipt at volume" and K4 "every way the card can arrive": one card
+     * that carries its window and time, because it stays in the chat
      * after the ledger moves on; the headline; what was produced; which
      * clients wrote to the record and on what evidence; the latest entries.
      * Inline lists never pass three rows; the rest is one link away.
@@ -471,8 +473,8 @@
 </head>
 <body>
   <div class="container wl-page" id="content">
-    <article class="wl ox-surface" data-edge="mute" aria-busy="true" aria-label="Loading the Work Ledger">
-      <div class="wl-hd"><span class="wl-kind">Work Ledger</span></div>
+    <article class="wl ox-surface" data-edge="mute" aria-busy="true" aria-label="Loading the operator brief">
+      <div class="wl-hd"><span class="wl-kind">Operator brief</span></div>
       <div class="wl-bd">
         <span class="wl-sk h"></span>
         <span class="wl-sk" style="width:38%"></span>
@@ -976,9 +978,9 @@
       }).join('');
 
       var edge = refreshFailed ? 'mute' : tally.fail ? 'red' : attention || readFailures(chronicle).length ? 'amber' : 'teal';
-      return '<article class="wl ox-surface" data-view="explore" data-edge="' + edge + '" aria-label="Every Work Ledger entry">' +
+      return '<article class="wl ox-surface" data-view="explore" data-edge="' + edge + '" aria-label="Every entry in this operator brief">' +
         '<div class="wl-hd"><ox-glyph kind="receipt"' + (attention && !refreshFailed ? ' tone="amber"' : '') + '></ox-glyph>' +
-        '<span class="wl-kind">Work Ledger</span>' +
+        '<span class="wl-kind">Operator brief</span>' +
         '<span class="wl-src"><b>' + escapeHtml(chronicle.workspaceName || 'This workspace') + '</b> · ' + escapeHtml(period) + '</span>' +
         '<button type="button" class="kx-back" data-explore="close">Back to summary</button>' +
         '</div>' +
@@ -1073,8 +1075,8 @@
         : null;
       if (!chronicle) {
         content.innerHTML =
-          '<article class="wl ox-surface" data-edge="mute" aria-label="OrgX Work Ledger">' +
-          '<div class="wl-hd"><ox-glyph kind="receipt"></ox-glyph><span class="wl-kind">Work Ledger</span></div>' +
+          '<article class="wl ox-surface" data-edge="mute" aria-label="OrgX operator brief">' +
+          '<div class="wl-hd"><ox-glyph kind="receipt"></ox-glyph><span class="wl-kind">Operator brief</span></div>' +
           '<div class="wl-bd"><h1 class="wl-headline">Nothing recorded yet.</h1>' +
           '<p class="wl-note">Work lands here when a connected client, such as Claude Code, Codex or Cursor, records a session, receipt, decision or artifact.</p></div>' +
           '<ox-footer variant="reads" state="stale" heading="No entries yet" detail="" action-label="Open Work Ledger ↗"></ox-footer>' +
@@ -1122,9 +1124,9 @@
       var edge = refreshFailed ? 'mute' : needsYou ? 'amber' : 'teal';
 
       content.innerHTML =
-        '<article class="wl ox-surface" data-edge="' + edge + '" aria-label="OrgX Work Ledger">' +
+        '<article class="wl ox-surface" data-edge="' + edge + '" aria-label="OrgX operator brief">' +
         '<div class="wl-hd"><ox-glyph kind="receipt"' + (needsYou && !refreshFailed ? ' tone="amber"' : '') + '></ox-glyph>' +
-        '<span class="wl-kind">Work Ledger</span>' +
+        '<span class="wl-kind">Operator brief</span>' +
         '<span class="wl-src"><b>' + escapeHtml(chronicle.workspaceName || 'This workspace') + '</b></span>' +
         '</div>' +
         '<div class="wl-bd">' +

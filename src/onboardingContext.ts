@@ -40,6 +40,21 @@ function compactMemory(value: unknown) {
   };
 }
 
+/** Who else works here, what they just did and what they shared. Absent when one person uses the workspace. */
+function compactShared(value: unknown) {
+  const shared = object(value);
+  if (!Array.isArray(shared.recent) || !Array.isArray(shared.files)) return null;
+  const files = shared.files.slice(0, FIRST_READ_LIMIT);
+  return {
+    people: Array.isArray(shared.people) ? shared.people : null,
+    ...(shared.handover ? { handover: shared.handover } : {}),
+    recent: shared.recent.slice(0, 10), files,
+    ...(shared.files.length > files.length ? { files_total: shared.files.length } : {}),
+    ...(Array.isArray(shared.shared_with_you) ? { shared_with_you: shared.shared_with_you.slice(0, FIRST_READ_LIMIT) } : {}),
+    ...(typeof shared.note === 'string' ? { note: shared.note } : {}),
+  };
+}
+
 export function projectOnboardingContext(raw: Record<string, unknown>) {
   const data = object(raw.data);
   const workspace = object(data.workspace);
@@ -47,6 +62,7 @@ export function projectOnboardingContext(raw: Record<string, unknown>) {
     throw new Error('OrgX could not confirm the workspace. Check account access before continuing.');
   }
   const memory = compactMemory(data.memory);
+  const shared = compactShared(data.shared);
   const report = object(data.capability_report);
   const systems = Array.isArray(report.systems) ? report.systems : null;
   const canContinue = flag(report.can_continue_unattended);
@@ -70,6 +86,7 @@ export function projectOnboardingContext(raw: Record<string, unknown>) {
         ...(typeof workspace.name === 'string' ? { name: workspace.name } : {}),
       },
       ...(memory ? { memory } : {}),
+      ...(shared ? { shared } : {}),
       references,
       capability_report: systems ? {
         systems: [...systems].sort((a, b) => rank(a) - rank(b)).slice(0, limit).map(compactSystem),

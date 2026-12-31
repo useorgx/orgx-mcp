@@ -58,11 +58,14 @@
    * safeArea.insets as device notches and gesture areas; whether a given
    * build also reports the composer is not documented. When the panel is
    * inside ChatGPT on a phone, fills the screen, and no insets are reported,
-   * this floor keeps the last row and the tour's buttons above the composer
-   * (80pt plus the home indicator, measured on an iPhone with a Dynamic
-   * Island). The top is the host's: never padded unless it reports an inset.
+   * this floor keeps the last row, the decision's buttons and the tour's
+   * buttons above them (measured on an iPhone with a Dynamic Island, December
+   * 2026: the composer's top edge is 129pt above the bottom of the view, with
+   * the app's own tab bar under it). A smaller reported bottom is the device's
+   * gesture area, not the composer, so the larger of the two wins. The top is
+   * the host's: never padded unless it reports an inset.
    */
-  var CHATGPT_PHONE_FLOOR = { top: 0, right: 0, bottom: 92, left: 0 };
+  var CHATGPT_PHONE_FLOOR = { top: 0, right: 0, bottom: 140, left: 0 };
   var state = {
     kind: 'unknown',
     kindSource: null,
@@ -99,6 +102,19 @@
     return 'unknown';
   }
 
+  /** A phone's keyboard changes the view's height and the insets; the host's bars are where they were. */
+  function typing() {
+    var el = doc && doc.activeElement;
+    return Boolean(state.platform === 'mobile' && el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|range|button)$/.test(el.type))));
+  }
+  var drawn = '';
+  /** Only what the panel draws from is news. Insets reach the page as CSS variables, without a repaint. */
+  function emitIfNew() {
+    var now = [state.kind, state.platform, inferTouch(), state.displayMode, state.modes.join()].join('|');
+    if (now === drawn) return;
+    drawn = now;
+    emit();
+  }
   function emit() {
     listeners.slice().forEach(function call(fn) {
       try { fn(snapshot()); } catch (error) { if (global.console && console.error) console.error('[OrgX Panel] host listener failed:', error); }
@@ -181,6 +197,7 @@
   /** Read one host context (initial or changed). Unknown fields are ignored. */
   function apply(context) {
     if (context && typeof context === 'object') state.context = Object.assign({}, state.context || {}, context);
+    var held = typing() ? { safe: state.safe, source: state.safeSource } : null;
     var fromChatGPT = fromOpenAI();
     if (fromChatGPT) state.context = Object.assign({}, state.context || {}, fromChatGPT);
     var c = state.context || {};
@@ -211,9 +228,13 @@
       var floor = chatGptPhoneFloor();
       state.safe = floor || { top: 0, right: 0, bottom: 0, left: 0 };
       state.safeSource = floor ? 'floor' : 'none';
+    } else if (state.safeSource === 'host') {
+      var under = chatGptPhoneFloor();
+      if (under) state.safe.bottom = Math.max(state.safe.bottom, under.bottom);
     }
+    if (held) { state.safe = held.safe; state.safeSource = held.source; }
     paint();
-    emit();
+    emitIfNew();
   }
 
   /** Inside ChatGPT, on a phone, filling the screen: the bars are over us. */
@@ -303,6 +324,12 @@
       global.clearTimeout(resizeTimer);
       resizeTimer = global.setTimeout(function reapply() { apply(null); }, 120);
     }, { passive: true });
+    // Read them again once the keyboard has gone.
+    if (doc && doc.addEventListener) doc.addEventListener('focusout', function onLeave() {
+      if (state.platform !== 'mobile') return;
+      global.clearTimeout(resizeTimer);
+      resizeTimer = global.setTimeout(function reapply() { apply(null); }, 600);
+    });
   }
 
   // First paint from what is known before any host context arrives.

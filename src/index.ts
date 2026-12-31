@@ -93,6 +93,7 @@ import {
   resolveSessionUserEmail,
   resolveSessionUserId,
 } from './sessionIdentity';
+import { readPanelWorkspaceChoice, savePanelWorkspaceChoice } from './panelWorkspaceChoice';
 import { formatInitiativeMarkdown, type OrgXInitiative } from './formatters';
 import { formatForLLM } from './responseSummarizer';
 import {
@@ -329,6 +330,7 @@ import {
 } from './bootstrapPayload';
 import { buildSurfaceMap } from './surfaceMap';
 import { compactInspectedRun } from './runInspection';
+import { withoutAnswerProof } from './answerProof';
 import { buildEntityCard } from './entityCard';
 import {
   buildClientSkillOnboarding,
@@ -2090,7 +2092,8 @@ export class OrgXMcp extends McpAgent<
   private delegationClaims(): GatewayDelegationClaims {
     const runId = this.props?.runId;
     if (this.props?.authSource !== 'run_token' || typeof runId !== 'string') {
-      return {};
+      const clientName = this.readHandshakeClientInfo()?.name ?? this.sessionContext?.clientName;
+      return clientName ? { clientName } : {};
     }
     return {
       runId,
@@ -2757,6 +2760,10 @@ export class OrgXMcp extends McpAgent<
         mutating: isMutatingOperation(toolId),
       });
       const typed = isRemedyCode(diagnostic.code);
+      // The message already carries the ruling. This is an answer, not a fault.
+      if (error instanceof OrgXApiError && error.backendCode === 'decision_already_resolved') {
+        return this.toolError(message, { code: 'decision_already_resolved', status: error.statusCode, details: { retryable: false } });
+      }
       if (error instanceof OrgXApiError) {
         return this.toolError(message, {
           code: typed
@@ -3561,6 +3568,9 @@ export class OrgXMcp extends McpAgent<
               name: this.sessionContext.workspaceName ?? null,
             }
           : null,
+      chosenWorkspace: () => this.isDirectoryReviewProfile()
+        ? Promise.resolve(null)
+        : readPanelWorkspaceChoice(this.env.OAUTH_STATE, userId()),
       sessionInitiative: () => this.sessionContext?.initiativeId ?? null,
       fetchInitiativeBrief: (initiativeId) =>
         fetchContextPack(
@@ -6212,7 +6222,7 @@ export class OrgXMcp extends McpAgent<
             };
           }
 
-          const [entity, context_pack, outputs] = await Promise.all([
+          const [storedEntity, storedPack, outputs] = await Promise.all([
             this.fetchEntityRecord(
               String(args.type),
               String(args.id),
@@ -6237,6 +6247,8 @@ export class OrgXMcp extends McpAgent<
                 })
               : Promise.resolve(null),
           ]);
+          const entity = withoutAnswerProof(storedEntity);
+          const context_pack = withoutAnswerProof(storedPack);
           if (!entity) {
             return this.toolError(`No ${String(args.type)} found for ${String(args.id)}`, {
               code: 'entity_not_found',
@@ -8522,7 +8534,7 @@ export class OrgXMcp extends McpAgent<
         if (tool.backendRequest) return this.withOrgx(async () => {
           const request = tool.backendRequest!(effective);
           const onboarding = tool.id === 'orgx_get_workspace_context' && args.projection === 'onboarding';
-          if (onboarding && ['initiative_id', 'bars', 'settings', 'responsibility_id', 'since'].some(key => args[key] !== undefined)) {
+          if (onboarding && ['initiative_id', 'bars', 'settings', 'responsibility_id', 'since', 'file'].some(key => args[key] !== undefined)) {
             return this.toolError('For onboarding, supply only workspace_id if needed. Omit projection for detailed context.', { code: 'invalid_input', status: 400 });
           }
           const raw = await this.requestPublicOperation(request.path, {
@@ -8725,7 +8737,15 @@ export class OrgXMcp extends McpAgent<
       }, async (args: Record<string, unknown>) => {
         const blocked = auth(tool.id, tool.securitySchemes);
         if (blocked) return blocked;
-        if (tool.id === 'orgx_widget_select_workspace') return this.executeContractTool('orgx_bootstrap', { workspace_id: args.workspace_id }, tool.securitySchemes, allowedTools);
+        if (tool.id === 'orgx_widget_select_workspace') {
+          const result = await this.executeContractTool('orgx_bootstrap', { workspace_id: args.workspace_id }, tool.securitySchemes, allowedTools);
+          // A name means the workspace was read as this person, so they may open it.
+          const { workspaceId, workspaceName } = this.sessionContext;
+          if (!result.isError && workspaceId && workspaceId === args.workspace_id && workspaceName && !this.isDirectoryReviewProfile()) {
+            await savePanelWorkspaceChoice(this.env.OAUTH_STATE, this.resolveUserId(), { id: workspaceId, name: workspaceName });
+          }
+          return result;
+        }
         return this.withOrgx(async () => {
           const { _context, artifact_id, ...input } = args;
           const verb = tool.id === 'orgx_widget_approve_artifact' ? 'approve' : 'request-changes';
@@ -14057,6 +14077,10 @@ export class OrgXMcp extends McpAgent<
                 workspaceName: workspace.name,
               };
               await this.saveSessionContext();
+              // Asked for in words, it moves the panel too: the last choice wins wherever it was made.
+              if (!this.isDirectoryReviewProfile()) {
+                await savePanelWorkspaceChoice(this.env.OAUTH_STATE, resolvedUserId, { id: workspace.id, name: workspace.name });
+              }
 
               const liveUrl = buildLiveUrl(undefined, undefined, { workspace: workspace.id });
 

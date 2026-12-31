@@ -38,7 +38,7 @@ const ORGX_USER_ID = '33333333-3333-4333-8333-333333333333';
 const WORKSPACE_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_WORKSPACE_ID = '44444444-4444-4444-8444-444444444444';
 const INITIATIVE_ID = '22222222-2222-4222-8222-222222222222';
-const CONTEXT_IDENTITY = { userEmail: 'bootstrap-reviewer@example.test', orgxUserId: ORGX_USER_ID };
+const CONTEXT_IDENTITY = { userEmail: 'bootstrap-reviewer@example.test', orgxUserId: ORGX_USER_ID, clientName: 'bootstrap-access-fixture' };
 const ownedWorkspace = { id: WORKSPACE_ID, type: 'workspace', name: 'Owned directory fixture' };
 const priorContext = {
   workspaceId: OTHER_WORKSPACE_ID, workspaceName: 'Prior authorized fixture',
@@ -295,6 +295,8 @@ describe('Claude directory bootstrap workspace authorization', () => {
 
   it('preserves the authenticated run and its tool ceiling when preparing workspace context', async () => {
     const delegation = {
+      // A run speaks for its owner, so it does not name an app.
+      clientName: undefined,
       runId: '66666666-6666-4666-8666-666666666666',
       workspaceId: WORKSPACE_ID,
       scopes: ['orgx_bootstrap'],

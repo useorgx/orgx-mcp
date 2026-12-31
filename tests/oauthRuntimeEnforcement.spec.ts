@@ -388,6 +388,7 @@ describe('OAuth scope enforcement through the live MCP registry', () => {
         userId: USER_ID,
         userEmail: 'oauth-user@example.com',
         orgxUserId: ORGX_USER_ID,
+        clientName: 'orgx-oauth-runtime-enforcement-test',
       });
     } finally {
       await closeHarness(harness);
@@ -435,6 +436,7 @@ describe('OAuth scope enforcement through the live MCP registry', () => {
           userId: USER_ID,
           userEmail: 'oauth-user@example.com',
           orgxUserId: ORGX_USER_ID,
+          clientName: 'orgx-oauth-runtime-enforcement-test',
         }
       );
     } finally {
@@ -971,6 +973,7 @@ describe('OAuth scope enforcement through the live MCP registry', () => {
         userId: USER_ID,
         userEmail: 'oauth-user@example.com',
         orgxUserId: ORGX_USER_ID,
+        clientName: 'orgx-oauth-runtime-enforcement-test',
       });
     } finally {
       await closeHarness(harness);

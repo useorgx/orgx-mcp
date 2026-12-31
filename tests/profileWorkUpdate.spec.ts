@@ -49,6 +49,23 @@ describe('quality bar drafts and workspace profile through update work', () => {
     expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(result).success).toBe(true);
   });
 
+  it('shares files, names the version, and tells the app how to settle a clash with a partner', async () => {
+    const files = [{ name: 'Where we are', content: 'Done: list. Next: calls.' }, { name: 'Tone', content: 'Plain.', skill: true }];
+    const answer = (saved: unknown[], conflicts: unknown[]) => vi.fn().mockResolvedValue({ data: { workspace: { id: ID, name: 'OrgX', description: null }, files: { saved, removed: [], not_found: [], conflicts }, ...retry, idempotent_replay: false } });
+    const request = answer([{ name: 'Where we are', version: 2 }], []);
+    const result = await executeProfileWorkUpdate(args({ type: 'workspace', id: ID, fields: { files } }), request);
+    expect(JSON.parse(request.mock.calls[0]?.[1].body).files).toEqual([files[0], { name: 'Tone', content: 'Plain.', kind: 'skill' }]);
+    expect(result.message).toContain('Saved Where we are (version 2)');
+    expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(result).success).toBe(true);
+
+    const clash = await executeProfileWorkUpdate(args({ type: 'workspace', id: ID, fields: { files: [files[0]] } }), answer([], [{ name: 'Where we are', current_version: 3 }]));
+    expect(clash.message).toContain('Not saved: Where we are is already at version 3');
+    expect(clash.message).toContain('expected_version 3');
+    expect(CANONICAL_OUTPUT_SCHEMAS.orgx_write.safeParse(clash).success).toBe(true);
+    expect(refusal({ type: 'workspace', id: ID, fields: { files: [{ name: 'Empty' }] } })).not.toBeNull();
+    expect(refusal({ type: 'workspace', id: ID, fields: { facts: [] } })).toContain('Send 1 to 12 entries.');
+  });
+
   it('writes workspace facts and says which were saved and which a person had already confirmed', async () => {
     const facts = [{ key: 'offer', text: 'Checked agent work', source: 'artifact:homepage' }, { key: 'buyer', text: 'Everyone' }];
     const request = vi.fn().mockResolvedValue({ data: { workspace: { id: ID, name: 'OrgX', description: null }, facts: { written: ['offer'], skipped_confirmed: ['buyer'] }, ...retry, idempotent_replay: false } });
@@ -167,6 +184,8 @@ describe('quality bar drafts and workspace profile through update work', () => {
     const broken = rulesInput({ statement: rule.statement, stops: 'pricing.json' });
     expect(refusal({ ...broken, fields: { description: 'Made-up lamps.', ...broken.fields } })).toBe('Invalid input: expected object, received string (rules[0].stops) at fields');
     expect(refusal({ type: 'task', id: ID, fields: { description: 'Paint it.', priority: 'soon' } })).toMatch(/^Invalid option: expected one of "low".* \(priority\) at fields$/);
+    expect(refusal({ type: 'task', id: ID, fields: { metadata: { owner: 'Dana', stage: 2 } } }))
+      .toBe('Unrecognized keys: "owner", "stage". metadata takes only notes, tags and, on a task, acceptance_criteria. Anything else belongs in description or notes at fields.metadata');
     // Nothing says which kind was meant.
     for (const fields of [{}, { colour: 'red' }]) expect(refusal({ type: 'task', id: ID, fields })).toBe('Invalid input at fields');
   });
