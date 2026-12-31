@@ -39,7 +39,7 @@ Authorization policy:
 https://mcp.useorgx.com/.well-known/orgx-authorization-policy
 
 Scope reference:
-https://docs.useorgx.com/api/scopes
+https://docs.useorgx.com/docs/api/mcp-protocol#oauth-scopes
 
 OAuth sessions expose the intersection of the selected tool profile and the
 granted resource scopes. After connecting, compare the tools your client lists

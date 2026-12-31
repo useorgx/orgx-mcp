@@ -1123,7 +1123,7 @@ export const authHandler = {
         authorization_servers: [serverUrl],
         scopes_supported: [...OAUTH_SCOPES_SUPPORTED],
         bearer_methods_supported: ['header'],
-        resource_documentation: 'https://docs.useorgx.com/api/scopes',
+        resource_documentation: 'https://docs.useorgx.com/docs/api/mcp-protocol#oauth-scopes',
         authorization_policy:
           `${serverUrl}/.well-known/orgx-authorization-policy`,
       };
@@ -1398,7 +1398,7 @@ export const authHandler = {
         description:
           'OrgX platform - AI-powered initiative management, decisions, and org memory',
         homepage: 'https://useorgx.com',
-        documentation: 'https://docs.useorgx.com/integrations/codex',
+        documentation: 'https://docs.useorgx.com/docs/guides/toolkit',
         capabilities: { tools: true, resources: true, prompts: true },
         tools: (serverManifest.tools ?? []).map((tool) => ({
           name: tool.name,
@@ -1495,7 +1495,7 @@ tool_timeout_sec = 60
         description:
           'OrgX execution control plane for Cursor with bootstrap, resumable workstreams, proof, and decision loops.',
         homepage: 'https://useorgx.com',
-        documentation: 'https://docs.useorgx.com/integrations/cursor',
+        documentation: 'https://docs.useorgx.com/docs/guides/cursor-mcp-setup',
         source_client: 'cursor',
         capabilities: {
           mcp: true,
