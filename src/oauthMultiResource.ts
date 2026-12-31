@@ -43,10 +43,14 @@ export type MultiResourceProviderOptions<Env> = Omit<
 /**
  * App links a sign-in code may be sent to. Any installed app can claim a link
  * scheme, so this is a list of exact addresses, never a scheme: Grok Bot and
- * Cursor register this one, sometimes on its own. S256 PKCE still keeps an app
- * that intercepts the code from using it.
+ * Grok Build (once Cursor) register the first, sometimes on its own, and Warp
+ * the second. S256 PKCE still keeps an app that intercepts the code from using
+ * it.
  */
-export const APP_LINK_CALLBACKS: ReadonlySet<string> = new Set(['cursor://anysphere.cursor-mcp/oauth/callback']);
+export const APP_LINK_CALLBACKS: ReadonlySet<string> = new Set([
+  'cursor://anysphere.cursor-mcp/oauth/callback',
+  'warp://mcp/oauth2callback',
+]);
 
 function refusedAppLink(redirectUri: string | null, challengeMethod: string | null): string | null {
   if (!redirectUri || /^https?:/i.test(redirectUri)) return null;
