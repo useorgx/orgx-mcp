@@ -200,8 +200,6 @@
     "/people/[id]",
     "/performance",
     "/playground",
-    "/precedents",
-    "/precedents/[claimId]",
     "/pricing",
     "/pricing/[plan]",
     "/privacy",
@@ -224,6 +222,8 @@
     "/review/[provider]/[token]",
     "/reviews",
     "/roadmap",
+    "/rulebook",
+    "/rulebook/[claimId]",
     "/runs",
     "/runs/[runId]",
     "/runtime/compare",
@@ -446,6 +446,14 @@
     {
       "source": "/openapi.yaml",
       "destination": "/api/v1/openapi.yaml"
+    },
+    {
+      "source": "/precedents",
+      "destination": "/rulebook"
+    },
+    {
+      "source": "/precedents/:id",
+      "destination": "/rulebook/:id"
     }
   ],
   "query": {

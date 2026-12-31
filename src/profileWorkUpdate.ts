@@ -71,7 +71,7 @@ export const workspaceRuleWrite = z.object({
   about: z.string().trim().min(2).max(80).optional(),
   remove: z.literal(true).optional(),
   stops: ruleStops.optional()
-    .describe('Only for a rule a coding tool could break. files: repository paths (pricing.json, migrations/**). commands: text they contain, two words or more. Ask which, never guess. Not with about or remove.'),
+    .describe('For a rule coding tools could break. files: paths the person named (pricing.json, migrations/**). None named? Leave stops out, OrgX looks. commands: text they contain, two words or more. Not with about or remove.'),
 }).strict()
   .refine((rule) => !rule.stops || rule.about === undefined, { path: ['stops'], message: 'A block cannot tell which client the work is for. Leave out stops, or leave out about if the rule holds for all work.' })
   .refine((rule) => !rule.stops || rule.remove === undefined, { path: ['stops'], message: 'Leave out stops when dropping a rule. Only the person can turn a block off.' });
@@ -94,7 +94,8 @@ function factsMessage(facts: z.infer<typeof savedFacts>): string {
     facts.not_saved_full?.length ? `Not saved, memory is full: ${facts.not_saved_full.join(', ')}. Ask the person which facts to drop, then send remove: true for those.` : '',
   ].filter(Boolean).join(' ');
 }
-const managePath = z.string().startsWith('/precedents/');
+// A rule's own page. It moved from /precedents to /rulebook, and an app of either age may answer.
+const managePath = z.string().regex(/^\/(?:rulebook|precedents)\//);
 const savedBlock = z.object({
   status: z.enum(['needs_you', 'on', 'off', 'not_proposed']),
   stops: z.object({ commands: z.array(z.string()).optional(), files: z.array(z.string()).optional() }),
