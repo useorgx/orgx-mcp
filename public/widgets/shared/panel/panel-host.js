@@ -102,6 +102,19 @@
     return 'unknown';
   }
 
+  /** A phone's keyboard changes the view's height and the insets; the host's bars are where they were. */
+  function typing() {
+    var el = doc && doc.activeElement;
+    return Boolean(state.platform === 'mobile' && el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|range|button)$/.test(el.type))));
+  }
+  var drawn = '';
+  /** Only what the panel draws from is news. Insets reach the page as CSS variables, without a repaint. */
+  function emitIfNew() {
+    var now = [state.kind, state.platform, inferTouch(), state.displayMode, state.modes.join()].join('|');
+    if (now === drawn) return;
+    drawn = now;
+    emit();
+  }
   function emit() {
     listeners.slice().forEach(function call(fn) {
       try { fn(snapshot()); } catch (error) { if (global.console && console.error) console.error('[OrgX Panel] host listener failed:', error); }
@@ -184,6 +197,7 @@
   /** Read one host context (initial or changed). Unknown fields are ignored. */
   function apply(context) {
     if (context && typeof context === 'object') state.context = Object.assign({}, state.context || {}, context);
+    var held = typing() ? { safe: state.safe, source: state.safeSource } : null;
     var fromChatGPT = fromOpenAI();
     if (fromChatGPT) state.context = Object.assign({}, state.context || {}, fromChatGPT);
     var c = state.context || {};
@@ -218,8 +232,9 @@
       var under = chatGptPhoneFloor();
       if (under) state.safe.bottom = Math.max(state.safe.bottom, under.bottom);
     }
+    if (held) { state.safe = held.safe; state.safeSource = held.source; }
     paint();
-    emit();
+    emitIfNew();
   }
 
   /** Inside ChatGPT, on a phone, filling the screen: the bars are over us. */
@@ -309,6 +324,12 @@
       global.clearTimeout(resizeTimer);
       resizeTimer = global.setTimeout(function reapply() { apply(null); }, 120);
     }, { passive: true });
+    // Read them again once the keyboard has gone.
+    if (doc && doc.addEventListener) doc.addEventListener('focusout', function onLeave() {
+      if (state.platform !== 'mobile') return;
+      global.clearTimeout(resizeTimer);
+      resizeTimer = global.setTimeout(function reapply() { apply(null); }, 600);
+    });
   }
 
   // First paint from what is known before any host context arrives.

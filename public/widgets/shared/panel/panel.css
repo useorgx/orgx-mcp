@@ -2242,3 +2242,21 @@ html[data-platform="mobile"] .row.is-check.is-in .row-title, html[data-platform=
 /* The message sits over the content, never over the two answers under it. */
 html[data-platform="mobile"] body:has(.pn-dock) .pn-toast { bottom: calc(92px + var(--pn-under)); }
 .row.is-check .row-chk > .cl-av { visibility: hidden; }
+
+/* Typing on a phone. The keyboard takes the lower half and the host may or may
+   not resize the view for it, so nothing floats over the field: what was
+   pinned to the bottom goes back into the page, with room under it to bring
+   the field up beneath the header (panel-app.js, "Holding still"). */
+html[data-platform="mobile"][data-typing] .panel, html[data-platform="mobile"] .panel:has(.composer textarea) { padding-bottom: 640px; }
+html[data-platform="mobile"][data-typing] .pn-dock, html[data-platform="mobile"][data-typing] .bulk, html[data-platform="mobile"][data-typing] .oc-act, html[data-platform="mobile"][data-typing] .pn-detail .actions > ox-footer { position: static; }
+html[data-platform="mobile"][data-typing] body::after { display: none !important; }
+html[data-platform="mobile"] .composer textarea { min-height: 96px; }
+html[data-platform="mobile"] .panel { overflow-anchor: none; }
+/* Send back several: the note first, then what it goes to. */
+html[data-platform="mobile"] .pn-list:has(.bulk.is-note) { display: flex; flex-direction: column; }
+html[data-platform="mobile"] .bulk.is-note { order: -1; position: static; margin-top: 0; border-top: 0; }
+html[data-platform="mobile"] .pn-list:has(.bulk.is-note) .queue-head, html[data-platform="mobile"] .pn-list:has(.bulk.is-note) .row:not(:has([aria-checked="true"])), html[data-platform="mobile"] .pn-list:has(.bulk.is-note) .bulk-g:not(:has([aria-checked="true"])), html[data-platform="mobile"] .pn-list:has(.bulk.is-note) .bulk-gb, html[data-platform="mobile"] .pn-list:has(.bulk.is-note) .qcap { display: none; }
+/* ChatGPT's title bar blurs the first few points under it. */
+html[data-platform="mobile"][data-host="chatgpt"][data-display-mode="fullscreen"] .panel .top { padding-top: 8px; }
+html[data-platform="mobile"][data-host="chatgpt"][data-display-mode="fullscreen"] { --pn-over: calc(max(var(--pn-safe-top), env(safe-area-inset-top, 0px)) + 120px); }
+html .pn-tabs-hold { display: contents; }
