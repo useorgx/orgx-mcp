@@ -379,9 +379,13 @@ These are the steps of OpenAI's
 4. If **Stage Update** or **New configuration detected** appears for the server,
    compare the two before you press anything. Nothing should differ. Publishing
    a staged change makes everyone who is connected sign in again.
-5. Select **Submit for review**. OpenAI answers by email and names no time, and
+5. Open **Review information**, then **Review details**. The release notes come
+   with the ZIP. The ZIP leaves out the reviewer's sign-in, the test cases and the
+   link to the video, and OpenAI keeps what was saved for them. Check that all three
+   are still there and that the sign-in works.
+6. Select **Submit for review**. OpenAI answers by email and names no time, and
    only one review can be open per plugin.
-6. After approval, open the approved version and select **Publish plugin**.
+7. After approval, open the approved version and select **Publish plugin**.
 
 ## Does ChatGPT Open OrgX By Itself?
 

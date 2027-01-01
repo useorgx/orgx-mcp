@@ -137,7 +137,14 @@ def verify() -> dict:
     extensions = manifest["extensions"]
     require(isinstance(extensions, dict) and set(extensions) == {"com.openai"}, "Expected the OpenAI extension namespace")
     openai = extensions["com.openai"]
-    require(isinstance(openai, dict) and set(openai) == {"interface", "onboardingSkill"}, "Unexpected OpenAI extension fields")
+    require(isinstance(openai, dict) and set(openai) == {"interface", "onboardingSkill", "publication"},
+            "Unexpected OpenAI extension fields")
+    # OpenAI keeps the last version's notes when a ZIP brings none, so every version brings its own.
+    require(isinstance(openai["publication"], dict) and set(openai["publication"]) == {"release_notes"},
+            "Publication may only carry release notes")
+    text_field(openai["publication"]["release_notes"], "publication.release_notes", 4000)
+    require(f"Version {manifest['version']}." in openai["publication"]["release_notes"],
+            "Release notes must name the version they describe")
     require(openai["onboardingSkill"] == "./skills/orgx-initiative-ops/SKILL.md", "Onboarding must use the included initiative skill")
     package_path(openai["onboardingSkill"])
     interface = openai["interface"]

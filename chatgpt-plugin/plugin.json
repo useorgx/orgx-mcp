@@ -46,7 +46,10 @@
         "logo": "./assets/logo.png",
         "supportURL": "https://useorgx.com/support"
       },
-      "onboardingSkill": "./skills/orgx-initiative-ops/SKILL.md"
+      "onboardingSkill": "./skills/orgx-initiative-ops/SKILL.md",
+      "publication": {
+        "release_notes": "Version 1.2.0. The description and the listing start with the questions OrgX answers about a person's business and work, such as “When do we ship?” and “What needs my decision?”. Two skills are new: answer-questions-about-my-business reads what was saved, and remember-for-all-my-ai-apps saves a fact or a rule when the person asks for it. The first example prompt checks a draft against its source. The server address and the way people sign in stay the same."
+      }
     }
   }
 }
