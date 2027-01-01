@@ -210,6 +210,9 @@
     /* What the person saved, on the same left edge as the heading. */
     .sr-saved { padding: 0 10px; }
     .sr-saved .sm-list:first-child > .sm-row:first-child { padding-top: 6px; }
+    /* A saved line that leads the work is closed off by one hairline. */
+    .sr-lead { padding-bottom: 0; }
+    .sr-lead .sr-saved { margin: 0 10px 6px; padding: 0; border-bottom: 1px solid var(--ox-border); }
     .sr-near { margin: 8px 0 2px; font-size: 13px; line-height: 1.5; color: var(--ox-text-2); }
     .sr-fold { margin: 0 10px; padding-top: 4px; border-top: 1px solid var(--ox-border); }
     .sr-fold .sr-toolbar, .sr-fold .sr-filter-panel { margin-left: 0; margin-right: 0; }
@@ -1310,6 +1313,10 @@
       var Saved = window.OrgXSavedMemory;
       var saved = data.results.filter(Saved.isSaved).map(Saved.fromSearch).filter((r) => r.says);
       var alsoSaved = saved.length ? [] : Saved.fromOtherWords(data.also_saved);
+      // OrgX found no saved line that holds most of the words. Apps pad a question
+      // with words of their own, so a line that holds one that matters still leads.
+      var nearest = Saved.sharing(alsoSaved, data.query);
+      var otherSaved = alsoSaved.filter((row) => nearest.indexOf(row) < 0);
       var normalizedResults = data.results.filter((item) => !Saved.isSaved(item)).map(item => normalizeResult(item, data.type));
       var hasSaved = saved.length > 0 || alsoSaved.length > 0;
       window.OrgXWidgetRuntime.reportSearchWidgetEvent('rendered');
@@ -1389,6 +1396,11 @@
                 <button type="button" class="page-btn" onclick="changePage(1)" ${currentPage === totalPages ? 'disabled' : ''}>Next</button>
               </div>` : ''}`;
 
+      var nearestHtml = nearest.length ? `<div class="sr-saved">${Saved.listHtml(nearest, { id: 'nearest', limit: 3 })}</div>` : '';
+      var otherSavedHtml = otherSaved.length ? `<div class="sr-fold">${window.OrgXDisclosure.more({
+        id: 'other-words', label: nearest.length ? 'What else you have saved' : 'What you have saved', hint: 'not a close match', body: Saved.listHtml(otherSaved)
+      })}</div>` : '';
+
       // What the person saved answers the question; the records around it wait
       // one tap down, and still say when one of them needs a decision.
       if (saved.length || (alsoSaved.length && !visibleResults.length)) {
@@ -1396,10 +1408,10 @@
           kind: 'Search',
           source: data.query ? quoted(data.query) : '<b>What you saved</b>',
           help: true,
-          count: saved.length ? saved.length + ' saved' : '',
-          body: `<div class="sr-bd"><div class="sr-saved">${saved.length
+          count: saved.length || nearest.length ? (saved.length || nearest.length) + ' saved' : '',
+          body: `<div class="sr-bd">${nearest.length ? nearestHtml + otherSavedHtml : `<div class="sr-saved">${saved.length
               ? Saved.listHtml(saved)
-              : '<p class="sr-near" role="status">Nothing uses these words. This is what you have saved:</p>' + Saved.listHtml(alsoSaved, { id: 'other-words', limit: 5 })}</div>
+              : '<p class="sr-near" role="status">No close match. This is what you have saved:</p>' + Saved.listHtml(alsoSaved, { id: 'other-words', limit: 5 })}</div>`}
             ${visibleResults.length ? `<div class="sr-fold"${waiting.length ? ' data-need' : ''}>${window.OrgXDisclosure.more({
               id: 'work', body: toolsHtml + workHtml,
               label: visibleResults.length + (hasMore ? '+' : '') + (visibleResults.length === 1 ? ' work record also matches' : ' work records also match'),
@@ -1418,11 +1430,10 @@
         help: true,
         // One count everywhere: "20+ results" when OrgX has more pages, the
         // range below reads "1–3 of 20+", and the footer says how many loaded.
-        count: normalizedResults.length + (hasMore ? '+' : '') + (normalizedResults.length === 1 && !hasMore ? ' result' : ' results'),
-        body: `${toolsHtml}<div class="sr-bd">${workHtml}
-            ${alsoSaved.length ? `<div class="sr-fold">${window.OrgXDisclosure.more({
-              id: 'other-words', label: 'What you have saved', hint: 'none of it uses these words', body: Saved.listHtml(alsoSaved)
-            })}</div>` : ''}
+        count: (nearest.length ? nearest.length + ' saved · ' : '') + normalizedResults.length + (hasMore ? '+' : '') + (normalizedResults.length === 1 && !hasMore ? ' result' : ' results'),
+        // One shared word is a guess, so the work stays in view under the line.
+        body: `${nearestHtml && `<div class="sr-bd sr-lead">${nearestHtml}</div>`}${toolsHtml}<div class="sr-bd">${workHtml}
+            ${otherSavedHtml}
           </div>`,
         footer: footer
       }));

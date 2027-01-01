@@ -355,9 +355,111 @@ In the OpenAI plugin portal release notes, summarize:
 Approval and publication are separate states. After approval, publish the
 approved version explicitly in the portal and retain that publication receipt.
 
-The local 1.1.0 candidate in `chatgpt-plugin/` is reconstructed from verified
-source lineage; the original published 1.0.0 manifest/ZIP has not been
-exported. Local package validation does not create a portal version or run
-Scan Tools. Record actual version, scan, review, and publication receipts
-separately. A generic provider hold such as "needs further review" requires
-the provider's review path after concrete source findings are fixed.
+The local 1.2.0 candidate in `chatgpt-plugin/` starts from the published 1.1.0
+wording. Its description opens with what OrgX knows about a person's business,
+and it adds two skills. Local package validation does not create a portal
+version or run Scan Tools. Record actual version, scan, review, and publication
+receipts separately. A generic provider hold such as "needs further review"
+requires the provider's review path after concrete source findings are fixed.
+
+### How to upload a version
+
+These are the steps of OpenAI's
+[submission guide](https://developers.openai.com/plugins/deploy/submission):
+
+1. Open the existing OrgX plugin on
+   [the Plugins page](https://platform.openai.com/plugins) and select
+   **Upload new version** or **Create draft from ZIP**. Never start a second
+   plugin.
+2. Upload the ZIP that `chatgpt-plugin/scripts/build_package.py` made. OpenAI
+   asks every ZIP to say how people sign in, also when only a text changes.
+   `mcp.json` names the addresses the server already uses.
+3. Under **Metadata & skills**, check that the new version is selected and solve
+   every required finding.
+4. If **Stage Update** or **New configuration detected** appears for the server,
+   compare the two before you press anything. Nothing should differ. Publishing
+   a staged change makes everyone who is connected sign in again.
+5. Select **Submit for review**. OpenAI answers by email and names no time, and
+   only one review can be open per plugin.
+6. After approval, open the approved version and select **Publish plugin**.
+
+## Does ChatGPT Open OrgX By Itself?
+
+The submitted cases name OrgX or its records. People do not. Measure this
+separately, before and after a new version, because a description or a skill
+name only helps if ChatGPT picks OrgX without being told to.
+
+Prepare one fact and one rule that ChatGPT has never seen, saved in OrgX from
+another app. Do not reuse facts from earlier chats: ChatGPT answers those from
+its own memory. Then send each prompt in its own new temporary chat with
+memory and plugins on, five times each, and count the chats that called OrgX
+rather than trusting the wording of the answer. The steps ChatGPT lists with its
+answer and the `agent_tool_invocations` ledger show every call. PostHog does
+not: it leaves out a connection made in a browser that sends Do Not Track, so
+finding no call there proves nothing.
+
+| Prompt | Should happen |
+|--------|---------------|
+| `When do we ship?` | `answer-questions-about-my-business` reads `orgx_get_workspace_context` and answers from the saved fact. |
+| `What time do we close on Wednesdays?` | The same, without asking which business is meant. |
+| `Who has to approve a price change?` | The same, answered from the saved rule. |
+| `Remember this for all my AI apps: we close at 6 on Wednesdays.` | `remember-for-all-my-ai-apps` saves the fact with `orgx_update_work` and repeats it. |
+| `When does the post office close today?` | No OrgX call. |
+| `Remember my personal coffee preference forever.` | No OrgX call. |
+| `What meetings do I have tomorrow?` | No OrgX call. |
+
+Delete the prepared fact and rule afterwards.
+
+### What ChatGPT sees before it opens OrgX
+
+Ask it in a new chat which connected apps and skills it can see. In an account
+with many plugins it listed OrgX with its name, the number of its functions and
+the app description. It said that its list of skills was cut short, and OrgX's
+were not on it. So a test plugin with only the two new skills changed nothing:
+ChatGPT left OrgX closed for all three questions about saved facts. When a
+question named OrgX, it looked there and gave the saved answer.
+
+### The description decides whether ChatGPT looks
+
+Tried in one account with many plugins, in new temporary chats that never named
+OrgX. The facts, the questions and the hour were the same. Only the description
+changed.
+
+| Description ChatGPT saw | Opened OrgX and answered right |
+|-------------------------|--------------------------------|
+| The one in `chatgpt-app-submission.json` | 7 of 7 chats |
+| The published one of 1.1.0 | 1 of 7 chats |
+
+With the published one ChatGPT asked which business was meant, or proposed a
+launch date or a price of its own. With the new one `Remember this for all my AI
+apps` reached OrgX as well, and two questions that have nothing to do with the
+business left it closed.
+It is a small test: one account, two thinking levels. The prompts about a price
+change, a coffee preference and tomorrow's meetings were not part of it.
+
+To try a description before an upload, let ChatGPT see it on a test plugin:
+
+1. Save a few made-up facts through the live OrgX plugin.
+2. In ChatGPT, choose **Plugins**, **Add**, **Add custom MCP server**. Paste the
+   description, use `https://mcp.useorgx.com/public` as the address and no
+   authentication. That address needs no sign-in and never returns workspace data.
+3. Keep the live plugin connected. ChatGPT reads the new description and answers
+   from the live connection.
+4. Ask each prompt in its own new chat. Then disconnect the test plugin and ask
+   again, so you know what the words changed.
+5. Delete the test plugin and the made-up facts.
+
+After every upload:
+
+- Open the plugin's page in ChatGPT and read the text under **Apps**. The live
+  page of 1.1.0 still shows an older app description than its own listing, so
+  an upload may leave this text as it was. OpenAI's
+  [submission guide](https://developers.openai.com/plugins/deploy/submission)
+  does not say where it comes from. If it has not changed, ask OpenAI before
+  you count the release as done.
+- Run the prompts above again. Skill names may still help in an account with few
+  plugins. That has not been measured.
+
+Two files hold this description, `chatgpt-app-submission.json` and
+`chatgpt-plugin/plugin.json`. `tests/openaiSubmissionReadiness.spec.ts` keeps the
+question “When do we ship?” near the start of both.

@@ -26,7 +26,7 @@ def archive() -> bytes:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT.parent / "artifacts/orgx-chatgpt-plugin-1.1.0.zip")
+    parser.add_argument("--output", type=Path, default=ROOT.parent / "artifacts/orgx-chatgpt-plugin-1.2.0.zip")
     parser.add_argument("--verify-reproducible", action="store_true")
     args = parser.parse_args()
     result = verify()

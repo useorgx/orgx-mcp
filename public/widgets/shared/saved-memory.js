@@ -54,12 +54,61 @@
   }
   function isSaved(item) { return Boolean(item) && (item.type === 'fact' || item.type === 'rule'); }
 
-  /** What is saved but uses other words than the question. An older API sends lines only. */
+  /** A line as OrgX writes it: "Shipping day: We ship on Fridays. (not confirmed)" or "Rule about prices: …". */
+  function fromLine(line) {
+    var parts = /^([^:]{1,80}): (.+)$/.exec(line);
+    if (!parts) return fact({ text: line });
+    var about = /^Rule(?: about (.+))?$/.exec(parts[1]);
+    return about ? rule({ statement: parts[2], about: about[1] })
+      : fact({ label: parts[1], text: parts[2].replace(/ \(not confirmed\)$/, '') });
+  }
+
+  /** What is saved when nothing held most of the words of the question. OrgX sends lines, or whole records. */
   function fromOtherWords(saved) {
     if (!saved || typeof saved !== 'object') return [];
     var items = list(saved.items).filter(isSaved).map(fromSearch).filter(function (row) { return row.says; });
     if (items.length) return items;
-    return (Array.isArray(saved.shown) ? saved.shown : []).map(words).filter(Boolean).map(function (line) { return fact({ text: line }); });
+    return (Array.isArray(saved.shown) ? saved.shown : []).map(words).filter(Boolean).map(fromLine);
+  }
+
+  /** Words a question is asked with. A saved line that shares only these does not answer it. */
+  var ASKING = (' a about all also am an and any are as at be been but by can continue could current did do does each every find finish for from get good got great ' +
+    'had happen has have he hello help her here hey hi his how i if in inspect into is it its just know latest list ll many may me might more most much must my ' +
+    'need next no not now of often ok okay on only or orgx our out please re recall remember resume review said save saved say search shall should show so some ' +
+    'status summarize sure tell than thank thanks that the their them then there these they this those to told up us use ve was we were what when where which ' +
+    'who whom whose why will with working would yes you your ');
+
+  function wordsOf(value) { return value.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []; }
+
+  /** "shipping", "shipped" and "ships" all start with "ship". The same steps as OrgX's own search. */
+  function stem(word) {
+    var base = word;
+    if (base.length > 5 && /ing$/.test(base)) base = base.slice(0, -3);
+    else if (base.length > 4 && /(ied|ies)$/.test(base)) base = base.slice(0, -3);
+    else if (base.length > 4 && /(ed|es)$/.test(base)) base = base.slice(0, -2);
+    else if (base.length > 3 && /[^s]s$/.test(base)) base = base.slice(0, -1);
+    if (base !== word) base = base.replace(/([^aeiouylsz])\1$/, '$1');
+    return base.length > 3 ? base.replace(/[ey]$/, '') : base;
+  }
+
+  /**
+   * The rows that hold a word of the question, the most of them first. A word
+   * that more than a third of the rows hold says nothing: in a shop's own
+   * workspace "shop" is everywhere.
+   */
+  function sharing(rows, question) {
+    var asked = wordsOf(String(question || '').slice(0, 2000)).filter(function (word) { return (word.length > 1 || /\d/.test(word)) && ASKING.indexOf(' ' + word + ' ') < 0; }).map(stem);
+    var held = rows.map(function (row) { return wordsOf(row.about + ' ' + row.says); });
+    var holds = function (at, base) { return held[at].some(function (word) { return base.length > 2 ? word.indexOf(base) === 0 : word === base; }); };
+    var few = Math.max(1, rows.length / 3);
+    var telling = asked.filter(function (base, at) {
+      return asked.indexOf(base) === at && held.filter(function (_, row) { return holds(row, base); }).length <= few;
+    });
+    return rows
+      .map(function (row, at) { return { row: row, at: at, count: telling.filter(function (base) { return holds(at, base); }).length }; })
+      .filter(function (entry) { return entry.count; })
+      .sort(function (a, b) { return b.count - a.count || a.at - b.at; })
+      .map(function (entry) { return entry.row; });
   }
 
   function rowHtml(row) {
@@ -103,5 +152,5 @@
     return count + (apps.length > 4 ? ', saved from ' + apps.length + ' apps' : apps.length ? ', saved from ' + join(apps) : '');
   }
 
-  global.OrgXSavedMemory = { fromWorkspace: fromWorkspace, fromSearch: fromSearch, fromOtherWords: fromOtherWords, isSaved: isSaved, listHtml: listHtml, summary: summary };
+  global.OrgXSavedMemory = { fromWorkspace: fromWorkspace, fromSearch: fromSearch, fromOtherWords: fromOtherWords, sharing: sharing, isSaved: isSaved, listHtml: listHtml, summary: summary };
 })(window);

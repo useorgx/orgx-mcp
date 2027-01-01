@@ -123,6 +123,14 @@ describe('OpenAI ChatGPT app submission readiness', () => {
       'Agents in ChatGPT, Claude, Cursor, and Codex share one record of decisions and work receipts.'
     );
     expect(submission.app_info.category).toBe('PRODUCTIVITY');
+    // The one OrgX text ChatGPT has before it decides to open OrgX. OpenAI does
+    // not say which file fills it, so both start with the question people ask.
+    const plugin = JSON.parse(
+      readFileSync(resolve(root, 'chatgpt-plugin/plugin.json'), 'utf8')
+    ) as { description: string };
+    for (const { description } of [submission.app_info, plugin]) {
+      expect(description.slice(0, 200)).toContain('When do we ship?');
+    }
   });
 
   it('covers every ChatGPT profile tool with matching explicit annotations', () => {
