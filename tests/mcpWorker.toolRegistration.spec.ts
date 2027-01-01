@@ -337,7 +337,7 @@ describe('MCP Worker tool registration integrity', () => {
       "resolvedAction === 'complete_with_proof'"
     );
     const genericForward = compactHandler.indexOf(
-      '`/api/entities/${args.type}/${args.id}/${resolvedAction}`'
+      '`/api/entities/${encodeURIComponent(String(args.type))}/${encodeURIComponent(String(args.id))}/${encodeURIComponent(String(resolvedAction))}`'
     );
 
     expect(compactStart).toBeGreaterThanOrEqual(0);

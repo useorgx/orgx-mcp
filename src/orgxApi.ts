@@ -449,12 +449,36 @@ async function callObservedOrgxApi(
   });
 }
 
+/**
+ * Every call here carries the shared service key, and ids typed by a caller end
+ * up in the path. `new URL()` resolves `..`, so an id such as
+ * `../../internal/x?` would send the key to a route the tool never named.
+ * Refuse any path that could land somewhere other than where it reads.
+ */
+export function assertPlainApiPath(path: string): void {
+  const route = path.split('?', 1)[0]!;
+  let decoded = route;
+  try {
+    decoded = decodeURIComponent(route);
+  } catch {
+    // Malformed escapes are refused below.
+    decoded = '/..';
+  }
+  const plain = route.startsWith('/') && !route.startsWith('//') &&
+    !path.includes('#') && !/[\\\u0000-\u001f]/.test(route + decoded) &&
+    !decoded.split('/').some((part) => part === '.' || part === '..');
+  if (!plain) {
+    throw createApiError('That id is not valid.', 'Refused an API path that does not stay where it reads', 400);
+  }
+}
+
 async function callOrgxApiRawImplementation(
   env: OrgxApiEnv, path: string, init: RequestInit,
   opts: Parameters<typeof callOrgxApiRaw>[3],
   bufferJson: boolean,
   held: { refusal: OrgXApiError | null }
 ): Promise<Response> {
+  assertPlainApiPath(path);
   if (
     looksLikeDefaultPlaceholder(env.ORGX_SERVICE_KEY) ||
     !env.ORGX_SERVICE_KEY.startsWith('oxk-')

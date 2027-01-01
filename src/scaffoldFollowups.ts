@@ -182,7 +182,7 @@ export async function runScaffoldPostCreateFollowups(params: {
       agent_assignment = { attempted: true, ok: false };
       const assignResp = await callOrgxApiJson(
         params.env,
-        `/api/entities/initiative/${createdInitiativeId}/assign-agents`,
+        `/api/entities/initiative/${encodeURIComponent(createdInitiativeId)}/assign-agents`,
         { method: 'POST' },
         {
           userId: actorUserId ?? undefined,
@@ -364,7 +364,7 @@ export async function runScaffoldPostCreateFollowups(params: {
     try {
       const launchResponse = await callOrgxApiJson(
         params.env,
-        `/api/entities/initiative/${createdInitiativeId}/launch`,
+        `/api/entities/initiative/${encodeURIComponent(createdInitiativeId)}/launch`,
         {
           method: 'POST',
           body: JSON.stringify({

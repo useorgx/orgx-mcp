@@ -2582,7 +2582,7 @@ export class OrgXMcp extends McpAgent<
           waitingFor?: string;
           priority?: string | null;
         }>;
-      }>(`/api/v1/workspaces/${workspaceId}/dashboard/pulse`, userId, signal));
+      }>(`/api/v1/workspaces/${encodeURIComponent(String(workspaceId))}/dashboard/pulse`, userId, signal));
 
       if (pulse) {
         stats = {
@@ -7102,7 +7102,7 @@ export class OrgXMcp extends McpAgent<
           };
           const response = await callOrgxApiJson(
             this.env,
-            `/api/entities/${args.type}/${args.id}/${resolvedAction}`,
+            `/api/entities/${encodeURIComponent(String(args.type))}/${encodeURIComponent(String(args.id))}/${encodeURIComponent(String(resolvedAction))}`,
             {
               method: 'POST',
               body: JSON.stringify(body),
@@ -7831,7 +7831,7 @@ export class OrgXMcp extends McpAgent<
             try {
               const response = await callOrgxApiJson(
                 this.env,
-                `/api/entities/${type}/${args.id}/actions`,
+                `/api/entities/${encodeURIComponent(String(type))}/${encodeURIComponent(String(args.id))}/actions`,
                 undefined,
                 { userId: resolvedUserId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(resolvedUserId) }
               );
@@ -8048,7 +8048,7 @@ export class OrgXMcp extends McpAgent<
         case 'validate_studio_content': {
           const response = await callOrgxApiJson(
             this.env,
-            `/api/entities/studio_content/${args.id}/validate`,
+            `/api/entities/studio_content/${encodeURIComponent(String(args.id))}/validate`,
             {
               method: 'POST',
               body: JSON.stringify({
@@ -10329,7 +10329,7 @@ export class OrgXMcp extends McpAgent<
 
             const response = await callOrgxApiJson(
               this.env,
-              `/api/entities/milestone/${shipBatchBuilt.milestone_id}/ship_batch`,
+              `/api/entities/milestone/${encodeURIComponent(String(shipBatchBuilt.milestone_id))}/ship_batch`,
               {
                 method: 'POST',
                 body: JSON.stringify(shipBatchBuilt.body),
@@ -10393,7 +10393,7 @@ export class OrgXMcp extends McpAgent<
           // Execute the action
           const response = await callOrgxApiJson(
             this.env,
-            `/api/entities/${args.type}/${args.id}/${resolvedAction}`,
+            `/api/entities/${encodeURIComponent(String(args.type))}/${encodeURIComponent(String(args.id))}/${encodeURIComponent(String(resolvedAction))}`,
             {
               method: 'POST',
               body: JSON.stringify(body),
@@ -11417,7 +11417,7 @@ export class OrgXMcp extends McpAgent<
 
           const response = await callOrgxApiJson(
             this.env,
-            `/api/entities/${args.entity_type}/${args.entity_id}/comments`,
+            `/api/entities/${encodeURIComponent(String(args.entity_type))}/${encodeURIComponent(String(args.entity_id))}/comments`,
             {
               method: 'POST',
               body: JSON.stringify({
@@ -11511,7 +11511,7 @@ export class OrgXMcp extends McpAgent<
 
           const response = await callOrgxApiJson(
             this.env,
-            `/api/entities/${args.entity_type}/${args.entity_id}/comments?${params.toString()}`,
+            `/api/entities/${encodeURIComponent(String(args.entity_type))}/${encodeURIComponent(String(args.entity_id))}/comments?${params.toString()}`,
             undefined,
             { userId: authUserId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(authUserId) }
           );
@@ -13090,7 +13090,7 @@ export class OrgXMcp extends McpAgent<
               try {
                 const response = await callOrgxApiJson(
                   this.env,
-                  `/api/entities/${target.type}/${target.id}/delete`,
+                  `/api/entities/${encodeURIComponent(String(target.type))}/${encodeURIComponent(String(target.id))}/delete`,
                   {
                     method: 'POST',
                     body: JSON.stringify({
@@ -13235,7 +13235,7 @@ export class OrgXMcp extends McpAgent<
                 );
                 const response = await callOrgxApiJson(
                   this.env,
-                  `/api/entities/${target.type}/${target.id}/${resolvedAction}`,
+                  `/api/entities/${encodeURIComponent(String(target.type))}/${encodeURIComponent(String(target.id))}/${encodeURIComponent(String(resolvedAction))}`,
                   {
                     method: 'POST',
                     body: JSON.stringify({
@@ -13988,7 +13988,7 @@ export class OrgXMcp extends McpAgent<
               try {
                 const response = await callOrgxApiJson(
                   this.env,
-                  `/api/v1/workspaces/${workspaceId}/dashboard/pulse`,
+                  `/api/v1/workspaces/${encodeURIComponent(String(workspaceId))}/dashboard/pulse`,
                   undefined,
                   { userId: resolvedUserId, userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(resolvedUserId) }
                 );
@@ -14293,7 +14293,7 @@ export class OrgXMcp extends McpAgent<
 
           const response = await callOrgxApiJson(
             this.env,
-            `/api/flywheel/attribution?workspace_id=${wsId}&period=${args.period ?? '30d'}${args.agent_type ? `&agent_type=${args.agent_type}` : ''}${args.capability_key ? `&capability_key=${args.capability_key}` : ''}`,
+            `/api/flywheel/attribution?workspace_id=${encodeURIComponent(String(wsId))}&period=${encodeURIComponent(String(args.period ?? '30d'))}${args.agent_type ? `&agent_type=${encodeURIComponent(String(args.agent_type))}` : ''}${args.capability_key ? `&capability_key=${encodeURIComponent(String(args.capability_key))}` : ''}`,
             undefined,
             { userId: this.resolveUserId(), userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(this.resolveUserId()) }
           );
@@ -14691,7 +14691,7 @@ export class OrgXMcp extends McpAgent<
 
           const response = await callOrgxApiJson(
             this.env,
-            `/api/flywheel/trust?workspace_id=${wsId}&agent_type=${args.agent_type}`,
+            `/api/flywheel/trust?workspace_id=${encodeURIComponent(String(wsId))}&agent_type=${encodeURIComponent(String(args.agent_type))}`,
             undefined,
             { userId: this.resolveUserId(), userEmail: this.resolveUserEmail(), ...this.delegationClaims(), orgxUserId: this.resolveOrgxUserId(this.resolveUserId()) }
           );
@@ -15468,7 +15468,7 @@ export class OrgXMcp extends McpAgent<
         }
         const response = await callOrgxApiJson(
           this.env,
-          `/api/initiatives/${variables.id}`,
+          `/api/initiatives/${encodeURIComponent(String(variables.id))}`,
           undefined,
           {
             userId: resourceUserId,
@@ -15600,7 +15600,7 @@ export class OrgXMcp extends McpAgent<
           try {
             const response = await callOrgxApiJson(
               this.env,
-              `/api/skills/packs/${skill.id}`
+              `/api/skills/packs/${encodeURIComponent(String(skill.id))}`
             );
             const skillData = await response.json();
             return {

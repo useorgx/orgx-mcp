@@ -69,7 +69,7 @@ export async function executeWorkLease(
   if (input.action === 'release') {
     if (!input.lease_id) return { ok: false, text: 'release needs lease_id', structured: {} };
     try {
-      await callOrgxApiJson(call.env, `/api/v1/leases/${input.lease_id}`, { method: 'DELETE' }, identity);
+      await callOrgxApiJson(call.env, `/api/v1/leases/${encodeURIComponent(String(input.lease_id))}`, { method: 'DELETE' }, identity);
       return { ok: true, text: `Released lease ${input.lease_id.slice(0, 8)}`, structured: { released: true, lease_id: input.lease_id } };
     } catch (error) {
       return { ok: false, text: `Lease not released: ${error instanceof Error ? error.message : String(error)}`, structured: { released: false } };
