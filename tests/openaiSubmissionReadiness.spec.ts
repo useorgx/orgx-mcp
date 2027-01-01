@@ -238,7 +238,7 @@ describe('OpenAI ChatGPT app submission readiness', () => {
     expect(workerSource).toContain("if (operation === 'update')");
     expect(workerSource).toContain('buildEntityUpdateRequest({');
     expect(workerSource).toContain(
-      "`/api/entities/${args.type}/${args.id}/${resolvedAction}`"
+      "`/api/entities/${encodeURIComponent(String(args.type))}/${encodeURIComponent(String(args.id))}/${encodeURIComponent(String(resolvedAction))}`"
     );
     expect(toolDefinitionsSource).toMatch(
       /id: 'manage_lifecycle',[\s\S]*?destructiveHint: true/

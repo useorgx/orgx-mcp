@@ -339,7 +339,7 @@ export async function executeCompleteWithProofFlow(
   }
 
   const completeResult = await input.callApi(
-    `/api/entities/${input.entityType}/${input.entityId}/complete`,
+    `/api/entities/${encodeURIComponent(String(input.entityType))}/${encodeURIComponent(String(input.entityId))}/complete`,
     {
       method: "POST",
       body: JSON.stringify(input.completeBody ?? {}),
