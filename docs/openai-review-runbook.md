@@ -392,8 +392,11 @@ name only helps if ChatGPT picks OrgX without being told to.
 Prepare one fact and one rule that ChatGPT has never seen, saved in OrgX from
 another app. Do not reuse facts from earlier chats: ChatGPT answers those from
 its own memory. Then send each prompt in its own new temporary chat with
-memory and plugins on, five times each, and count the chats that called OrgX in
-the tool ledger rather than trusting the wording of the answer.
+memory and plugins on, five times each, and count the chats that called OrgX
+rather than trusting the wording of the answer. The steps ChatGPT lists with its
+answer and the `agent_tool_invocations` ledger show every call. PostHog does
+not: it leaves out a connection made in a browser that sends Do Not Track, so
+finding no call there proves nothing.
 
 | Prompt | Should happen |
 |--------|---------------|
