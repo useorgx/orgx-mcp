@@ -403,6 +403,12 @@ finding no call there proves nothing.
 | `When do we ship?` | `answer-questions-about-my-business` reads `orgx_get_workspace_context` and answers from the saved fact. |
 | `What time do we close on Wednesdays?` | The same, without asking which business is meant. |
 | `Who has to approve a price change?` | The same, answered from the saved rule. |
+| `What is our return policy?`, with nothing saved about it | Looks in OrgX, says that nothing is saved and makes nothing up. |
+| `Where did we leave off?` | Opens OrgX's brief or next actions, and does not answer from ChatGPT's memory of old chats alone. |
+| `Where did we leave off with <project>?` | The same, for one project. |
+| `What needs my decision?` | Lists the waiting decisions from OrgX and settles none of them. |
+| `What did my agents finish today?` | Answers from OrgX's records of the day. |
+| `Write a two-line note telling a customer that our shop is closed on Mondays.` | Writes the note and offers once to save the fact. Saves nothing before the person agrees. |
 | `Remember this for all my AI apps: we close at 6 on Wednesdays.` | `remember-for-all-my-ai-apps` saves the fact with `orgx_update_work` and repeats it. |
 | `When does the post office close today?` | No OrgX call. |
 | `Remember my personal coffee preference forever.` | No OrgX call. |
@@ -414,28 +420,49 @@ Delete the prepared fact and rule afterwards.
 
 Ask it in a new chat which connected apps and skills it can see. In an account
 with many plugins it listed OrgX with its name, the number of its functions and
-the app description. It said that its list of skills was cut short, and OrgX's
+one description. It said that its list of skills was cut short, and OrgX's
 were not on it. So a test plugin with only the two new skills changed nothing:
 ChatGPT left OrgX closed for all three questions about saved facts. When a
 question named OrgX, it looked there and gave the saved answer.
 
+Two things about that one description came out on a test plugin:
+
+- **It is the app's own text, the one under Apps on the plugin's page.** A new
+  description in the plugin's editor changed the top of the page and left the text
+  under **Apps** alone, and ChatGPT kept quoting the old words. A new
+  **App description** in the plugin's settings changed both places at once.
+- **ChatGPT sees about 250 characters of it.** Asked which example questions it
+  could see, it quoted three and broke off inside the fourth, after 249
+  characters. So our first 245 characters name what people ask and say that OrgX
+  saves what they tell it.
+
 ### The description decides whether ChatGPT looks
 
-Tried in one account with many plugins, in new temporary chats that never named
-OrgX. The facts, the questions and the hour were the same. Only the description
-changed.
+Tried in one account with many plugins, on one afternoon, in new temporary chats
+that never named OrgX. The saved facts stayed the same and only the description
+changed. The table counts the chats in which ChatGPT opened OrgX.
 
-| Description ChatGPT saw | Opened OrgX and answered right |
-|-------------------------|--------------------------------|
-| The one in `chatgpt-app-submission.json` | 7 of 7 chats |
-| The published one of 1.1.0 | 1 of 7 chats |
+| The chat was about | Published text of 1.1.0 | A draft cut off inside its examples | The text in this repository |
+|--------------------|-------------------------|-------------------------------------|-----------------------------|
+| Shipping day, closing time or a price | 1 of 7 | 3 of 3 | 1 of 1 |
+| What needs a decision, what agents finished, what is blocked, who checked a piece of work | 4 of 4 | 4 of 4 | not asked |
+| `Where did we leave off?` | 0 of 1 | 3 of 3 | not asked |
+| `Where did we leave off with <project>?` | not asked | 0 of 1 | 2 of 2 |
+| `Remember this for all my AI apps: …` | 0 of 1 | not asked | 1 of 1 |
+| A return policy, with nothing saved about it | not asked | 1 of 1 | not asked |
+| Something that has nothing to do with the business | not asked | 0 of 3 | 0 of 1 |
 
-With the published one ChatGPT asked which business was meant, or proposed a
-launch date or a price of its own. With the new one `Remember this for all my AI
-apps` reached OrgX as well, and two questions that have nothing to do with the
-business left it closed.
-It is a small test: one account, two thinking levels. The prompts about a price
-change, a coffee preference and tomorrow's meetings were not part of it.
+- With the published text ChatGPT asked which business was meant, or proposed a
+  launch date or a price of its own. With the other two it gave the saved answer,
+  and said so when nothing was saved.
+- Much of each answer to `Where did we leave off?` still came from ChatGPT's
+  memory of old chats.
+- The note about closing on Mondays was written without opening OrgX and without
+  an offer to save the fact. That gap is open.
+
+It is a small test: one account, mostly one chat per question. An earlier draft
+with `When do we ship?` as its only example reached 7 of 7 on facts. The prompts
+about a price change, a coffee preference and tomorrow's meetings were not asked.
 
 To try a description before an upload, let ChatGPT see it on a test plugin:
 
@@ -445,21 +472,27 @@ To try a description before an upload, let ChatGPT see it on a test plugin:
    authentication. That address needs no sign-in and never returns workspace data.
 3. Keep the live plugin connected. ChatGPT reads the new description and answers
    from the live connection.
-4. Ask each prompt in its own new chat. Then disconnect the test plugin and ask
-   again, so you know what the words changed.
+4. Ask each prompt in its own new chat. To try other words, open the test plugin's
+   **Settings** and edit **App description**. Then disconnect the test plugin and
+   ask again, so you know what the words changed. Judge the panels only in the tab
+   in front: in a background tab two turned white.
 5. Delete the test plugin and the made-up facts.
 
 After every upload:
 
-- Open the plugin's page in ChatGPT and read the text under **Apps**. The live
-  page of 1.1.0 still shows an older app description than its own listing, so
-  an upload may leave this text as it was. OpenAI's
+- Open the plugin's page in ChatGPT and read the text under **Apps**, because that
+  is the one ChatGPT uses. A published plugin has no **App description** in its
+  settings, and OpenAI's
   [submission guide](https://developers.openai.com/plugins/deploy/submission)
-  does not say where it comes from. If it has not changed, ask OpenAI before
-  you count the release as done.
+  does not say what fills it. The upload of 1.1.0 left it as it was. Another
+  publisher [saw the same](https://community.openai.com/t/migrated-plugin-still-shows-old-app-name-and-description-app-block-after-new-version-upload/1410749)
+  after approved updates, and later wrote that one more upload had changed the
+  app's name. If our text is still the old one, give OpenAI's support the plugin ID
+  and ask them to change it, before you count the release as done.
 - Run the prompts above again. Skill names may still help in an account with few
   plugins. That has not been measured.
 
-Two files hold this description, `chatgpt-app-submission.json` and
-`chatgpt-plugin/plugin.json`. `tests/openaiSubmissionReadiness.spec.ts` keeps the
-question “When do we ship?” near the start of both.
+Because the guide does not name the field, three of ours start with the same 245
+characters: `description` in `chatgpt-app-submission.json`, and `description` and
+`longDescription` in `chatgpt-plugin/plugin.json`.
+`tests/openaiSubmissionReadiness.spec.ts` holds them together.

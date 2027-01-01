@@ -123,13 +123,29 @@ describe('OpenAI ChatGPT app submission readiness', () => {
       'Agents in ChatGPT, Claude, Cursor, and Codex share one record of decisions and work receipts.'
     );
     expect(submission.app_info.category).toBe('PRODUCTIVITY');
-    // The one OrgX text ChatGPT has before it decides to open OrgX. OpenAI does
-    // not say which file fills it, so both start with the question people ask.
+    // ChatGPT has one text about OrgX before it decides to open it, and sees
+    // about 250 characters of that text. OpenAI does not say which field fills
+    // it, so all three start with the same words: what people ask, and that
+    // OrgX saves what they tell it.
     const plugin = JSON.parse(
       readFileSync(resolve(root, 'chatgpt-plugin/plugin.json'), 'utf8')
-    ) as { description: string };
-    for (const { description } of [submission.app_info, plugin]) {
-      expect(description.slice(0, 200)).toContain('When do we ship?');
+    ) as {
+      description: string;
+      extensions: { 'com.openai': { interface: { longDescription: string } } };
+    };
+    const seen = submission.app_info.description.slice(0, 245);
+    expect(plugin.description).toBe(submission.app_info.description);
+    expect(
+      plugin.extensions['com.openai'].interface.longDescription.slice(0, 245)
+    ).toBe(seen);
+    for (const words of [
+      'When do we ship?',
+      'Where did we leave off on the website?',
+      'What needs my decision?',
+      'What did my agents finish?',
+      'It saves facts and rules for them all.',
+    ]) {
+      expect(seen).toContain(words);
     }
   });
 

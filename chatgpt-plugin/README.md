@@ -4,7 +4,7 @@ This is the next version of the OrgX plugin in ChatGPT. It has not been uploaded
 
 ## What 1.2.0 changes
 
-The description and the listing now start with what OrgX knows about a person's business, and with a question it answers: “When do we ship?”
+The description and the listing start with the same 245 characters, because ChatGPT sees only about 250 when it decides whether to open OrgX. They say that OrgX answers questions about a person's business and work, name four of them, from “When do we ship?” to “What did my agents finish?”, and say that it saves facts and rules.
 
 Two new skills are named after what a person asks for:
 
@@ -13,7 +13,7 @@ Two new skills are named after what a person asks for:
 
 The first example prompt checks a draft against its source, because that works in a new, empty workspace. The second shows what the person's AI apps already know.
 
-What ChatGPT reads first is the app description, the text under **Apps** on the plugin's page. Tried in an account with many plugins, it saw OrgX with that text alone, because its list of skills was cut short before it reached OrgX's. In 1.1.0 neither that text, nor the listing, nor a skill name said that OrgX holds facts about a person's business. This version says it in all three.
+What ChatGPT reads first is the app description, the text under **Apps** on the plugin's page. Tried in an account with many plugins, it saw OrgX with that text alone, because its list of skills was cut short before it reached OrgX's. In 1.1.0 neither that text, nor the listing, nor a skill name said that OrgX holds facts about a person's business. This version says it in the listing and in two skill names. OpenAI's guide does not say whether an upload also changes the text under **Apps**, so read that text after publishing.
 
 The skill names help where ChatGPT can see them: by default it can pick a skill when the skill's `name` matches the task ([Build skills](https://learn.chatgpt.com/docs/build-skills)). The [review runbook](https://github.com/useorgx/orgx-mcp/blob/main/docs/openai-review-runbook.md) has the prompts that measure whether ChatGPT opens OrgX by itself, and the check that the new description arrived.
 
