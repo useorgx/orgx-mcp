@@ -430,9 +430,10 @@ changed.
 | The one in `chatgpt-app-submission.json` | 7 of 7 chats |
 | The published one of 1.1.0 | 1 of 7 chats |
 
-With the published one ChatGPT asked which business was meant, or made up a date
-and a price. With the new one `Remember this for all my AI apps` reached OrgX as
-well, and two questions that have nothing to do with the business left it closed.
+With the published one ChatGPT asked which business was meant, or proposed a
+launch date or a price of its own. With the new one `Remember this for all my AI
+apps` reached OrgX as well, and two questions that have nothing to do with the
+business left it closed.
 It is a small test: one account, two thinking levels. The prompts about a price
 change, a coffee preference and tomorrow's meetings were not part of it.
 
