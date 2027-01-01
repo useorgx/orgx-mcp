@@ -20,6 +20,13 @@ const HOURS = {
 const PRICES = { id: 'rule:prices', type: 'rule', title: 'Nobody changes our prices without asking me.', summary: null, saved_by: 'ChatGPT', created_at: null };
 const TASK = { id: '11111111-1111-4111-8111-111111111111', type: 'task', title: 'Print the door sign', status: 'active' };
 const DECISION = { id: '11111111-1111-4111-8111-111111111112', type: 'decision', title: 'Approve the new door sign', status: 'pending' };
+/** What OrgX sends when nothing matched well: a line each, closest first. */
+const LINES = [
+  'Shipping day: We ship on Fridays. (not confirmed)',
+  'Rule about the price list: Nobody changes our prices without asking me.',
+  'Offer: Hand-poured candles, boxed by the dozen.',
+  'Voice: Short and plain. (not confirmed)',
+];
 
 let dom: JSDOM;
 async function boot(card: 'search-results' | 'workspace-map', openai: Record<string, unknown>) {
@@ -70,19 +77,70 @@ describe('the search card', () => {
   });
 
   it('shows what is saved when nothing uses the words of the question', async () => {
-    const doc = await boot('search-results', deliver([], {}, { total: 2, shown: ['Wednesday closing time: We close at 4:15 PM on Wednesdays.'], items: [HOURS, PRICES] }));
-    expect(text(doc.querySelector('.sr-near'))).toBe('Nothing uses these words. This is what you have saved:');
+    const doc = await boot('search-results', deliver([], { query: 'opening hours' }, { total: 2, shown: ['Wednesday closing time: We close at 4:15 PM on Wednesdays.'], items: [HOURS, PRICES] }));
+    expect(text(doc.querySelector('.sr-near'))).toBe('No close match. This is what you have saved:');
     expect(rows(doc)).toHaveLength(2);
     expect(text(doc.getElementById('content'))).not.toContain('No results');
   });
 
-  it('shows the lines an older OrgX sends', async () => {
-    const doc = await boot('search-results', deliver([], {}, { total: 1, shown: ['Shipping day: We ship on Fridays.'] }));
-    expect(rows(doc)).toEqual([['Shipping day: We ship on Fridays.', '', '']]);
+  it('reads a plain line as the sentence and what it is about', async () => {
+    const doc = await boot('search-results', deliver([], {}, { total: 3, shown: LINES.slice(0, 2).concat('Just a sentence') }));
+    expect(rows(doc)).toEqual([
+      ['We ship on Fridays.', '', 'Shipping day'],
+      ['Nobody changes our prices without asking me.', '', 'Rule about the price list'],
+      ['Just a sentence', '', ''],
+    ]);
+  });
+
+  describe('when no saved line holds most of the words an app searched with', () => {
+    const padded = { query: 'When do we ship? shipping schedule release cadence' };
+    /** The card in the order it reads: saved sentences and work titles that are in view, not folded away. */
+    const inView = (doc: Document) => [...doc.querySelectorAll('.sm-says, .result-card .r-title')]
+      .filter((node) => !node.closest('.ox-more__body, [hidden]')).map(text);
+
+    it('puts the line that holds a word of the question first, and keeps the work in view under it', async () => {
+      const doc = await boot('search-results', deliver([TASK], padded, { total: 4, shown: LINES }));
+      expect(inView(doc)).toEqual(['We ship on Fridays.', 'Print the door sign']);
+      expect(text(doc.querySelector('.sr-count'))).toBe('1 saved · 1 result');
+      const fold = doc.querySelector('.sr-fold .ox-more__btn');
+      expect(text(fold)).toContain('What else you have saved');
+      expect(text(fold)).toContain('not a close match');
+      expect(text(doc.querySelector('.sr-fold'))).not.toContain('We ship on Fridays.');
+    });
+
+    it('never says that there is no close match when a line leads', async () => {
+      const doc = await boot('search-results', deliver([], padded, { total: 4, shown: LINES }));
+      expect(doc.querySelector('.sr-near')).toBeNull();
+      expect(inView(doc)).toEqual(['We ship on Fridays.']);
+      expect(text(doc.querySelector('.sr-count'))).toBe('1 saved');
+      expect(text(doc.querySelector('.sr-fold .ox-more__btn'))).toContain('What else you have saved');
+    });
+
+    it.each([
+      ['shipped orders last month', ['We ship on Fridays.']],
+      ['price update for wholesale buyers', ['Nobody changes our prices without asking me.']],
+      ['quarterly tax filing', []],
+      ['what do we do and where are they', []],
+    ])('reads “%s” by its telling words', async (query, first) => {
+      const doc = await boot('search-results', deliver([TASK], { query }, { total: 4, shown: LINES }));
+      expect(inView(doc)).toEqual([...first, 'Print the door sign']);
+    });
+
+    it('does not count a word that most of the saved lines hold', async () => {
+      const shown = ['Shop name: Corner shop', 'Shop address: The shop is at 12 Mill Lane.', 'Shop owner: Sam runs the shop.', 'Shipping day: We ship on Fridays.'];
+      const doc = await boot('search-results', deliver([TASK], { query: 'shop opening party list' }, { total: 4, shown }));
+      expect(inView(doc)).toEqual(['Print the door sign']);
+    });
+
+    it('still says who was told when OrgX sends whole records', async () => {
+      const ships = { id: 'fact:shipping_day', type: 'fact', title: 'Shipping day', summary: 'We ship on Fridays.', status: 'unconfirmed', saved_by: 'ChatGPT', created_at: ago(5) };
+      const doc = await boot('search-results', deliver([TASK], padded, { total: 2, shown: [], items: [HOURS, ships] }));
+      expect(rows(doc)[0]).toEqual(['We ship on Fridays.', 'from ChatGPT · 5m ago', 'Shipping day']);
+    });
   });
 
   it('leads with the work when only the work matches, and offers what is saved under it', async () => {
-    const doc = await boot('search-results', deliver([TASK], {}, { total: 1, shown: [], items: [HOURS] }));
+    const doc = await boot('search-results', deliver([TASK], { query: 'door sign' }, { total: 1, shown: [], items: [HOURS] }));
     expect(text(doc.getElementById('content'))).toContain('Print the door sign');
     expect(text(doc.querySelector('.sr-fold .ox-more__btn'))).toContain('What you have saved');
   });

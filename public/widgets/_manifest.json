@@ -513,8 +513,8 @@
     },
     "search-results": {
       "file": "public/widgets/search-results.html",
-      "bytes": 79437,
-      "hash": "768a46258939",
+      "bytes": 80439,
+      "hash": "4060a8b871e3",
       "primaryRgb": "0,201,167",
       "sharedRefs": [
         "shared/disclosure.css",

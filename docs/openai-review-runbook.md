@@ -419,6 +419,35 @@ were not on it. So a test plugin with only the two new skills changed nothing:
 ChatGPT left OrgX closed for all three questions about saved facts. When a
 question named OrgX, it looked there and gave the saved answer.
 
+### The description decides whether ChatGPT looks
+
+Tried in one account with many plugins, in new temporary chats that never named
+OrgX. The facts, the questions and the hour were the same. Only the description
+changed.
+
+| Description ChatGPT saw | Opened OrgX and answered right |
+|-------------------------|--------------------------------|
+| The one in `chatgpt-app-submission.json` | 7 of 7 chats |
+| The published one of 1.1.0 | 1 of 7 chats |
+
+With the published one ChatGPT asked which business was meant, or made up a date
+and a price. With the new one `Remember this for all my AI apps` reached OrgX as
+well, and two questions that have nothing to do with the business left it closed.
+It is a small test: one account, two thinking levels. The prompts about a price
+change, a coffee preference and tomorrow's meetings were not part of it.
+
+To try a description before an upload, let ChatGPT see it on a test plugin:
+
+1. Save a few made-up facts through the live OrgX plugin.
+2. In ChatGPT, choose **Plugins**, **Add**, **Add custom MCP server**. Paste the
+   description, use `https://mcp.useorgx.com/public` as the address and no
+   authentication. That address needs no sign-in and never returns workspace data.
+3. Keep the live plugin connected. ChatGPT reads the new description and answers
+   from the live connection.
+4. Ask each prompt in its own new chat. Then disconnect the test plugin and ask
+   again, so you know what the words changed.
+5. Delete the test plugin and the made-up facts.
+
 After every upload:
 
 - Open the plugin's page in ChatGPT and read the text under **Apps**. The live
