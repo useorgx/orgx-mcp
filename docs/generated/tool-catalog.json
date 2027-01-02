@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-31T17:40:52.145Z",
-  "sourceHash": "3204cbdb55111467",
+  "sourceHash": "02c83bae7a63152b",
   "version": "1.0.0",
   "totalTools": 167,
   "categories": [
@@ -2155,7 +2155,7 @@
     {
       "id": "orgx_panel_snapshot",
       "title": "OrgX",
-      "description": "App-only: the OrgX panel in the ChatGPT sidebar and beside a conversation. Returns what needs your decision (most urgent first), the review packet for one of them, the last output a person accepted, and, when asked, the work agents are running. USE WHEN: the OrgX panel opens or refreshes. NEXT: the panel shows Approve and Send back when the decision can be settled there, otherwise it links to the decision in OrgX. DO NOT USE: from a model; models read decisions with orgx_search. Read-only. Work receipts are read with orgx_list_work_receipts and orgx_get_work_receipt.",
+      "description": "App-only, read-only. Returns pending decisions in priority order, review details for a selected decision, the latest accepted output, and optional work status. USE WHEN: the panel opens or refreshes. NEXT: display the requested records in the panel. Work receipts are read with orgx_list_work_receipts and orgx_get_work_receipt.",
       "category": "Decisions",
       "inputSchema": {
         "type": "object",

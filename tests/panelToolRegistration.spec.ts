@@ -52,6 +52,12 @@ function captureRegistration(allowed: ReadonlySet<string> | null = null, current
 }
 
 describe('orgx_panel_snapshot registration', () => {
+  it('keeps panel descriptions independent of the host application', () => {
+    for (const contract of [PANEL_SNAPSHOT_TOOL_CONTRACT, CURRENT_PANEL_SNAPSHOT_TOOL_CONTRACT]) {
+      expect(contract.description).not.toMatch(/ChatGPT|Claude|Copilot|Gemini|Grok|Codex|Cursor/i);
+    }
+  });
+
   it('registers one app-only, read-only tool with the global and thread entrypoints', () => {
     const [registration] = captureRegistration();
     expect(registration?.name).toBe('orgx_panel_snapshot');
