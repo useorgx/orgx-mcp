@@ -123,7 +123,7 @@ export const PANEL_SNAPSHOT_TOOL_CONTRACT = {
   id: PANEL_TOOL_ID,
   title: 'OrgX',
   description:
-    'App-only: the OrgX panel in the ChatGPT sidebar and beside a conversation. Returns what needs your decision (most urgent first), the review packet for one of them, the last output a person accepted, and, when asked, the work agents are running. USE WHEN: the OrgX panel opens or refreshes. NEXT: the panel shows Approve and Send back when the decision can be settled there, otherwise it links to the decision in OrgX. DO NOT USE: from a model; models read decisions with orgx_search. Read-only.',
+    'App-only, read-only. Returns pending decisions in priority order, review details for a selected decision, the latest accepted output, and optional work status. USE WHEN: the panel opens or refreshes. NEXT: display the requested records in the panel.',
   inputSchema: {
     focus: PANEL_FOCUS_SCHEMA.optional().describe(
       'Optional decision to show as the review packet. Defaults to the most urgent pending decision.'
