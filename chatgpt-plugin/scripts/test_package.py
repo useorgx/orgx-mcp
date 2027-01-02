@@ -102,6 +102,12 @@ class PackageContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "interface fields"):
             verify_package.verify()
 
+    def test_every_version_brings_its_own_release_notes(self) -> None:
+        self.change_manifest(lambda manifest: manifest["extensions"]["com.openai"]["publication"].__setitem__(
+            "release_notes", "Version 1.1.0. Three skills."))
+        with self.assertRaisesRegex(ValueError, "Release notes must name the version"):
+            verify_package.verify()
+
     def test_old_remote_transport_and_schema_are_rejected(self) -> None:
         path = self.root / "mcp.json"
         path.write_text(json.dumps({"mcpServers": {"orgx": {"type": "http", "url": verify_package.MCP_URL}}}))
